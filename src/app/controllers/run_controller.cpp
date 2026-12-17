@@ -196,6 +196,9 @@ void RunController::connectOrchestrator()
         m_pendingSteps = m_step = m_stepCount = m_testNumber = 0;
         m_pendingBegun.clear();
         m_begun.clear();
+        m_pendingEnded.clear();
+        m_ended.clear();
+        m_pendingChartStep = m_chartStep = {};
         m_currentName.clear();
         m_stageText.clear();
         m_live->clear();
@@ -215,6 +218,9 @@ void RunController::connectOrchestrator()
         m_pendingSteps = m_step = 0;
         m_pendingBegun.clear();
         m_begun.clear();
+        m_pendingEnded.clear();
+        m_ended.clear();
+        m_pendingChartStep = m_chartStep = {};
         m_stepCount = int(m_stepsByTest.value(id).size());
         m_testNumber = index + 1;
         m_currentName = testName(id);
@@ -234,14 +240,20 @@ void RunController::connectOrchestrator()
         }
         setHeld(hold);
     });
-    connect(&m_orchestrator, &Orchestrator::subTestChanged, this, [this](int, const QString &subId, bool finished) {
-        if (!finished) {
+    connect(&m_orchestrator, &Orchestrator::subTestChanged, this, [this](int, const QString &subId, bool finished, Status status) {
+        if (finished) {
+            m_pendingEnded.insert(subId, status);
+        } else {
             ++m_pendingSteps;
             m_pendingBegun.append(subId);
         }
     });
     connect(&m_orchestrator, &Orchestrator::liveValue, this,
-            [this](int, const LiveValue &v) { m_pendingLive.append(v); });
+            [this](int, const LiveValue &v) {
+                m_pendingLive.append(v);
+                if (v.x)
+                    m_pendingChartStep = {m_pendingSteps, m_pendingBegun.value(m_pendingBegun.size() - 1)};
+            });
     connect(&m_orchestrator, &Orchestrator::progress, this, [this](const ProgressUpdate &u) {
         // Only kept: flushLive() puts the newest one on the screen.
         m_pendingProgress = u;
@@ -324,13 +336,16 @@ bool RunController::flushLive()
     if (!values.isEmpty())
         m_live->apply(values);
     const QString stage = m_stage, stageText = m_stageText;
-    const int step = m_step;
+    const int step = m_step, chartStepBefore = chartStep();
+    const bool ended = m_ended != m_pendingEnded;
+    m_ended = m_pendingEnded;
+    m_chartStep = m_pendingChartStep;
     m_step = m_pendingSteps;
     m_begun = m_pendingBegun;
     const std::optional<ProgressUpdate> progress = std::exchange(m_pendingProgress, std::nullopt);
     if (progress)
         applyProgress(*progress);
-    if (stage != m_stage || stageText != m_stageText || step != m_step)
+    if (stage != m_stage || stageText != m_stageText || step != m_step || ended || chartStepBefore != chartStep())
         emit currentChanged();
     return progress.has_value();
 }
@@ -416,13 +431,35 @@ QString RunController::runSubtitle() const
     return s;
 }
 
+static QString stepState(Status status)
+{
+    switch (status) {
+    case Status::Ok: return QStringLiteral("done");
+    case Status::Partial: return QStringLiteral("partial");
+    case Status::Error: return QStringLiteral("error");
+    case Status::Cancelled: return QStringLiteral("cancelled");
+    case Status::TimedOut: return QStringLiteral("timed_out");
+    case Status::Interrupted: return QStringLiteral("interrupted");
+    case Status::NotAvailable:
+    case Status::NotRun: break;
+    }
+    return QStringLiteral("skipped");
+}
+
+int RunController::chartStep() const
+{
+    const auto &[number, id] = m_chartStep;
+    const bool over = m_ended.contains(id) || number != m_step;
+    return over ? 0 : std::min(number, m_stepCount);
+}
+
 QVariantList RunController::steps() const
 {
     QVariantList out;
     for (const auto &[id, name] : m_stepsByTest.value(m_currentId)) {
-        const QString state = !m_begun.contains(id) ? QStringLiteral("waiting")
-                              : m_begun.last() == id ? QStringLiteral("now")
-                                                     : QStringLiteral("done");
+        const QString state = m_ended.contains(id)   ? stepState(m_ended.value(id))
+                              : m_begun.contains(id) ? QStringLiteral("now")
+                                                     : QStringLiteral("waiting");
         out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("state"), state}});
     }
     return out;

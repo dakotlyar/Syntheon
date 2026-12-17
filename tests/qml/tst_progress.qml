@@ -230,6 +230,22 @@ TestCase {
         stopSlowRun()
     }
 
+    function test_6b_stepOutcomesAndTheChartsStep() {
+        const screen = createTemporaryObject(screenComponent, test)
+        startSlowRun(screen)
+        tryVerify(function() { return RunController.stepNumber === 1 && findChild(screen, "step") !== null }, 5000)
+        const row = findChild(screen, "step")
+        Fixtures.endStep("ai", 0, 3)  // Error
+        tryVerify(function() { return findChild(screen, "stepWord").visible })
+        compare(findChild(screen, "stepWord").text, "Error")
+        verify(findChild(screen, "stepIcon").path.indexOf("M3 8.5") !== 0, "a failed step has a check mark")
+
+        // A chart measured after that step ended carries no step.
+        Fixtures.liveValue("telemetry.clock", "Clock", 4700, "MHz", 1)
+        verify(findChild(screen, "liveCaption").text.indexOf("step") < 0, findChild(screen, "liveCaption").text)
+        stopSlowRun()
+    }
+
     function test_7_logToggle() {
         const screen = createTemporaryObject(screenComponent, test)
         startSlowRun(screen)

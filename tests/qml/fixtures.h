@@ -69,6 +69,13 @@ public:
     // Stops what the running test reports from reaching the app, so a test can
     // see what the screen does on its own.
     Q_INVOKABLE void muteRun(bool mute) { run->orchestrator().blockSignals(mute); }
+    // The running test's sub-test `index` ends with `status` (sb::Status).
+    Q_INVOKABLE void endStep(const QString &testId, int index, int status)
+    {
+        const auto subs = run->registry().find(testId)->info().subTests;
+        emit run->orchestrator().subTestChanged(0, subs.value(index).id, true, sb::Status(status));
+        run->flushLive();
+    }
     Q_INVOKABLE void logLines(int count)
     {
         for (int i = 0; i < count; ++i) {

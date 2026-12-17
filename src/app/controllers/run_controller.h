@@ -85,8 +85,12 @@ class RunController : public QObject
     Q_PROPERTY(sb::LiveModel *live READ live CONSTANT)
     // The running test's id, for its tile.
     Q_PROPERTY(QString currentTestId READ currentTestId NOTIFY currentChanged)
-    // The running test's sub-tests, [{name, state: done|now|waiting}].
+    // The running test's sub-tests, [{name, state}]: waiting, now, or how it
+    // ended: done, partial, error, cancelled, timed_out, interrupted, skipped.
     Q_PROPERTY(QVariantList steps READ steps NOTIFY currentChanged)
+    // The step the live chart's latest point was measured in; 0 once that step
+    // is over.
+    Q_PROPERTY(int chartStep READ chartStep NOTIFY currentChanged)
     // The run's status key ("completed", "stopped", "interrupted"), how many
     // of its tests finished and how long it took.
     Q_PROPERTY(QString runStatus READ runStatus NOTIFY runChanged)
@@ -149,6 +153,7 @@ public:
     LiveModel *live() { return m_live.get(); }
     QString currentTestId() const { return m_currentId; }
     QVariantList steps() const;
+    int chartStep() const;
     QString runStatus() const;
     int testsDone() const;
     QString runTimeText() const;
@@ -280,6 +285,9 @@ private:
     int m_testNumber = 0, m_step = 0, m_stepCount = 0;
     QHash<QString, QVector<std::pair<QString, QString>>> m_stepsByTest;  // id and name, as planned at the start
     QStringList m_pendingBegun, m_begun;  // the current test's sub-tests begun so far
+    QHash<QString, Status> m_pendingEnded, m_ended;  // and how those that ended did
+    // The step (its number and id) the newest chart point arrived in.
+    std::pair<int, QString> m_pendingChartStep, m_chartStep;
     bool m_held = false;
     QString m_heldPart, m_heldTestName;
     int m_heldIndex = -1;

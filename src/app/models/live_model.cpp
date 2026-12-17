@@ -81,6 +81,7 @@ void LiveModel::clear(const QString &colorToken)
     m_valueText.clear();
     m_valueLabel.clear();
     m_points.clear();
+    m_thinning.clear();
     m_xMax = 0;
     m_chart.clear();
     m_readings.clear();
@@ -113,16 +114,18 @@ void LiveModel::apply(const QVector<LiveValue> &values)
 
 void LiveModel::addPoint(const LiveValue &v)
 {
-    QVector<QPointF> &points = m_points[v.key];
-    const auto at = std::lower_bound(points.begin(), points.end(), *v.x,
-                                     [](const QPointF &p, double x) { return p.x() < x; });
-    // A point measured again (a RAM target on the grid) replaces the old one.
-    if (at != points.end() && at->x() == *v.x)
-        at->setY(v.value);
-    else
-        points.insert(at, {*v.x, v.value});
-    if (points.size() > kMaxPoints)
-        points.removeFirst();
+    if (styleOf(v.key)->log) {
+        QVector<QPointF> &points = m_points[v.key];
+        const auto at = std::lower_bound(points.begin(), points.end(), *v.x,
+                                         [](const QPointF &p, double x) { return p.x() < x; });
+        // A point measured again (a RAM target on the grid) replaces the old one.
+        if (at != points.end() && at->x() == *v.x)
+            at->setY(v.value);
+        else
+            points.insert(at, {*v.x, v.value});
+    } else {
+        addSample(v.key, {*v.x, v.value});
+    }
     if (v.xMax)
         m_xMax = *v.xMax;
     // The clock wins over the temperature.
@@ -132,6 +135,33 @@ void LiveModel::addPoint(const LiveValue &v)
         m_valueText = valueWithUnit(v.value, v.unit);
         m_valueLabel = v.label;
     }
+}
+
+void LiveModel::addSample(const QString &key, QPointF point)
+{
+    QVector<QPointF> &points = m_points[key];
+    Thinning &t = m_thinning[key];
+    if (!points.isEmpty() && point.x() <= points.last().x()) {
+        points.last().setY(point.y());  // the same second again
+        return;
+    }
+    if (t.loose)
+        points.removeLast();
+    points.append(point);
+    t.loose = t.seen++ % t.stride != 0;
+    if (points.size() <= kMaxPoints)
+        return;
+    // Full: every other point of the grid goes (the first stays), and the newest stays.
+    const QPointF newest = points.last();
+    const qsizetype grid = points.size() - (t.loose ? 1 : 0);
+    qsizetype kept = 0;
+    for (qsizetype i = 0; i < grid; i += 2)
+        points[kept++] = points[i];
+    points.resize(kept);
+    t.stride *= 2;
+    t.loose = (t.seen - 1) % t.stride != 0;
+    if (t.loose)
+        points.append(newest);
 }
 
 void LiveModel::addReading(const LiveValue &v)

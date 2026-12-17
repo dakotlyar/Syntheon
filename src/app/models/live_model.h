@@ -55,12 +55,21 @@ signals:
 
 private:
     void addPoint(const LiveValue &v);
+    // A sample of a time series: the whole run stays, ever more thinly.
+    void addSample(const QString &key, QPointF point);
     void addReading(const LiveValue &v);
     void rebuildChart();
 
     QString m_colorToken;
     QString m_kind, m_series, m_valueText, m_valueLabel;
     QMap<QString, QVector<QPointF>> m_points;  // by series key, sorted by x
+    // For a time series: every `stride`th sample is kept, plus the newest
+    // (`loose` while it is only there as the newest).
+    struct Thinning {
+        int stride = 1, seen = 0;
+        bool loose = false;
+    };
+    QMap<QString, Thinning> m_thinning;
     double m_xMax = 0;
     QVariantMap m_chart;
     QVariantList m_readings;

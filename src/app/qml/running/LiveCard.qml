@@ -105,7 +105,9 @@ Box {
                     kind: "small"
                     wrapMode: Text.WordWrap
                     text: {
-                        const step = RunController.stepNumber, count = RunController.stepCount
+                        // A chart keeps the step it was measured in, and drops it once that step is over.
+                        const step = root.body === "chart" ? RunController.chartStep : RunController.stepNumber
+                        const count = RunController.stepCount
                         if (root.body === "chart")
                             return step > 0 ? qsTr("%1, step %2 of %3").arg(root.chartData.title).arg(step).arg(count) : root.chartData.title
                         return step > 0 ? qsTr("Step %1 of %2").arg(step).arg(count) : ""
@@ -240,19 +242,49 @@ Box {
                 delegate: RowLayout {
                     id: stepRow
                     required property var modelData
+                    readonly property string outcome: modelData.state
+                    readonly property string word: {
+                        switch (outcome) {
+                        case "done": return qsTr("Done")
+                        case "now": return qsTr("Running")
+                        case "waiting": return qsTr("Waiting")
+                        case "partial": return qsTr("Partial")
+                        case "error": return qsTr("Error")
+                        case "cancelled": return qsTr("Stopped")
+                        case "timed_out": return qsTr("Timed out")
+                        case "interrupted": return qsTr("Interrupted")
+                        default: return qsTr("Skipped")
+                        }
+                    }
+                    readonly property color tone: outcome === "error" || outcome === "timed_out" || outcome === "interrupted" ? Theme.bad
+                                                  : outcome === "partial" || outcome === "cancelled" ? Theme.warn
+                                                  : outcome === "waiting" || outcome === "skipped" ? Theme.muted : Theme.ink
+                    // Done, running and waiting say it with the icon; the rest in words too.
+                    readonly property bool spelled: outcome !== "done" && outcome !== "now" && outcome !== "waiting"
+                    objectName: "step"
                     Layout.fillWidth: true
                     spacing: 10
                     Accessible.role: Accessible.ListItem
-                    Accessible.name: modelData.name + ", " + (modelData.state === "done" ? qsTr("Done")
-                                     : modelData.state === "now" ? qsTr("Running") : qsTr("Waiting"))
+                    Accessible.name: modelData.name + ", " + word
                     Icon {
+                        objectName: "stepIcon"
                         Layout.preferredWidth: 12
                         Layout.preferredHeight: 12
                         strokeWidth: 1.8
-                        color: stepRow.modelData.state === "waiting" ? Theme.na : Theme.ink
-                        path: stepRow.modelData.state === "done" ? "M3 8.5 L6.5 12 L13 4.5"
-                              : stepRow.modelData.state === "now" ? "M5.5 3.5 L12 8 L5.5 12.5 Z"
-                              : "M2 8 A6 6 0 1 0 14 8 A6 6 0 1 0 2 8 Z"
+                        color: stepRow.outcome === "waiting" ? Theme.na : stepRow.tone
+                        path: {
+                            switch (stepRow.outcome) {
+                            case "done": return "M3 8.5 L6.5 12 L13 4.5"
+                            case "now": return "M5.5 3.5 L12 8 L5.5 12.5 Z"
+                            case "partial":
+                            case "interrupted": return "M8 2 L14.5 13.5 L1.5 13.5 Z M8 6.5 L8 9.5 M8 11.5 L8 11.6"
+                            case "error": return "M1.5 8 A6.5 6.5 0 1 0 14.5 8 A6.5 6.5 0 1 0 1.5 8 Z M5.7 5.7 L10.3 10.3 M10.3 5.7 L5.7 10.3"
+                            case "cancelled": return "M4 4 L12 4 L12 12 L4 12 Z"
+                            case "timed_out": return "M4 2.5 L12 2.5 M4 13.5 L12 13.5 M5 2.5 L5 4.5 L11 11.5 L11 13.5 M11 2.5 L11 4.5 L5 11.5 L5 13.5"
+                            case "skipped": return "M3.5 8 L12.5 8"
+                            default: return "M2 8 A6 6 0 1 0 14 8 A6 6 0 1 0 2 8 Z"
+                            }
+                        }
                     }
                     SbText {
                         objectName: "stepName"
@@ -260,7 +292,16 @@ Box {
                         text: stepRow.modelData.name
                         wrapMode: Text.WordWrap
                         font.weight: stepRow.modelData.state === "now" ? Font.DemiBold : Font.Normal
-                        color: stepRow.modelData.state === "waiting" ? Theme.muted : Theme.ink
+                        color: stepRow.outcome === "waiting" || stepRow.outcome === "skipped" ? Theme.muted : Theme.ink
+                        Accessible.ignored: true
+                    }
+                    SbText {
+                        objectName: "stepWord"
+                        visible: stepRow.spelled
+                        text: stepRow.word
+                        kind: "caption"
+                        font.weight: Font.DemiBold
+                        color: stepRow.tone
                         Accessible.ignored: true
                     }
                 }

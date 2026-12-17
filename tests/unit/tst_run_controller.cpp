@@ -536,6 +536,72 @@ private slots:
         QCOMPARE(r.log()->rowCount(), logBefore + 100);
     }
 
+    // A long run keeps its whole time line: the points thin out, the first and
+    // the newest stay.
+    void liveChartThinsAndKeepsTheStart()
+    {
+        LiveModel m;
+        const QString key = QStringLiteral("telemetry.clock");
+        for (int i = 0; i < 5000; ++i) {
+            m.apply({LiveValue{key, QStringLiteral("Clock"), 4000.0, QStringLiteral("MHz"), double(i), {}}});
+            const QVector<QPointF> points = m.points(key);
+            QVERIFY(points.size() <= LiveModel::kMaxPoints);
+            QCOMPARE(points.first().x(), 0.0);
+            QCOMPARE(points.last().x(), double(i));
+        }
+        // Still evenly spread: no gap wider than the thinnest step.
+        const QVector<QPointF> points = m.points(key);
+        QVERIFY(points.size() >= LiveModel::kMaxPoints / 2);
+        const double step = points[1].x() - points[0].x();
+        for (qsizetype i = 1; i + 1 < points.size(); ++i)
+            QCOMPARE(points[i].x() - points[i - 1].x(), step);
+        QVERIFY(points.last().x() - points[points.size() - 2].x() <= step);
+    }
+
+    // A step that didn't succeed never reads as done, and the chart drops its
+    // step once that step is over.
+    void stepsKeepHowTheyEndedAndTheChartItsStep()
+    {
+        startRuntime();
+        RunController &r = rc();
+        r.orchestrator().runStarted(RunRecord{}, QStringList{QStringLiteral("cpu")});
+        r.orchestrator().testStarted(0, QStringLiteral("cpu"));
+        const auto subs = r.registry().find(QStringLiteral("cpu"))->info().subTests;
+        const auto begin = [&](int i) { r.orchestrator().subTestChanged(0, subs[i].id, false, Status::Ok); };
+        const auto end = [&](int i, Status s) { r.orchestrator().subTestChanged(0, subs[i].id, true, s); };
+        const auto state = [&](int i) { return r.steps().value(i).toMap().value(QStringLiteral("state")).toString(); };
+
+        begin(0);
+        r.orchestrator().liveValue(0, {QStringLiteral("latency_curve"), QStringLiteral("L"), 1, QStringLiteral("ns"), 4.0, {}});
+        r.flushLive();
+        QCOMPARE(r.chartStep(), 1);
+        QCOMPARE(state(0), QStringLiteral("now"));
+
+        QSignalSpy current(&r, &RunController::currentChanged);
+        end(0, Status::Ok);
+        r.flushLive();
+        QCOMPARE(current.count(), 1);  // an end alone reaches the screen
+        QCOMPARE(state(0), QStringLiteral("done"));
+        QCOMPARE(r.chartStep(), 0);
+        begin(1);
+        r.flushLive();
+        QCOMPARE(r.stepNumber(), 2);
+        QCOMPARE(r.chartStep(), 0);  // the chart is step 1's
+
+        end(1, Status::Error);
+        begin(2);
+        end(2, Status::Cancelled);
+        end(3, Status::NotAvailable);  // skipped without beginning
+        begin(4);
+        end(4, Status::TimedOut);
+        r.flushLive();
+        QCOMPARE(state(1), QStringLiteral("error"));
+        QCOMPARE(state(2), QStringLiteral("cancelled"));
+        QCOMPARE(state(3), QStringLiteral("skipped"));
+        QCOMPARE(state(4), QStringLiteral("timed_out"));
+        QCOMPARE(state(5), QStringLiteral("waiting"));
+    }
+
     void liveModelChartAndReadings()
     {
         LiveModel m;
@@ -555,7 +621,7 @@ private slots:
 
         for (int i = 2; i < 400; ++i)
             m.apply({point("telemetry.clock", i, 4000, "MHz")});
-        QCOMPARE(m.chart().value(QStringLiteral("points")).toList().size(), LiveModel::kMaxPoints);
+        QVERIFY(m.chart().value(QStringLiteral("points")).toList().size() <= LiveModel::kMaxPoints);
 
         // Latency: the x axis runs to the end from the first point; a size
         // measured again replaces its point.
