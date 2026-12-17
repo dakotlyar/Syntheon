@@ -54,6 +54,30 @@ public:
         u.part = part;
         emit run->orchestrator().progress(u);
     }
+    // A value the running test measured: a reading, or (x >= 0) a chart point.
+    Q_INVOKABLE void liveValue(const QString &key, const QString &label, double value, const QString &unit,
+                               double x = -1, double xMax = -1)
+    {
+        sb::LiveValue v{key, label, value, unit, {}, {}};
+        if (x >= 0)
+            v.x = x;
+        if (xMax >= 0)
+            v.xMax = xMax;
+        emit run->orchestrator().liveValue(0, v);
+        run->flushLive();
+    }
+    // Stops what the running test reports from reaching the app, so a test can
+    // see what the screen does on its own.
+    Q_INVOKABLE void muteRun(bool mute) { run->orchestrator().blockSignals(mute); }
+    Q_INVOKABLE void logLines(int count)
+    {
+        for (int i = 0; i < count; ++i) {
+            sb::LogLine l;
+            l.message = QStringLiteral("line %1").arg(i);
+            emit run->orchestrator().logLine(l);
+        }
+        run->flushLive();
+    }
     // A table block as the C++ export builds it (buildDetailBlocks), so the QML test sees the real shape
     // of boldCells: "Shading" on DX12 bold.
     Q_INVOKABLE QVariantMap exportedBoldTable() const
