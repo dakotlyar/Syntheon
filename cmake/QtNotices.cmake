@@ -129,7 +129,7 @@ function(syntheon_add_qt_deployment_notices)
     list(JOIN found_modules ", " module_list)
     string(CONCAT out "These components are compiled into the Qt libraries and plugins Syntheon ships, as\n"
                       "Qt's SBOM lists them for ${module_list}. Where Qt offers a choice of\n"
-                      "licences, the first one named is the one used.\n\n")
+                      "licenses, the first one named is the one used.\n\n")
     foreach(entry IN LISTS components)
         string(REPLACE "\t" ";" f "${entry}")
         list(GET f 0 c_name)
@@ -152,7 +152,7 @@ function(syntheon_add_qt_deployment_notices)
         string(APPEND out "\nPortions of this software are copyright © 2000-2016 The FreeType Project\n"
                           "(www.freetype.org). All rights reserved.\n")
     endif()
-    string(APPEND out "\nThe licence texts:\n")
+    string(APPEND out "\nThe license texts:\n")
     foreach(id IN LISTS licences)
         if(id STREQUAL "LicenseRef-Qt-Commercial")
             continue()
@@ -183,7 +183,7 @@ function(syntheon_add_qt_deployment_notices)
         if(NOT icu_version MATCHES "^73\\.")
             message(FATAL_ERROR "Qt's ICU is ${icu_version}; packaging/licenses/ICU-73.txt is ICU 73's licence: replace it")
         endif()
-        syntheon_add_notice(NAME "ICU" VERSION ${icu_version} LICENCE "Unicode-DFS-2016 (ICU 73 licence)"
+        syntheon_add_notice(NAME "ICU" VERSION ${icu_version} LICENCE "Unicode-DFS-2016 (ICU 73 license)"
             FILE "${PROJECT_SOURCE_DIR}/packaging/licenses/ICU-73.txt"
             NOTE "The ICU libraries (libicu*.so.73) ship inside the AppImage with Qt.")
     endif()

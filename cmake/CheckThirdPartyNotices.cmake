@@ -19,7 +19,7 @@ foreach(entry IN LISTS EXPECT)
     list(GET parts 0 title)
     list(GET parts 1 phrase)
     # The section: from its title line to the next section's rule.
-    string(FIND "${text}" "\n${title}\nLicence: " at)
+    string(FIND "${text}" "\n${title}\nLicense: " at)
     if(at LESS 0)
         list(APPEND missing "no section '${title}'")
         continue()

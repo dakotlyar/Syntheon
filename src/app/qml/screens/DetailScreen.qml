@@ -77,7 +77,7 @@ ScreenFrame {
         }
     }
 
-    // "From a separate run · Mixed profile · 13 Oct 2026" (the Battery tab).
+    // "From a separate run · Mixed profile · Oct 13, 2026" (the Battery tab).
     Pill {
         objectName: "separateRunNote"
         visible: Results.detailNote.length > 0

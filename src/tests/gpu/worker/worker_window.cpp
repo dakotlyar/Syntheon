@@ -62,7 +62,7 @@ QString WorkerWindow::problem() const
     // Windows) exposure is the window system's own map/unmap and still counts.
     static const bool wayland = QGuiApplication::platformName().startsWith(QLatin1StringView("wayland"));
     if (!m_armed || windowStates().testFlag(Qt::WindowMinimized) || (!wayland && !isExposed()))
-        return QStringLiteral("the test window was hidden or minimised during the measurement");
+        return QStringLiteral("the test window was hidden or minimized during the measurement");
 #if defined(SYNTHEON_DEV_HOOKS)
     if (m_fakeMoved)
         return QStringLiteral("the test window moved to another screen during the measurement");

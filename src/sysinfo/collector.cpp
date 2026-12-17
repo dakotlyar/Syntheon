@@ -47,7 +47,7 @@ bool applyPrivilegedSmbios(SystemInfo &info, PrivilegedOps &ops, PrivError *erro
     const auto smbios = parseSmbiosTables(*tables);
     if (!smbios) {
         if (error)
-            *error = {PrivError::Code::Protocol, QStringLiteral("Unrecognised SMBIOS entry point")};
+            *error = {PrivError::Code::Protocol, QStringLiteral("Unrecognized SMBIOS entry point")};
         return false;
     }
     applySmbios(info, *smbios);

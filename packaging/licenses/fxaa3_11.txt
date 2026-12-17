@@ -1,4 +1,4 @@
-NVIDIA FXAA 3.11 by TIMOTHY LOTTES (Fxaa3_11.h), licence text as in its header:
+NVIDIA FXAA 3.11 by TIMOTHY LOTTES (Fxaa3_11.h), license text as in its header:
 
 COPYRIGHT (C) 2010, 2011 NVIDIA CORPORATION. ALL RIGHTS RESERVED.
 ------------------------------------------------------------------------------

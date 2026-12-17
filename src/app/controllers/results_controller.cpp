@@ -149,7 +149,7 @@ void ResultsController::setRun(RunRecord run, bool live)
 
 QString ResultsController::formatDate(const QDateTime &t)
 {
-    return QLocale(QLocale::English).toString(t.toLocalTime(), QStringLiteral("d MMM yyyy, HH:mm"));
+    return QLocale(QLocale::English).toString(t.toLocalTime(), QStringLiteral("MMM d, yyyy, HH:mm"));
 }
 
 QString ResultsController::statusLabelFor(RunStatus s)

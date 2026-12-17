@@ -164,7 +164,7 @@ void CompareController::rebuild()
             {QStringLiteral("machine"), r.system.machineLabel},
             // Two short header lines that tell same-day runs apart: the day, then
             // the time and the machine's host name ("13:38 · my-pc").
-            {QStringLiteral("day"), QLocale(QLocale::English).toString(r.startedAt.toLocalTime(), QStringLiteral("d MMM yyyy"))},
+            {QStringLiteral("day"), QLocale(QLocale::English).toString(r.startedAt.toLocalTime(), QStringLiteral("MMM d, yyyy"))},
             {QStringLiteral("timeAndHost"),
              QLocale(QLocale::English).toString(r.startedAt.toLocalTime(), QStringLiteral("HH:mm"))
                  + (r.system.machineLabel.isEmpty() ? QString() : QStringLiteral(" · ") + r.system.machineLabel.section(QStringLiteral(" · "), 0, 0))},

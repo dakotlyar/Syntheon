@@ -102,7 +102,7 @@ qt_add_qml_module(syntheon_ui
         qml/detail/DetailPage.qml
         qml/screens/DetailScreen.qml
         qml/dialogs/LogDialog.qml
-        qml/dialogs/LicencesDialog.qml
+        qml/dialogs/LicensesDialog.qml
         qml/screens/RunScreen.qml
         qml/screens/ProgressScreen.qml
         qml/screens/ResultsScreen.qml

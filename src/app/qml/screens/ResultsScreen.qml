@@ -202,13 +202,6 @@ Item {
                     }
                 }
             }
-            SbText {
-                visible: Results.valid
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("There is no JSON export button here yet. JSON output arrives with the CLI in Phase 9.")
-                kind: "small"
-            }
         }
 
         DetailScreen {

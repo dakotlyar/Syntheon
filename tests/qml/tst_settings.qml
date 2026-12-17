@@ -6,7 +6,7 @@ import Syntheon
 import SyntheonTest
 
 // The Settings screen on real controllers: layout and theme apply right away
-// and persist; Licences shows the notices; Clear history asks first and then
+// and persist; Licenses shows the notices; Clear history asks first and then
 // really clears.
 TestCase {
     id: test
@@ -50,11 +50,11 @@ TestCase {
         compare(spy.signalArguments[0][0], "tabs")
         Settings.layout = "rail"
     }
-    // D11: Settings > Licences shows THIRD-PARTY-NOTICES.txt.
-    function test_licencesShowTheNotices() {
+    // D11: Settings > Licenses shows THIRD-PARTY-NOTICES.txt.
+    function test_licensesShowTheNotices() {
         const screen = createTemporaryObject(screenComponent, test)
-        mouseClick(findChild(screen, "viewLicences"))
-        const dialog = findChild(screen, "licencesDialog")
+        mouseClick(findChild(screen, "viewLicenses"))
+        const dialog = findChild(screen, "licensesDialog")
         tryVerify(function() { return dialog.opened }, 5000)
         // Sized on the window (it was 296 px tall inside Settings' column).
         const win = dialog.parent
@@ -64,7 +64,7 @@ TestCase {
         const text = findChild(dialog.contentItem, "noticesText").text
         for (const name of ["zlib", "Zstandard", "LZ4", "liblzma", "OpenSSL", "Qt", "Third-party code inside Qt", "Archivo", "IBM Plex"])
             verify(text.indexOf(name) >= 0, name)
-        mouseClick(findChild(dialog.footer, "closeLicences"))
+        mouseClick(findChild(dialog.footer, "closeLicenses"))
         tryVerify(function() { return !dialog.visible }, 5000)
     }
 

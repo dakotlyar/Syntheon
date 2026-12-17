@@ -164,4 +164,4 @@ Utils (liblzma), OpenSSL (libcrypto), Qt (with the third-party code Qt itself
 bundles, and ICU on Linux) and the Archivo and IBM Plex fonts, each under its
 own licence: their notices are in `THIRD-PARTY-NOTICES.txt`,
 which every package installs beside `LICENSE.txt` (`share/doc/syntheon/` in
-the AppImage) and which **Settings > Licences** shows.
+the AppImage) and which **Settings > Licenses** shows.

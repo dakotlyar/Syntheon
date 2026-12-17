@@ -59,7 +59,7 @@ syntheon_add_notice(NAME "glad (OpenGL loader)" VERSION ${SYNTHEON_GLAD_VERSION}
     NOTE "The loader glad generated is under (WTFPL OR CC0-1.0); Syntheon uses it under CC0-1.0.")
 syntheon_add_notice(NAME "Khronos platform header (KHR/khrplatform.h, in glad's loader)" LICENCE "MIT"
     FILE "${PROJECT_SOURCE_DIR}/packaging/licenses/khrplatform-MIT.txt")
-syntheon_add_notice(NAME "FXAA 3.11 (NVIDIA, Timothy Lottes)" LICENCE "NVIDIA FXAA 3.11 licence"
+syntheon_add_notice(NAME "FXAA 3.11 (NVIDIA, Timothy Lottes)" LICENCE "NVIDIA FXAA 3.11 license"
     FILE "${PROJECT_SOURCE_DIR}/packaging/licenses/fxaa3_11.txt"
     NOTE "The GPU test's post_fxaa.hlsl is a transliteration of the quality path of Fxaa3_11.h.")
 syntheon_add_notice(NAME "misc-fixed 5x7 font (X.Org font-misc-misc)" VERSION 1.1.3 LICENCE "Public domain"

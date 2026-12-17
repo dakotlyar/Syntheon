@@ -571,13 +571,13 @@ private slots:
         QCOMPARE(tabIds(res.detailTabs()), (QStringList{QStringLiteral("cpu"), QStringLiteral("battery")}));
         QVERIFY(res.detailTabs().last().toMap().value(QStringLiteral("separate")).toBool());
         res.selectDetail(QStringLiteral("battery"));
-        QVERIFY2(res.detailNote().startsWith(QStringLiteral("From a separate run · Light profile · 1 Oct 2026")), qPrintable(res.detailNote()));
+        QVERIFY2(res.detailNote().startsWith(QStringLiteral("From a separate run · Light profile · Oct 1, 2026")), qPrintable(res.detailNote()));
         QCOMPARE(block(res.detailBlocks(), QStringLiteral("kpis")).value(QStringLiteral("items")).toList()[0].toMap()
                      .value(QStringLiteral("value")).toString(), QStringLiteral("300"));
         // The latest run sees the newer one.
         QVERIFY(open(late));
         res.selectDetail(QStringLiteral("battery"));
-        QVERIFY(res.detailNote().contains(QStringLiteral("Mixed profile · 9 Oct 2026")));
+        QVERIFY(res.detailNote().contains(QStringLiteral("Mixed profile · Oct 9, 2026")));
         // Viewing a Battery run itself: its own tab, no separate one.
         QVERIFY(open(bat2));
         QCOMPARE(tabIds(res.detailTabs()), QStringList{QStringLiteral("battery")});

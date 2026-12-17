@@ -41,7 +41,7 @@ ScreenFrame {
         }
     }
 
-    LicencesDialog { id: licencesDialog; objectName: "licencesDialog" }
+    LicensesDialog { id: licensesDialog; objectName: "licensesDialog" }
 
     FolderDialog {
         id: picker
@@ -116,7 +116,7 @@ ScreenFrame {
                 ColumnLayout {
                     Layout.preferredWidth: 220
                     spacing: 2
-                    SbText { text: qsTr("Licences"); font.weight: Font.DemiBold }
+                    SbText { text: qsTr("Licenses"); font.weight: Font.DemiBold }
                     SbText {
                         text: qsTr("The open-source software Syntheon includes")
                         kind: "small"
@@ -127,9 +127,9 @@ ScreenFrame {
                 RowLayout {
                     spacing: 8
                     SbButton {
-                        objectName: "viewLicences"
-                        text: qsTr("View licences…")
-                        onClicked: licencesDialog.open()
+                        objectName: "viewLicenses"
+                        text: qsTr("View licenses…")
+                        onClicked: licensesDialog.open()
                     }
                 }
             }

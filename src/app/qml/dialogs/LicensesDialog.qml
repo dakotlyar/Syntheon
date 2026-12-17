@@ -18,7 +18,7 @@ SbDialog {
     height: Math.min(parent ? parent.height - 48 : 560, 560)
     padding: 16
 
-    title: qsTr("Licences")
+    title: qsTr("Licenses")
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     contentItem: ColumnLayout {
@@ -28,7 +28,7 @@ SbDialog {
             wrapMode: Text.WordWrap
             kind: "small"
             text: qsTr("Syntheon is free software under the GNU GPL, version 3 or later. It includes the software below, "
-                       + "each under its own licence.")
+                       + "each under its own license.")
         }
         Rectangle {
             Layout.fillWidth: true
@@ -64,7 +64,7 @@ SbDialog {
     footer: Item {
         implicitHeight: 52
         SbButton {
-            objectName: "closeLicences"
+            objectName: "closeLicenses"
             anchors.right: parent.right
             anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter

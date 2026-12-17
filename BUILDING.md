@@ -10,7 +10,7 @@ hashes) into the build tree (`_deps/`), so it needs network access once per
 build tree. `FETCHCONTENT_BASE_DIR` moves that folder elsewhere; it holds the
 libraries' build folders too, so give each build tree its own. The configure
 also writes `<build>/THIRD-PARTY-NOTICES.txt` (`cmake/ThirdPartyNotices.cmake`),
-which the app embeds (Settings > Licences) and every package installs beside
+which the app embeds (Settings > Licenses) and every package installs beside
 `LICENSE.txt`. A new third-party library follows the same pattern: pin it in
 `cmake/ThirdParty.cmake` (URL + SHA-256, static, its warnings off) and add its
 licence with `syntheon_add_notice()`. The code bundled inside Qt (PCRE2,
