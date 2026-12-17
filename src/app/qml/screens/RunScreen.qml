@@ -64,8 +64,8 @@ ScreenFrame {
                         Layout.fillWidth: true
                         // A row is 52 px for one summary line, but an available/false
                         // row shows a reason that may wrap to two lines (the AMD setup
-                        // URL), so grow to what its content needs.
-                        implicitHeight: Math.max(52, rowContent.implicitHeight)
+                        // URL), so grow to what its content needs, with 8 px above and below.
+                        implicitHeight: Math.max(52, rowContent.implicitHeight + 16)
                         color: selected ? Theme.accentSoft : (hover.hovered && available ? Theme.sunk : "transparent")
                         // The first and last row follow the card's corners.
                         topLeftRadius: index === 0 ? Theme.radiusCard : 0
@@ -246,8 +246,9 @@ ScreenFrame {
         }
     }
 
-    // --- the run bar ---
-    Box {
+    // --- the run bar, pinned under the page ---
+    footer: Box {
+        objectName: "runBar"
         Layout.fillWidth: true
         implicitHeight: runBar.implicitHeight + 24
 
@@ -257,33 +258,6 @@ ScreenFrame {
             anchors.margins: 12
             spacing: 8
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    SbText {
-                        objectName: "selectedCount"
-                        text: RunController.selectedCount === 1 ? qsTr("1 test selected")
-                              : qsTr("%1 tests selected").arg(RunController.selectedCount)
-                        font.weight: Font.DemiBold
-                    }
-                    SbText {
-                        objectName: "estimate"
-                        visible: RunController.estimateText.length > 0
-                        text: "· " + RunController.estimateText
-                        kind: "small"
-                    }
-                }
-                SbButton {
-                    objectName: "runButton"
-                    primary: true
-                    text: RunController.runButtonText
-                    enabled: RunController.canStart
-                    onClicked: RunController.start()
-                }
-            }
             // Start was pressed and refused: say why.
             Repeater {
                 model: RunController.startErrors
@@ -308,6 +282,34 @@ ScreenFrame {
                     kind: "small"
                     color: Theme.warn
                     wrapMode: Text.WordWrap
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                SbText {
+                    objectName: "selectedCount"
+                    text: RunController.selectedCount === 1 ? qsTr("1 test selected")
+                          : qsTr("%1 tests selected").arg(RunController.selectedCount)
+                    font.weight: Font.DemiBold
+                }
+                // One of these two fills, so the button stays at the right edge.
+                SbText {
+                    id: estimate
+                    objectName: "estimate"
+                    visible: RunController.estimateText.length > 0
+                    Layout.fillWidth: true
+                    text: "· " + RunController.estimateText
+                    kind: "small"
+                    wrapMode: Text.WordWrap
+                }
+                Item { Layout.fillWidth: true; visible: !estimate.visible }
+                SbButton {
+                    objectName: "runButton"
+                    primary: true
+                    text: RunController.runButtonText
+                    enabled: RunController.canStart
+                    onClicked: RunController.start()
                 }
             }
         }

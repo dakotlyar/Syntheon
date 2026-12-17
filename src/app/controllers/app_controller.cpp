@@ -117,14 +117,24 @@ QString AppController::headerDetail() const
 {
     if (!m_infoReady)
         return {};
-    QStringList parts;
-    parts << QStringLiteral("%1 %2").arg(m_info.os.name, m_info.os.arch).trimmed();
-    if (m_info.battery.present)
-        parts << (m_info.battery.acOnline ? QStringLiteral("on AC power")
-                                          : QStringLiteral("on battery · %1%").arg(qRound(std::max(0.0, m_info.battery.chargePct))));
-    else
-        parts << QStringLiteral("no battery");
-    return parts.join(QStringLiteral(" · "));
+    return QStringLiteral("%1 %2").arg(m_info.os.name, m_info.os.arch).trimmed() + QStringLiteral(" · ") + powerState();
+}
+
+QString AppController::powerText() const
+{
+    if (!m_infoReady)
+        return {};
+    QString text = powerState();
+    text[0] = text[0].toUpper();
+    return text;
+}
+
+QString AppController::powerState() const
+{
+    if (!m_info.battery.present)
+        return QStringLiteral("no battery");
+    return m_info.battery.acOnline ? QStringLiteral("on AC power")
+                                   : QStringLiteral("on battery · %1%").arg(qRound(std::max(0.0, m_info.battery.chargePct)));
 }
 
 QString AppController::emulationText() const

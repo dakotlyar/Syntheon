@@ -22,7 +22,7 @@ inline constexpr const char *kStopped = "stopped";
 // the worker replaces it with the window's own reason (WorkerWindow::problem).
 // The window changed screen or scale during the warm-up: the worker re-plans and runs the workload again (DEF-1).
 inline constexpr const char *kReplan = "the test window changed screen during the warm-up";
-inline constexpr const char *kWindowLost = "the test window was hidden or minimised during the measurement";
+inline constexpr const char *kWindowLost = "the test window was hidden or minimized during the measurement";
 
 // The overlay's names (§5.9): "Geometry" ... "Sprites"; "Vulkan" "DX12" "DX11" "OpenGL" "Null".
 const char *workloadName(Workload w);

@@ -23,16 +23,24 @@ ScreenFrame {
             onClicked: RunController.stop()
         },
         SbButton {
+            objectName: "backToTests"
+            visible: RunController.hasRun && !RunController.running && !RunController.needsRestart
+            text: qsTr("Back to tests")
+            onClicked: AppController.section = "run"
+        },
+        SbButton {
             objectName: "viewResults"
             visible: RunController.hasRun
-            text: RunController.running ? qsTr("View results so far") : qsTr("View results")
+            primary: !RunController.running
+            text: RunController.running ? qsTr("View results so far") : qsTr("See results")
             onClicked: { Results.openCurrent(); AppController.section = "results" }
         }
     ]
 
     // A hung test can't be killed (R7): say so plainly.
-    Banner {
+    Notice {
         objectName: "restartBanner"
+        visible: text.length > 0
         Layout.fillWidth: true
         tone: "bad"
         text: RunController.needsRestart

@@ -62,7 +62,6 @@ void writeLegacyIni(const QString &path, const QString &dataLocation)
 {
     SettingsStore s(path);
     s.setDataLocation(dataLocation);
-    s.setLayout(QStringLiteral("tabs"));
     s.setTheme(QStringLiteral("dark"));
     s.setFirstRunDone(true);
     QVERIFY(s.sync());
@@ -303,7 +302,6 @@ private slots:
         SettingsStore migrated(newIni);
         QVERIFY(migrated.dataLocation().isEmpty());
         QCOMPARE(migrated.theme(), QStringLiteral("dark"));  // the rest came across
-        QCOMPARE(migrated.layout(), QStringLiteral("tabs"));
         QVERIFY(migrated.firstRunDone());
         QCOMPARE(readAll(legacyIni), before);  // removed from the new file only
     }

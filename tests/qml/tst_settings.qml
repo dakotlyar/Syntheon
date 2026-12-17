@@ -5,8 +5,8 @@ import QtTest
 import Syntheon
 import SyntheonTest
 
-// The Settings screen on real controllers: layout and theme apply right away
-// and persist; Licenses shows the notices; Clear history asks first and then
+// The Settings screen on real controllers: the theme applies right away and
+// persists; Licenses shows the notices; Clear history asks first and then
 // really clears.
 TestCase {
     id: test
@@ -21,34 +21,27 @@ TestCase {
     Component { id: screenComponent; SettingsScreen { width: 900; height: 700 } }
     Component { id: spyComponent; SignalSpy {} }
 
-    function test_layoutAndTheme() {
+    function test_theme() {
         const screen = createTemporaryObject(screenComponent, test)
-        const layout = findChild(screen, "layoutSegmented")
         const theme = findChild(screen, "themeSegmented")
-        compare(Settings.layout, "rail")  // the default
-        compare(layout.current, "rail")
-
-        // Click "Top tabs": the third item of the theme control is Dark, the second of layout is Top tabs.
-        layout.activated("tabs")
-        compare(Settings.layout, "tabs")
-        compare(layout.current, "tabs")
+        compare(theme.current, "system")  // the default
         theme.activated("dark")
         compare(Settings.theme, "dark")
+        compare(theme.current, "dark")
         verify(Theme.dark)  // live
         theme.activated("light")
         verify(!Theme.dark)
-        Settings.layout = "rail"
         Settings.theme = "system"
     }
 
     function test_segmentedClickActivates() {
         const screen = createTemporaryObject(screenComponent, test)
-        const layout = findChild(screen, "layoutSegmented")
-        const spy = createTemporaryObject(spyComponent, test, { target: layout, signalName: "activated" })
-        mouseClick(layout, layout.width - 5, layout.height / 2)  // the last segment
+        const theme = findChild(screen, "themeSegmented")
+        const spy = createTemporaryObject(spyComponent, test, { target: theme, signalName: "activated" })
+        mouseClick(theme, theme.width - 5, theme.height / 2)  // the last segment
         compare(spy.count, 1)
-        compare(spy.signalArguments[0][0], "tabs")
-        Settings.layout = "rail"
+        compare(spy.signalArguments[0][0], "dark")
+        Settings.theme = "system"
     }
     // D11: Settings > Licenses shows THIRD-PARTY-NOTICES.txt.
     function test_licensesShowTheNotices() {

@@ -4,7 +4,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Syntheon
 
-// Layout, theme, licences (D11), data location (move or open an existing
+// Theme, licenses (D11), data location (move or open an existing
 // history, D7) and Clear history. Changes apply right away.
 ScreenFrame {
     id: root
@@ -58,29 +58,6 @@ ScreenFrame {
             anchors.left: parent.left
             anchors.right: parent.right
             spacing: 0
-
-            // --- Navigation layout ---
-            GridLayout {
-                Layout.fillWidth: true
-                Layout.margins: 14
-                columns: root.width < 640 ? 1 : 2
-                columnSpacing: 20
-                rowSpacing: 8
-                ColumnLayout {
-                    Layout.preferredWidth: 220
-                    spacing: 2
-                    SbText { text: qsTr("Navigation layout"); font.weight: Font.DemiBold }
-                    SbText { text: qsTr("Where the section list sits"); kind: "small" }
-                }
-                Segmented {
-                    objectName: "layoutSegmented"
-                    accessibleName: qsTr("Navigation layout")
-                    items: [{ value: "rail", label: qsTr("Left rail") }, { value: "tabs", label: qsTr("Top tabs") }]
-                    current: Settings.layout
-                    onActivated: value => Settings.layout = value
-                }
-            }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
 
             // --- Theme ---
             GridLayout {

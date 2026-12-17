@@ -66,7 +66,7 @@ std::string Swapchain::create(Context &ctx, std::uint32_t w, std::uint32_t h)
         extent.height = std::clamp(h, caps.minImageExtent.height, caps.maxImageExtent.height);
     }
     if (extent.width == 0 || extent.height == 0)
-        return "the test window was hidden or minimised during the measurement";
+        return "the test window was hidden or minimized during the measurement";
     std::uint32_t imageCount = std::max(3u, caps.minImageCount);
     if (caps.maxImageCount > 0)
         imageCount = std::min(imageCount, caps.maxImageCount);

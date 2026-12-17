@@ -18,52 +18,44 @@ ApplicationWindow {
     // The theme is set only in Settings; "system" follows the OS live.
     Binding { target: Theme; property: "mode"; value: Settings.theme }
 
-    // D18: native OS title bar + this strip inside the window.
-    header: HeaderStrip {
-        machine: AppController.headerMachine
-        detail: AppController.headerDetail
-    }
-
-    ColumnLayout {
+    // D18: native OS title bar, with the app's own top bar inside the window.
+    AppShell {
         anchors.fill: parent
-        spacing: 0
+        section: AppController.section
+        powerText: AppController.powerText
+        testBusy: RunController.running || RunController.needsRestart
+        onNavigate: id => AppController.section = id
 
-        Banner {
-            objectName: "emulationBanner"
-            Layout.fillWidth: true
-            text: AppController.emulationText
-        }
+        notices: [
+            Notice {
+                objectName: "emulationBanner"
+                visible: text.length > 0
+                Layout.fillWidth: true
+                text: AppController.emulationText
+            },
+            // Quiet notices: a socket that couldn't be made, recovery that takes a while.
+            Notice {
+                objectName: "instanceBanner"
+                visible: text.length > 0
+                Layout.fillWidth: true
+                text: Startup.instanceWarning
+            },
+            Notice {
+                objectName: "recoveryBanner"
+                visible: Startup.recoverySlow
+                Layout.fillWidth: true
+                tone: ""
+                text: qsTr("Checking earlier runs…")
+            }
+        ]
 
-        // Quiet notices: a socket that couldn't be made, recovery that takes a while.
-        Banner {
-            objectName: "instanceBanner"
-            visible: Startup.instanceWarning.length > 0
-            Layout.fillWidth: true
-            text: Startup.instanceWarning
-        }
-        Banner {
-            objectName: "recoveryBanner"
-            visible: Startup.recoverySlow
-            Layout.fillWidth: true
-            text: qsTr("Checking earlier runs…")
-        }
-
-        AppShell {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            layout: Settings.layout
-            section: AppController.section
-            version: AppController.version
-            onNavigate: id => AppController.section = id
-
-            RunScreen {}
-            ProgressScreen {}
-            ResultsScreen {}
-            HistoryScreen {}
-            CompareScreen {}
-            SystemInfoScreen {}
-            SettingsScreen {}
-        }
+        RunScreen {}
+        ProgressScreen {}
+        ResultsScreen {}
+        HistoryScreen {}
+        CompareScreen {}
+        SystemInfoScreen {}
+        SettingsScreen {}
     }
 
     // Launch gates, in order: the history must open, then administrator

@@ -51,6 +51,21 @@ TestCase {
         verify(findChild(screen, "runButton").enabled)
     }
 
+    // The button sits at the right edge of the pinned run bar, with or without an estimate.
+    function test_runButtonAtTheRightEdge() {
+        const screen = createTemporaryObject(screenComponent, test)
+        const bar = findChild(screen, "runBar")
+        const button = findChild(screen, "runButton")
+        for (const id of ["", "cpu", "battery"]) {
+            if (id !== "")
+                RunController.toggle(id)
+            waitForRendering(screen)
+            tryCompare(findChild(screen, "estimate"), "visible", id !== "")
+            tryVerify(function() { return Math.abs(button.mapToItem(bar, button.width, 0).x - (bar.width - 12)) < 1 },
+                      2000, "button ends at " + button.mapToItem(bar, button.width, 0).x + " of " + bar.width)
+        }
+    }
+
     function test_selectAllSkipsBatteryAndUnavailable() {
         const screen = createTemporaryObject(screenComponent, test)
         mouseClick(findChild(screen, "selectAll"))

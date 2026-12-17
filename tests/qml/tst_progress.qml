@@ -47,6 +47,7 @@ TestCase {
         verify(findChild(screen, "queueBox").visible)
         verify(findChild(screen, "stopRun").visible)
         compare(findChild(screen, "viewResults").text, "View results so far")
+        verify(!findChild(screen, "backToTests").visible)
         compare(screen.title, "Running 2 tests")
         verify(findChild(screen, "queue-gpu") !== null)
         verify(findChild(screen, "queue-ai") !== null)
@@ -76,7 +77,8 @@ TestCase {
         compare(finished.count, 1)
         verify(!RunController.running)
         verify(!findChild(screen, "stopRun").visible)
-        compare(findChild(screen, "viewResults").text, "View results")
+        compare(findChild(screen, "viewResults").text, "See results")
+        verify(findChild(screen, "backToTests").visible)
         compare(screen.title, "Run of 2 tests")
         compare(findChild(findChild(screen, "queue-gpu"), "state").text, "✓ done")
         compare(findChild(findChild(screen, "queue-ai"), "state").text, "✓ done")
@@ -89,7 +91,9 @@ TestCase {
         AppController.section = "progress"
         mouseClick(findChild(screen, "viewResults"))
         compare(AppController.section, "results")
-        AppController.section = "run"
+        AppController.section = "progress"
+        mouseClick(findChild(screen, "backToTests"))
+        compare(AppController.section, "run")
     }
 
     function test_4_stopRun() {

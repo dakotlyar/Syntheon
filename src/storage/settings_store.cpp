@@ -8,7 +8,6 @@ namespace sb {
 
 namespace {
 const QString kDataLocation = QStringLiteral("storage/dataLocation");
-const QString kLayout = QStringLiteral("ui/layout");
 const QString kTheme = QStringLiteral("ui/theme");
 const QString kNpuModelsBaseUrl = QStringLiteral("npu/modelsBaseUrl");
 const QString kFirstRunDone = QStringLiteral("app/firstRunDone");
@@ -47,16 +46,6 @@ QString SettingsStore::choice(const QString &key, const QStringList &allowed) co
 {
     const QString v = m_settings->value(key).toString();
     return allowed.contains(v) ? v : allowed.first();
-}
-
-QString SettingsStore::layout() const
-{
-    return choice(kLayout, {QStringLiteral("rail"), QStringLiteral("tabs")});
-}
-
-void SettingsStore::setLayout(const QString &layout)
-{
-    m_settings->setValue(kLayout, layout);
 }
 
 QString SettingsStore::theme() const

@@ -91,10 +91,7 @@ qt_add_qml_module(syntheon_ui
         qml/options/OptionEditor.qml
         qml/options/OptionTab.qml
         qml/shell/AppShell.qml
-        qml/shell/RailNav.qml
-        qml/shell/TopTabsNav.qml
-        qml/shell/HeaderStrip.qml
-        qml/shell/Banner.qml
+        qml/shell/TopBar.qml
         qml/detail/KpisBlock.qml
         qml/detail/TableBlock.qml
         qml/detail/GridBlock.qml

@@ -47,6 +47,7 @@ class AppController : public QObject
     Q_PROPERTY(QString section READ section WRITE setSection NOTIFY sectionChanged)
     Q_PROPERTY(QString headerMachine READ headerMachine NOTIFY systemInfoChanged)
     Q_PROPERTY(QString headerDetail READ headerDetail NOTIFY powerChanged)
+    Q_PROPERTY(QString powerText READ powerText NOTIFY powerChanged)
     Q_PROPERTY(bool emulated READ emulated NOTIFY systemInfoChanged)
     Q_PROPERTY(QString emulationText READ emulationText NOTIFY systemInfoChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -114,6 +115,7 @@ public:
     void setSection(const QString &section);
     QString headerMachine() const;
     QString headerDetail() const;  // "Windows 11 x64 · on AC power"
+    QString powerText() const;     // "On AC power", for the top bar
     bool emulated() const { return m_info.emulated; }
     QString emulationText() const;
     QString version() const;
@@ -136,6 +138,7 @@ signals:
     void powerChanged();
 
 private:
+    QString powerState() const;  // lower case, once the info is in
     void setAuth(AuthState state, const QString &message = {});
     void startHelper();
     void readSmbiosWhenReady();

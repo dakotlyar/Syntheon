@@ -7,7 +7,7 @@ import Syntheon
 // The run summary: the overall dial, one score row per test, the run's status
 // (Stopped / Interrupted / Recovered, with a "partial" marker on the overall,
 // N2), "View log" (D16). A row opens that test's Detail page, which lives under
-// Results (the rail keeps Results highlighted).
+// Results (the top bar keeps Results highlighted).
 Item {
     id: root
 

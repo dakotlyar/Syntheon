@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Syntheon
 
-// One test's detail page inside Results (the rail keeps Results highlighted).
+// One test's detail page inside Results (the top bar keeps Results highlighted).
 // Tabs: the tests of this run plus, if the run had no Battery, a "Battery" tab
 // with the newest Battery run on or before this one (D4, N4).
 ScreenFrame {

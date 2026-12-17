@@ -176,7 +176,7 @@ std::string Swapchain::present()
 {
     const HRESULT hr = swapchain->Present(0, tearing ? DXGI_PRESENT_ALLOW_TEARING : 0);
     if (hr == DXGI_STATUS_OCCLUDED)
-        return "the test window was hidden or minimised during the measurement";
+        return "the test window was hidden or minimized during the measurement";
     if (FAILED(hr))
         return failure("Present", hr);
     return {};

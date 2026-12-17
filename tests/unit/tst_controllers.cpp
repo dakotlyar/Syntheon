@@ -50,22 +50,16 @@ private slots:
         {
             SettingsStore store(ini);
             SettingsController c(store);
-            QCOMPARE(c.layout(), QStringLiteral("rail"));
             QCOMPARE(c.theme(), QStringLiteral("system"));
             QVERIFY(!c.firstRunDone());
-            QSignalSpy layout(&c, &SettingsController::layoutChanged), theme(&c, &SettingsController::themeChanged);
-            c.setLayout(QStringLiteral("tabs"));
+            QSignalSpy theme(&c, &SettingsController::themeChanged);
             c.setTheme(QStringLiteral("dark"));
-            c.setLayout(QStringLiteral("tabs"));          // no change, no signal
             c.setTheme(QStringLiteral("purple"));         // rejected
-            c.setLayout(QStringLiteral("sideways"));      // rejected
-            QCOMPARE(layout.count(), 1);
             QCOMPARE(theme.count(), 1);
             c.setFirstRunDone(true);
         }
         SettingsStore again(ini);
         SettingsController c(again);
-        QCOMPARE(c.layout(), QStringLiteral("tabs"));
         QCOMPARE(c.theme(), QStringLiteral("dark"));
         QVERIFY(c.firstRunDone());
     }
@@ -108,6 +102,7 @@ private slots:
         QVERIFY(a.headerMachine().contains(QStringLiteral("Testbox")));
         QVERIFY(a.headerMachine().contains(QStringLiteral("TUF Gaming A14")));
         QCOMPARE(a.headerDetail(), QStringLiteral("Windows 11 arm64 · on AC power"));
+        QCOMPARE(a.powerText(), QStringLiteral("On AC power"));
         QVERIFY(a.emulated());
         QVERIFY(a.emulationText().contains(QStringLiteral("emulated")));
         QCOMPARE(a.apiPills().size(), 2);  // DirectX 12 and Vulkan; no D3D11/OpenGL given

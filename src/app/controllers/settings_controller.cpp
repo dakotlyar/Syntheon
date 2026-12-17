@@ -7,11 +7,6 @@ namespace sb {
 
 SettingsController::SettingsController(SettingsStore &store, QObject *parent) : QObject(parent), m_store(store) {}
 
-QString SettingsController::layout() const
-{
-    return m_store.layout();
-}
-
 QString SettingsController::theme() const
 {
     return m_store.theme();
@@ -20,17 +15,6 @@ QString SettingsController::theme() const
 bool SettingsController::firstRunDone() const
 {
     return m_store.firstRunDone();
-}
-
-void SettingsController::setLayout(const QString &layout)
-{
-    if (layout != QLatin1StringView("rail") && layout != QLatin1StringView("tabs"))
-        return;
-    if (layout == m_store.layout())
-        return;
-    m_store.setLayout(layout);
-    m_store.sync();
-    emit layoutChanged();
 }
 
 void SettingsController::setTheme(const QString &theme)

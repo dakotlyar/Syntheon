@@ -4,6 +4,7 @@
 #include "storage/settings_store.h"
 #include "storage/storage.h"
 
+#include <QSettings>
 #include <QDir>
 #include <QFile>
 #include <QSqlQuery>
@@ -505,18 +506,48 @@ private slots:
         QCOMPARE(r.runCount(), 1);
     }
 
+    // The navigation setting is gone. A value saved by an earlier version is
+    // never read, and stays in the file for an older one.
+    void savedLayoutValueIsIgnored_data()
+    {
+        QTest::addColumn<QString>("layout");
+        for (const char *v : {"rail", "tabs", "sideways"})
+            QTest::newRow(v) << QString::fromLatin1(v);
+    }
+
+    void savedLayoutValueIsIgnored()
+    {
+        QFETCH(QString, layout);
+        QTemporaryDir dir;
+        const QString ini = dir.filePath(QStringLiteral("settings.ini"));
+        {
+            QSettings old(ini, QSettings::IniFormat);
+            old.setValue(QStringLiteral("ui/layout"), layout);
+            old.setValue(QStringLiteral("ui/theme"), QStringLiteral("dark"));
+            old.setValue(QStringLiteral("storage/dataLocation"), QStringLiteral("/mnt/usb/Syntheon"));
+        }
+        {
+            SettingsStore s(ini);
+            QCOMPARE(s.theme(), QStringLiteral("dark"));
+            QCOMPARE(s.dataLocation(), QStringLiteral("/mnt/usb/Syntheon"));
+            s.setFirstRunDone(true);
+            QVERIFY(s.sync());
+        }
+        QSettings saved(ini, QSettings::IniFormat);
+        QCOMPARE(saved.value(QStringLiteral("ui/layout")).toString(), layout);
+        QCOMPARE(saved.value(QStringLiteral("ui/theme")).toString(), QStringLiteral("dark"));
+    }
+
     void settingsDefaultsAndPersistence()
     {
         QTemporaryDir dir;
         const QString ini = dir.filePath(QStringLiteral("settings.ini"));
         {
             SettingsStore s(ini);
-            QCOMPARE(s.layout(), QStringLiteral("rail"));
             QCOMPARE(s.theme(), QStringLiteral("system"));
             QVERIFY(s.dataLocation().isEmpty());
             QVERIFY(s.npuModelsBaseUrl().isEmpty());
             QVERIFY(!s.firstRunDone());
-            s.setLayout(QStringLiteral("tabs"));
             s.setTheme(QStringLiteral("dark"));
             s.setDataLocation(QStringLiteral("/mnt/usb/Syntheon"));
             s.setNpuModelsBaseUrl(QStringLiteral("https://models.example.com/npu"));
@@ -525,7 +556,6 @@ private slots:
         }
         QVERIFY(QFile::exists(ini));
         SettingsStore s(ini);
-        QCOMPARE(s.layout(), QStringLiteral("tabs"));
         QCOMPARE(s.theme(), QStringLiteral("dark"));
         QCOMPARE(s.dataLocation(), QStringLiteral("/mnt/usb/Syntheon"));
         QCOMPARE(s.npuModelsBaseUrl(), QStringLiteral("https://models.example.com/npu"));
@@ -708,14 +738,12 @@ private slots:
         QVERIFY(s.sync());
 
         setWritable(cfg, ini, false);
-        s.setLayout(QStringLiteral("tabs"));
         s.setDataLocation({});
         QVERIFY(!s.sync());
         setWritable(cfg, ini, true);
         QVERIFY(s.sync());
 
         SettingsStore reread(ini);
-        QCOMPARE(reread.layout(), QStringLiteral("tabs"));
         QCOMPARE(reread.theme(), QStringLiteral("dark"));
         QVERIFY(reread.dataLocation().isEmpty());  // the removal reached the disk too
 #endif

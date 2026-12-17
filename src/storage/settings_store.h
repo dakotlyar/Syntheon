@@ -27,10 +27,6 @@ public:
     QString dataLocation() const;
     void setDataLocation(const QString &folder);
 
-    // "rail" (default) | "tabs"
-    QString layout() const;
-    void setLayout(const QString &layout);
-
     // "system" (default) | "light" | "dark"
     QString theme() const;
     void setTheme(const QString &theme);
