@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "app/models/live_model.h"
 #include "core/orchestrator.h"
 #include "core/registry.h"
 #include "core/selection_model.h"
@@ -70,6 +71,18 @@ class RunController : public QObject
     Q_PROPERTY(QAbstractItemModel *log READ log CONSTANT)
     Q_PROPERTY(QString currentStage READ currentStage NOTIFY currentChanged)
     Q_PROPERTY(QString currentTestColor READ currentTestColor NOTIFY currentChanged)
+    // The running test's name and its own stage text.
+    Q_PROPERTY(QString currentTestName READ currentTestName NOTIFY currentChanged)
+    Q_PROPERTY(QString stageText READ stageText NOTIFY currentChanged)
+    // "Test 2 of 4" and "step 1 of 3"; a number is 0 before the first one, and
+    // stepCount is 0 for a test without sub-tests.
+    Q_PROPERTY(int testNumber READ testNumber NOTIFY currentChanged)
+    Q_PROPERTY(int testCount READ testCount NOTIFY currentChanged)
+    Q_PROPERTY(int stepNumber READ stepNumber NOTIFY currentChanged)
+    Q_PROPERTY(int stepCount READ stepCount NOTIFY currentChanged)
+    // "15 min left", "45 s left", "Almost done"; empty when nothing runs.
+    Q_PROPERTY(QString timeLeftText READ timeLeftText NOTIFY etaChanged)
+    Q_PROPERTY(sb::LiveModel *live READ live CONSTANT)
     // --- the held interface (Phase 4a P10): while a test draws in its own
     // window (the GPU test) the main window holds still ---
     Q_PROPERTY(bool interfaceHeld READ interfaceHeld NOTIFY interfaceHeldChanged)
@@ -115,6 +128,20 @@ public:
     QAbstractItemModel *log();
     QString currentStage() const { return m_stage; }
     QString currentTestColor() const { return m_stageColor; }
+    QString currentTestName() const { return m_currentName; }
+    QString stageText() const { return m_stageText; }
+    int testNumber() const { return m_testNumber; }
+    int testCount() const { return int(m_plannedIds.size()); }
+    int stepNumber() const { return std::min(m_step, m_stepCount); }
+    int stepCount() const { return m_stepCount; }
+    QString timeLeftText() const { return m_etaText; }
+    // The words for `secs` seconds of estimate left.
+    static QString timeLeftWords(double secs);
+    LiveModel *live() { return m_live.get(); }
+    // Puts what arrived since the last tick on the screen (progress, live
+    // values, log lines, the step). The 1 s tick calls it; tests call it too.
+    // Does nothing while the interface is held. True if the queue row moved.
+    bool flushLive();
     bool interfaceHeld() const { return m_held; }
     QString heldPart() const { return m_heldPart; }
     QString heldTestName() const { return m_heldTestName; }
@@ -184,8 +211,8 @@ private:
     OptionSchema effectiveSchema(const QString &id) const;
     void updateRunning();
     void refreshEta();
-    // Stops/starts m_ticker; on release applies what was buffered, in order,
-    // and emits etaChanged().
+    // Stops/starts m_ticker; on release applies what was buffered and emits
+    // etaChanged().
     // `replayProgress` false drops the buffered progress instead (a test that is
     // already finished: its row must keep its final text).
     void setHeld(bool held, bool replayProgress = true);
@@ -228,11 +255,17 @@ private:
     QThreadPool m_probePool;  // this controller's probe tasks only
     bool m_smoke = false;
     bool m_smokeBatteryStarted = false;
-    // The held interface: what arrived while held, applied on release.
-    // (Sub-test changes aren't consumed by this controller, so none are buffered.)
+    // What arrived since the screen last changed: applied by flushLive(), so
+    // once a second, or on release for the held interface.
+    std::optional<ProgressUpdate> m_pendingProgress;
+    QVector<LogLine> m_pendingLog;
+    QVector<LiveValue> m_pendingLive;
+    int m_pendingSteps = 0;  // sub-tests begun in the current test
+    std::unique_ptr<LiveModel> m_live;
+    QString m_currentName, m_stageText;
+    int m_testNumber = 0, m_step = 0, m_stepCount = 0;
+    QHash<QString, int> m_stepsByTest;  // as planned at the start
     bool m_held = false;
-    std::optional<ProgressUpdate> m_heldProgress;
-    QVector<LogLine> m_heldLog;
     QString m_heldPart, m_heldTestName;
     int m_heldIndex = -1;
 };

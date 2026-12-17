@@ -26,6 +26,7 @@ public:
         FractionRole,
         StageRole,      // "Loaded latency", "Queued", "Done · 3:02", the reason for N/A / error
         StateTextRole,  // "62%", "✓ done", "—"
+        ScoreRole,      // "1,284" once the test has a score, else ""
     };
 
     explicit RunQueueModel(QObject *parent = nullptr);
@@ -53,6 +54,7 @@ private:
         double fraction = 0;
         QString stage = QStringLiteral("Queued");
         qint64 durationMs = 0;
+        QString score;
         QElapsedTimer clock;
     };
     void changed(int row);

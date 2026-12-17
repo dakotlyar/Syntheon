@@ -2,6 +2,7 @@
 #include "app/models/run_queue_model.h"
 
 #include "core/orchestrator.h"
+#include "core/units.h"
 
 namespace sb {
 
@@ -51,6 +52,7 @@ QVariant RunQueueModel::data(const QModelIndex &index, int role) const
         if (r.state == QLatin1StringView("timed_out"))
             return QStringLiteral("timed out");
         return QStringLiteral("not run");
+    case ScoreRole: return r.score;
     default: return {};
     }
 }
@@ -58,7 +60,8 @@ QVariant RunQueueModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> RunQueueModel::roleNames() const
 {
     return {{TestIdRole, "testId"}, {NameRole, "name"},   {ColorTokenRole, "colorToken"}, {StateRole, "runState"},
-            {FractionRole, "fraction"}, {StageRole, "stage"}, {StateTextRole, "stateText"}};
+            {FractionRole, "fraction"}, {StageRole, "stage"}, {StateTextRole, "stateText"},
+            {ScoreRole, "score"}};
 }
 
 void RunQueueModel::setPlan(const QVector<Planned> &plan)
@@ -105,6 +108,7 @@ void RunQueueModel::testFinished(int index, const TestResult &result)
     Row &r = m_rows[index];
     r.fraction = result.status == Status::Ok || result.status == Status::Partial ? 1.0 : r.fraction;
     r.durationMs = result.durationMs;
+    r.score = result.score ? Units::format(*result.score, QStringLiteral("points"), false) : QString();
     switch (result.status) {
     case Status::Ok:
     case Status::Partial:

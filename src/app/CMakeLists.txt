@@ -15,6 +15,7 @@ qt_add_library(syntheon_appcore STATIC
     process_hardening.h process_hardening.cpp
     self_check.h self_check.cpp
     models/history_model.h models/history_model.cpp
+    models/live_model.h models/live_model.cpp
     models/detail_blocks.h models/detail_blocks.cpp
     models/log_filter_model.h models/log_filter_model.cpp
     models/options_model.h models/options_model.cpp

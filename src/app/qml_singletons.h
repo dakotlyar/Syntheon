@@ -9,6 +9,7 @@
 #include "app/controllers/startup_controller.h"
 #include "app/controllers/storage_controller.h"
 #include "app/models/history_model.h"
+#include "app/models/live_model.h"
 
 #include <QJSEngine>
 #include <QQmlEngine>
@@ -63,6 +64,13 @@ struct RunControllerForeign : Instance<RunController> {
     QML_FOREIGN(sb::RunController)
     QML_NAMED_ELEMENT(RunController)
     QML_SINGLETON
+};
+
+// RunController.live: not a singleton, but qmllint needs its type.
+struct LiveModelForeign {
+    Q_GADGET
+    QML_FOREIGN(sb::LiveModel)
+    QML_ANONYMOUS
 };
 
 struct ResultsForeign : Instance<ResultsController> {

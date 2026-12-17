@@ -93,7 +93,8 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
       m_inhibitor(createSystemPowerInhibitor()),
       m_orchestrator(m_registry, m_sink, *m_inhibitor, withPrivileged(std::move(config), app)),
       m_queue(std::make_unique<RunQueueModel>()),
-      m_log(std::make_unique<LogModel>(5000))
+      m_log(std::make_unique<LogModel>(5000)),
+      m_live(std::make_unique<LiveModel>())
 {
     m_log->setNameResolver([this](const QString &id) { return testName(id); });
     m_log->setColorResolver([this](const QString &id) { return testColor(id); });
@@ -103,10 +104,12 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
     connect(&m_selection, &SelectionModel::selectionChanged, this, &RunController::onSelectionChanged);
     connectOrchestrator();
 
-    // A tick for the elapsed times, the ETA and the polled preconditions.
+    // The one tick a second: what a run reported since the last one, the elapsed
+    // times, the ETA and the polled preconditions.
     m_ticker.setInterval(1000);
     connect(&m_ticker, &QTimer::timeout, this, [this] {
-        m_queue->tick();
+        if (!flushLive())
+            m_queue->tick();
         refreshEta();
         updatePreconditions();
     });
@@ -140,6 +143,9 @@ RunController::~RunController()
     // pool, so quitting never freezes the window.
     m_app.abortPrivileged();
     m_probePool.waitForDone();
+    // ~Orchestrator stops a run that is still on and says so; by then the
+    // models those handlers fill are destroyed.
+    m_orchestrator.disconnect(this);
 }
 
 RunController::TestState *RunController::stateOf(const QString &id) const
@@ -156,6 +162,7 @@ void RunController::connectOrchestrator()
     qRegisterMetaType<TestResult>();
     qRegisterMetaType<ProgressUpdate>();
     qRegisterMetaType<LogLine>();
+    qRegisterMetaType<LiveValue>();
 
     connect(&m_orchestrator, &Orchestrator::runStarted, this, [this](const RunRecord &, const QStringList &ids) {
         m_plannedIds = ids;
@@ -166,20 +173,47 @@ void RunController::connectOrchestrator()
         m_runStarted = QDateTime::currentDateTime();
         m_estimateByTest.clear();
         QVector<RunQueueModel::Planned> plan;
+        m_stepsByTest.clear();
         for (const QString &id : ids) {
             plan.append({id, testName(id), testColor(id)});
-            m_estimateByTest.insert(id, double(m_registry.find(id)->estimate(valuesFor(id)).count()));
+            const ITest *test = m_registry.find(id);
+            const OptionValues values = valuesFor(id);
+            m_estimateByTest.insert(id, double(test->estimate(values).count()));
+            // The sub-tests that will run: the fixed ones and the ticked ones.
+            const QStringList ticked = values.value(kSubTestsOptionKey).toStringList();
+            int steps = 0;
+            for (const SubTestInfo &sub : test->info().subTests)
+                steps += !sub.userSelectable || ticked.contains(sub.id);
+            m_stepsByTest.insert(id, steps);
         }
         m_queue->setPlan(plan);
         m_log->clear();
+        m_pendingProgress.reset();
+        m_pendingLog.clear();
+        m_pendingLive.clear();
+        m_pendingSteps = m_step = m_stepCount = m_testNumber = 0;
+        m_currentName.clear();
+        m_stageText.clear();
+        m_live->clear();
         m_stage.clear();
         m_storageController.setLocked(true, tr("A run is in progress."));
         refreshEta();
         emit runChanged();
         emit runStarted();
     });
-    connect(&m_orchestrator, &Orchestrator::stateChanged, this, [this] { updateRunning(); });
+    connect(&m_orchestrator, &Orchestrator::stateChanged, this, [this](Orchestrator::State state) {
+        if (state == Orchestrator::State::Stopping)
+            flushLive();
+        updateRunning();
+    });
     connect(&m_orchestrator, &Orchestrator::testStarted, this, [this](int index, const QString &id) {
+        flushLive();
+        m_pendingSteps = m_step = 0;
+        m_stepCount = m_stepsByTest.value(id);
+        m_testNumber = index + 1;
+        m_currentName = testName(id);
+        m_stageText.clear();
+        m_live->clear(testColor(id));
         m_queue->testStarted(index);
         m_currentId = id;
         m_currentClock.start();
@@ -194,37 +228,38 @@ void RunController::connectOrchestrator()
         }
         setHeld(hold);
     });
+    connect(&m_orchestrator, &Orchestrator::subTestChanged, this, [this](int, const QString &, bool finished) {
+        if (!finished)
+            ++m_pendingSteps;
+    });
+    connect(&m_orchestrator, &Orchestrator::liveValue, this,
+            [this](int, const LiveValue &v) { m_pendingLive.append(v); });
     connect(&m_orchestrator, &Orchestrator::progress, this, [this](const ProgressUpdate &u) {
-        if (m_held) {
-            // Held: keep the last update; only the part reaches the screen (M8).
-            m_heldProgress = u;
-            if (u.part != m_heldPart) {
-                m_heldPart = u.part;
-                // DEF-4: once per part, with the "Now:" line: the queue row's fraction and elapsed
-                // time and the ETA move to now. Nothing ticks or animates between parts.
-                if (m_heldIndex >= 0 && m_heldIndex < m_queue->rowCount())
-                    m_queue->progress({m_heldIndex, u.testId, u.fraction, QStringLiteral("Running in its own window"), {}});
-                m_queue->tick();
-                refreshEta();
-                emit heldPartChanged();
-            }
+        // Only kept: flushLive() puts the newest one on the screen.
+        m_pendingProgress = u;
+        if (!m_held || u.part == m_heldPart)
             return;
-        }
-        applyProgress(u);
+        // Held: only the part reaches the screen (M8). DEF-4: once per part, with the "Now:" line,
+        // the queue row's fraction and elapsed time and the ETA move to now. Nothing ticks or
+        // animates between parts.
+        m_heldPart = u.part;
+        if (m_heldIndex >= 0 && m_heldIndex < m_queue->rowCount())
+            m_queue->progress({m_heldIndex, u.testId, u.fraction, QStringLiteral("Running in its own window"), {}});
+        m_queue->tick();
+        refreshEta();
+        emit heldPartChanged();
     });
     connect(&m_orchestrator, &Orchestrator::logLine, this, [this](const LogLine &l) {
-        if (m_held) {
-            // The newest lines, up to what the log keeps (a long hold can't grow without bound).
-            if (m_heldLog.size() >= m_log->capacity())
-                m_heldLog.removeFirst();
-            m_heldLog.append(l);
-        } else
-            m_log->append(l);
+        // The newest lines, up to what the log keeps (a long hold can't grow without bound).
+        if (m_pendingLog.size() >= m_log->capacity())
+            m_pendingLog.removeFirst();
+        m_pendingLog.append(l);
     });
     connect(&m_orchestrator, &Orchestrator::testFinished, this, [this](int index, const TestResult &r) {
         // A test that is over lets go first, dropping its held progress: replaying
         // it later would overwrite the row's final text (a hung test's reason).
         setHeld(false, false);
+        flushLive();
         m_queue->testFinished(index, r);
         if (r.status != Status::NotRun) {
             m_finishedIds.append(r.testId);
@@ -239,6 +274,7 @@ void RunController::connectOrchestrator()
     });
     connect(&m_orchestrator, &Orchestrator::runFinished, this, [this](const RunRecord &run) {
         setHeld(false);  // an abandoned run can't post its release
+        flushLive();
         // A run abandoned after a hung test leaves the storage locked until
         // restart; a normal finish unlocks it.
         if (m_orchestrator.state() != Orchestrator::State::Abandoned)
@@ -246,11 +282,13 @@ void RunController::connectOrchestrator()
         else
             m_storageController.setLocked(true, tr("A test stopped responding. Restart Syntheon first."));
         m_stage.clear();
+        m_stageText.clear();
         m_etaText.clear();
         emit currentChanged();
         emit etaChanged();
         emit runChanged();
         m_storageController.historyChanged();
+        updatePreconditions();  // paused while the run was on
         emit runFinished(run.uuid.toString(QUuid::WithoutBraces), toKey(run.status));
     });
     connect(&m_orchestrator, &Orchestrator::storageError, this,
@@ -263,18 +301,39 @@ void RunController::applyProgress(const ProgressUpdate &u)
     // The pill: the test's part when it reports one ("RAM · All-thread
     // bandwidth"), else its stage; the queue row keeps the stage.
     m_stage = QStringLiteral("%1 · %2").arg(testName(u.testId), u.part.isEmpty() ? u.stage : u.part);
-    emit currentChanged();
+    m_stageText = u.stage;
+}
+
+bool RunController::flushLive()
+{
+    if (m_held)
+        return false;
+    // In arrival order: the log, the live values, then the last progress.
+    const QVector<LogLine> lines = std::exchange(m_pendingLog, {});
+    for (const LogLine &l : lines)
+        m_log->append(l);
+    const QVector<LiveValue> values = std::exchange(m_pendingLive, {});
+    if (!values.isEmpty())
+        m_live->apply(values);
+    const QString stage = m_stage, stageText = m_stageText;
+    const int step = m_step;
+    m_step = m_pendingSteps;
+    const std::optional<ProgressUpdate> progress = std::exchange(m_pendingProgress, std::nullopt);
+    if (progress)
+        applyProgress(*progress);
+    if (stage != m_stage || stageText != m_stageText || step != m_step)
+        emit currentChanged();
+    return progress.has_value();
 }
 
 void RunController::setHeld(bool held, bool replayProgress)
 {
     if (held == m_held)
         return;
-    m_held = held;
     if (held) {
+        flushLive();  // the screen is up to date as it stops
+        m_held = true;
         m_ticker.stop();
-        m_heldProgress.reset();
-        m_heldLog.clear();
         // The queue row says where the test is (the mockup: "Running in its own window"),
         // keeping the fraction it has.
         if (m_heldIndex >= 0 && m_heldIndex < m_queue->rowCount()) {
@@ -287,15 +346,10 @@ void RunController::setHeld(bool held, bool replayProgress)
             emit currentChanged();
         }
     } else {
-        // In arrival order: the log, then the last progress (it can't step back).
-        const QVector<LogLine> lines = std::exchange(m_heldLog, {});
-        for (const LogLine &l : lines)
-            m_log->append(l);
-        if (m_heldProgress && replayProgress) {
-            const ProgressUpdate u = *m_heldProgress;
-            applyProgress(u);
-        }
-        m_heldProgress.reset();
+        m_held = false;
+        if (!replayProgress)
+            m_pendingProgress.reset();
+        flushLive();
         if (!m_heldPart.isEmpty()) {
             m_heldPart.clear();
             emit heldPartChanged();
@@ -395,6 +449,17 @@ QString RunController::durationText(qint64 secs)
     return sbdetail::durationText(secs);
 }
 
+QString RunController::timeLeftWords(double secs)
+{
+    // The estimate can run out on a slow drive: never "1 s left" for minutes.
+    if (secs <= 1)
+        return tr("Almost done");
+    qint64 s = qint64(std::ceil(secs));
+    if (s >= 90)
+        s = (s + 59) / 60 * 60;  // up to whole minutes
+    return tr("%1 left").arg(sbdetail::durationText(s));
+}
+
 void RunController::refreshEta()
 {
     QString text;
@@ -402,7 +467,7 @@ void RunController::refreshEta()
         const bool alone = m_registry.find(m_plannedIds.first())
                            && m_registry.find(m_plannedIds.first())->info().exclusivity == Exclusivity::RunsAlone;
         if (alone) {
-            text = tr("runs until the battery is empty");
+            text = tr("Running until the battery is empty");
         } else {
             // Corrected by how long the finished tests really took vs their estimates.
             const double ratio = m_estimatedMs > 0 ? m_actualMs / m_estimatedMs : 1.0;
@@ -417,8 +482,7 @@ void RunController::refreshEta()
                     left = std::max(0.0, left - double(m_currentClock.elapsed()) / 1000.0);
                 remaining += left;
             }
-            const qint64 secs = qint64(std::llround(remaining));
-            text = tr("about %1 left").arg(sbdetail::durationText(secs));
+            text = timeLeftWords(remaining);
         }
     }
     if (text != m_etaText) {
@@ -707,6 +771,10 @@ bool RunController::canStart() const
 
 void RunController::updatePreconditions()
 {
+    // Paused during a run (they probe drives and runtimes); runFinished
+    // refreshes them.
+    if (running())
+        return;
     QVariantList list;
     bool blocking = false;
     const auto ctx = makeProbeContext();
