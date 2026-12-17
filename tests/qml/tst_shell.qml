@@ -64,6 +64,15 @@ TestCase {
         compare(nav(shell, "run"), null)
     }
 
+    // With no notice showing, the page starts right under the top bar.
+    function test_pageFillsTheWindowUnderTheBar() {
+        const shell = make()
+        const bar = findChild(shell, "topBar")
+        const stack = findChild(shell, "pageStack")
+        tryCompare(stack, "y", bar.height)
+        compare(stack.height, shell.height - bar.height)
+    }
+
     function test_testOpensTheRunningScreenWhileBusy() {
         const shell = make()
         shell.testBusy = true

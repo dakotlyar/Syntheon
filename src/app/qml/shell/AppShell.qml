@@ -49,12 +49,14 @@ Item {
         ColumnLayout {
             id: noticeColumn
             Layout.fillWidth: true
+            Layout.fillHeight: false  // empty, it would otherwise take half the window
             Layout.leftMargin: 24
             Layout.rightMargin: 24
             spacing: 8
         }
         StackLayout {
             id: stack
+            objectName: "pageStack"
             Layout.fillWidth: true
             Layout.fillHeight: true
             currentIndex: root.currentIndex
