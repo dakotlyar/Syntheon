@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/live_value.h"
 #include "core/log_line.h"
 #include "core/options.h"
 #include "core/result.h"
@@ -128,6 +129,8 @@ signals:
     // asks the interface to hold still or to carry on.
     void interfaceHold(int index, bool hold);
     void logLine(const sb::LogLine &line);
+    // RunContext::live() from the running test; none after a Stop or an abandon.
+    void liveValue(int index, const sb::LiveValue &value);
     void testFinished(int index, const sb::TestResult &result);
     void runFinished(const sb::RunRecord &run);
     // A write to the history failed (the run carries on).

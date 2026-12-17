@@ -308,6 +308,65 @@ private slots:
         qRegisterMetaType<TestResult>();
         qRegisterMetaType<ProgressUpdate>();
         qRegisterMetaType<LogLine>();
+        qRegisterMetaType<LiveValue>();
+    }
+
+    void liveValuesReachTheSignal()
+    {
+        Fixture f;
+        f[QStringLiteral("cpu")]->runner = [](RunContext &ctx, const OptionValues &) {
+            ctx.live({QStringLiteral("int.rate"), QStringLiteral("Integer"), 42, QStringLiteral("MOps/s"), {}, {}});
+            return okResult(1);
+        };
+        RecordingSink sink(f.events);
+        Orchestrator o(f.registry, sink, f.inhibitor, fastConfig());
+        QSignalSpy live(&o, &Orchestrator::liveValue);
+        QSignalSpy finished(&o, &Orchestrator::runFinished);
+        QVERIFY(o.start(plan({QStringLiteral("cpu")}), meta()).ok);
+        QVERIFY(waitFinished(finished));
+        QCOMPARE(live.count(), 1);
+        QCOMPARE(live.first().at(0).toInt(), 0);
+        const auto v = live.first().at(1).value<LiveValue>();
+        QCOMPARE(v.key, QStringLiteral("int.rate"));
+        QCOMPARE(v.value, 42.0);
+    }
+
+    // A test that goes on sending after a Stop is ignored, whether it returns
+    // in time or is abandoned and returns later.
+    void liveValuesAfterStopOrAbandonAreDropped_data()
+    {
+        QTest::addColumn<bool>("abandoned");
+        QTest::newRow("stopped") << false;
+        QTest::newRow("abandoned") << true;
+    }
+    void liveValuesAfterStopOrAbandonAreDropped()
+    {
+        QFETCH(bool, abandoned);
+        Fixture f;
+        std::atomic<bool> release{false};
+        f[QStringLiteral("cpu")]->runner = [&](RunContext &ctx, const OptionValues &) {
+            const auto send = [&](double value) {
+                ctx.live({QStringLiteral("int.rate"), QStringLiteral("Integer"), value, QStringLiteral("MOps/s"), {}, {}});
+            };
+            send(1);
+            while (abandoned ? !release.load() : !ctx.cancelled())
+                QThread::msleep(5);
+            send(2);
+            return okResult(1);
+        };
+        RecordingSink sink(f.events);
+        Orchestrator o(f.registry, sink, f.inhibitor, fastConfig());
+        QSignalSpy live(&o, &Orchestrator::liveValue);
+        QSignalSpy finished(&o, &Orchestrator::runFinished);
+        QVERIFY(o.start(plan({QStringLiteral("cpu")}), meta()).ok);
+        QTRY_COMPARE(live.count(), 1);
+        o.stop();
+        QVERIFY(waitFinished(finished));
+        QCOMPARE(o.state(), abandoned ? Orchestrator::State::Abandoned : Orchestrator::State::Idle);
+        release = true;
+        QVERIFY(o.waitForWorkerExit(10s));
+        QTest::qWait(50);  // anything still queued is delivered
+        QCOMPARE(live.count(), 1);
     }
 
     void canonicalOrderAndScores()

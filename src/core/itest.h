@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/detail.h"
+#include "core/live_value.h"
 #include "core/options.h"
 #include "core/result.h"
 #include "core/test_info.h"
@@ -71,6 +72,11 @@ public:
     // on release. The orchestrator releases it when run() returns. Safe from
     // helper threads. Optional: tests that never call it are unchanged.
     virtual void holdInterface(bool hold) { (void)hold; }
+    // A measured value for the running screen. Call it only between timed
+    // windows, where progress() or log() is called too, never inside one. It
+    // only queues the value and never touches the disk. Values sent after a
+    // Stop or a time limit are dropped. Safe from helper threads.
+    virtual void live(const LiveValue &value) { (void)value; }
     virtual void log(LogLevel level, const QString &message) = 0;
     // Poll at least every 250 ms and return promptly once true.
     virtual bool cancelled() const = 0;

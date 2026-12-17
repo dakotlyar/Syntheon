@@ -199,6 +199,20 @@ struct Orchestrator::Shared {
             flushLogs(false);
     }
 
+    // No disk access here (unlike log and progress): a queued event only.
+    void live(int index, const LiveValue &v)
+    {
+        {
+            QMutexLocker lock(&mutex);
+            if (abandoned || !testRunning || current != index || cancel != Cancel::None)
+                return;
+        }
+        post([index, v](Orchestrator *o) {
+            if (o->m_state == State::Running)
+                emit o->liveValue(index, v);
+        });
+    }
+
     // Defined below (they need the helpers in the anonymous namespace).
     void commit(int index, const TestResult &r);
     static void workerMain(std::shared_ptr<Shared> s);
@@ -237,6 +251,7 @@ public:
             m_s.post([index](Orchestrator *o) { emit o->interfaceHold(index, false); });
         }
     }
+    void live(const LiveValue &value) override { m_s.live(m_index, value); }
     void log(LogLevel level, const QString &message) override { m_s.log(level, m_testId, message); }
     bool cancelled() const override { return m_s.cancelFlag.load(); }
 
