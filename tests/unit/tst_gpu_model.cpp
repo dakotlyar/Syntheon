@@ -187,7 +187,7 @@ private slots:
         QTest::addColumn<double>("scale");
         QTest::addColumn<QList<int>>("expect");  // windowLogical, windowPhysical, render (w, h each)
         QTest::addColumn<bool>("fit");
-        QTest::newRow("tiamat") << 3440 << 1400 << 1.0 << QList<int>{1920, 1080, 1920, 1080, 1920, 1080} << false;
+        QTest::newRow("desktop-16c") << 3440 << 1400 << 1.0 << QList<int>{1920, 1080, 1920, 1080, 1920, 1080} << false;
         QTest::newRow("1440p") << 2560 << 1400 << 1.0 << QList<int>{1920, 1080, 1920, 1080, 1920, 1080} << false;
         QTest::newRow("1080p monitor") << 1920 << 1032 << 1.0 << QList<int>{1664, 936, 1664, 936, 1920, 1080} << true;
         QTest::newRow("1600p at 150") << 1707 << 1019 << 1.5 << QList<int>{1640, 923, 2460, 1385, 2880, 1620} << true;
@@ -214,7 +214,7 @@ private slots:
         QCOMPARE(p.fit, fit);
     }
 
-    // AP-5 L7: a screen too small for a 640x360 window is "too small", not a tiny window.
+    // A screen too small for a 640x360 window is "too small", not a tiny window.
     void tooSmallScreens()
     {
         QVERIFY(!planWindow({704, 456}, 1.0).tooSmall);  // exactly 640x360 after the margins
@@ -232,7 +232,7 @@ private slots:
 
     static QString fixtureRoot(const char *sub) { return QString::fromUtf8(SB_FIXTURES) + QString::fromUtf8(sub); }
 
-    static QVector<VkDeviceRecord> tiamatVulkan()
+    static QVector<VkDeviceRecord> desktop16cVulkan()
     {
         VkDeviceRecord nv;
         nv.name = QStringLiteral("NVIDIA GeForce RTX 5070 Ti");
@@ -257,18 +257,18 @@ private slots:
         return {nv, amd};  // the loader's order: not the DRM order
     }
 
-    void drmCardsFromTheTiamatFixture()
+    void drmCardsFromTheDesktop16cFixture()
     {
-        const QVector<DrmCard> cards = readDrmCards(fixtureRoot("/linux/tiamat"));
+        const QVector<DrmCard> cards = readDrmCards(fixtureRoot("/linux/desktop-16c"));
         QCOMPARE(cards.size(), 2);
         QCOMPARE(cards[0], (DrmCard{QStringLiteral("0000:79:00.0"), 0x1002, 0x13c0, QStringLiteral("amdgpu"), false}));  // DP-9 is connected but disabled
         QCOMPARE(cards[1], (DrmCard{QStringLiteral("0000:01:00.0"), 0x10de, 0x2c05, QStringLiteral("nvidia"), true}));  // DP-2 and DP-3 connected and enabled
         QVERIFY(readDrmCards(fixtureRoot("/linux/nowhere")).isEmpty());
     }
 
-    void mergeTiamat()
+    void mergeDesktop16c()
     {
-        const QVector<GpuEntry> gpus = mergeLinuxGpus(tiamatVulkan(), readDrmCards(fixtureRoot("/linux/tiamat")));
+        const QVector<GpuEntry> gpus = mergeLinuxGpus(desktop16cVulkan(), readDrmCards(fixtureRoot("/linux/desktop-16c")));
         QCOMPARE(gpus.size(), 2);
         QCOMPARE(gpus[0].id, QStringLiteral("1002:13c0@0000:79:00.0"));
         QCOMPARE(gpus[0].kind, GpuKind::Integrated);
@@ -289,14 +289,14 @@ private slots:
 
     void mergeLavapipeAndOldDrivers()
     {
-        QVector<VkDeviceRecord> vk = tiamatVulkan();
+        QVector<VkDeviceRecord> vk = desktop16cVulkan();
         VkDeviceRecord lvp;
         lvp.name = QStringLiteral("llvmpipe (LLVM 21.1.0, 256 bits)");
         lvp.vendorId = 0x10005;
         lvp.type = QStringLiteral("cpu");
         lvp.apiVersion = QStringLiteral("1.4.318");
         vk.append(lvp);
-        QVector<GpuEntry> gpus = mergeLinuxGpus(vk, readDrmCards(fixtureRoot("/linux/tiamat")));
+        QVector<GpuEntry> gpus = mergeLinuxGpus(vk, readDrmCards(fixtureRoot("/linux/desktop-16c")));
         QCOMPARE(gpus.size(), 3);
         QCOMPARE(gpus[2].kind, GpuKind::Software);
         QCOMPARE(gpus[2].id, QStringLiteral("10005:0000#0"));
@@ -307,12 +307,12 @@ private slots:
         QCOMPARE(mergeLinuxGpus(vk, {}).last().id, QStringLiteral("10005:0000#1"));
         // A 1.2 driver.
         vk[0].apiVersion = QStringLiteral("1.2.198");
-        const QVector<GpuEntry> old = mergeLinuxGpus(vk, readDrmCards(fixtureRoot("/linux/tiamat")));
+        const QVector<GpuEntry> old = mergeLinuxGpus(vk, readDrmCards(fixtureRoot("/linux/desktop-16c")));
         const ApiAvailability &a = old[1].apis.value(QStringLiteral("vulkan"));
         QVERIFY(!a.ok);
         QCOMPARE(a.reason, QStringLiteral("Needs Vulkan 1.3 (the driver has 1.2.198)"));
         // A card without a Vulkan device.
-        const QVector<GpuEntry> none = mergeLinuxGpus({}, readDrmCards(fixtureRoot("/linux/tiamat")));
+        const QVector<GpuEntry> none = mergeLinuxGpus({}, readDrmCards(fixtureRoot("/linux/desktop-16c")));
         QCOMPARE(none.size(), 2);
         QCOMPARE(none[0].apis.value(QStringLiteral("vulkan")).reason, QStringLiteral("This GPU has no Vulkan driver"));
     }
@@ -538,7 +538,7 @@ private slots:
         const auto r = pr::parseLine(line, &err);
         QVERIFY2(r, qPrintable(err));
         QCOMPARE(std::get<pr::ResultEvent>(*r).signature.size(), 432);
-        // Wrong types are malformed lines, not zeros (AP-5 L6).
+        // Wrong types are malformed lines, not zeros.
         const auto result = [](const char *fps, const char *frames) {
             return QByteArray("{\"ev\":\"result\",\"workload\":\"g\",\"frames\":") + frames + ",\"seconds\":1,\"fps\":" + fps +
                    ",\"ftMs\":{\"p1\":1,\"p50\":1,\"p99\":1},\"cpuMs\":1,\"sig\":\"\"}";
@@ -567,7 +567,7 @@ private slots:
 
     void glEnvironments()
     {
-        const QVector<GpuEntry> gpus = mergeLinuxGpus(tiamatVulkan(), readDrmCards(fixtureRoot("/linux/tiamat")));
+        const QVector<GpuEntry> gpus = mergeLinuxGpus(desktop16cVulkan(), readDrmCards(fixtureRoot("/linux/desktop-16c")));
         const auto exists = [](const QString &) { return true; };
         const QProcessEnvironment amd = glEnvironmentFor(gpus[0], false, exists);  // the 610M, amdgpu
         QCOMPARE(amd.value(QStringLiteral("DRI_PRIME")), QStringLiteral("pci-0000_79_00_0"));
@@ -595,7 +595,7 @@ private slots:
     void verifyGlCases()
     {
         namespace pr = sb::gpu::protocol;
-        const QVector<GpuEntry> gpus = mergeLinuxGpus(tiamatVulkan(), readDrmCards(fixtureRoot("/linux/tiamat")));
+        const QVector<GpuEntry> gpus = mergeLinuxGpus(desktop16cVulkan(), readDrmCards(fixtureRoot("/linux/desktop-16c")));
         const GpuEntry &nv = gpus[1];
         const auto glEvent = [](const char *version, const char *renderer, const char *vendor, bool ok = true) {
             pr::GlEvent g;
@@ -755,7 +755,7 @@ private slots:
 #endif
     }
 
-    // Zeb D5: the session from XDG_SESSION_TYPE, else (a startx session) from Qt's platform.
+    // The session from XDG_SESSION_TYPE, else (a startx session) from Qt's platform.
     void sessionFallsBackToTheQtPlatform()
     {
         QCOMPARE(sessionLabel(QStringLiteral("wayland"), QStringLiteral("xcb")), QStringLiteral("Wayland"));
@@ -773,7 +773,7 @@ private slots:
         QCOMPARE(linuxDriverText(QStringLiteral("nvidia"), QStringLiteral("615.78.08")), QStringLiteral("nvidia \u00b7 615.78.08"));
         QCOMPARE(linuxDriverText(QStringLiteral("i915"), {}), QStringLiteral("i915"));
         QCOMPARE(linuxDriverText({}, QStringLiteral("Mesa 25.2.4")), QStringLiteral("Mesa 25.2.4"));
-        // AP-5 L1: a Vulkan device without a DRM card (lavapipe) still gets its Vulkan driver's version.
+        // A Vulkan device without a DRM card (lavapipe) still gets its Vulkan driver's version.
         VkDeviceRecord lvp;
         lvp.name = QStringLiteral("llvmpipe (LLVM 21.1.0, 256 bits)");
         lvp.vendorId = 0x10005;
@@ -877,18 +877,18 @@ private slots:
             return g;
         };
         const QString reason = QStringLiteral("OpenGL's test window can't be shown from this GPU on this Wayland session (it doesn't drive a display)");
-        // Tiamat: the 5070 Ti drives DP-2/DP-3; the 610M's only connected connector is disabled.
-        const QVector<GpuEntry> tiamat = mergeLinuxGpus(tiamatVulkan(), readDrmCards(fixtureRoot("/linux/tiamat")));
-        QCOMPARE(tiamat[0].drivesDisplay, std::optional<bool>(false));
-        QCOMPARE(tiamat[1].drivesDisplay, std::optional<bool>(true));
+        // The 16-core desktop: the 5070 Ti drives DP-2/DP-3; the 610M's only connected connector is disabled.
+        const QVector<GpuEntry> desktop16c = mergeLinuxGpus(desktop16cVulkan(), readDrmCards(fixtureRoot("/linux/desktop-16c")));
+        QCOMPARE(desktop16c[0].drivesDisplay, std::optional<bool>(false));
+        QCOMPARE(desktop16c[1].drivesDisplay, std::optional<bool>(true));
         const pr::GlEvent amdGl = glFor("AMD", "AMD Radeon Graphics (radeonsi, raphael_mendocino)");
         const pr::GlEvent nvGl = glFor("NVIDIA Corporation", "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2");
-        ApiAvailability a = verifyGl(amdGl, tiamat[0], tiamat, false, false, true);
+        ApiAvailability a = verifyGl(amdGl, desktop16c[0], desktop16c, false, false, true);
         QVERIFY(!a.ok);
         QCOMPARE(a.reason, reason);
-        QVERIFY(verifyGl(nvGl, tiamat[1], tiamat, false, false, true).ok);
+        QVERIFY(verifyGl(nvGl, desktop16c[1], desktop16c, false, false, true).ok);
         // X11 (or any non-Wayland session): the rule doesn't apply.
-        QVERIFY(verifyGl(amdGl, tiamat[0], tiamat, false, false, false).ok);
+        QVERIFY(verifyGl(amdGl, desktop16c[0], desktop16c, false, false, false).ok);
         // A laptop: the iGPU drives the panel, the dGPU nothing.
         const QVector<DrmCard> cards = readDrmCards(fixtureRoot("/linux/laptop"));
         QCOMPARE(cards.size(), 2);
@@ -899,16 +899,16 @@ private slots:
         QCOMPARE(verifyGl(nvGl, laptop[1], laptop, false, false, true).reason, reason);
         QVERIFY(verifyGl(nvGl, laptop[1], laptop, false, false, false).ok);
         // Unknown (no DRM card: a Vulkan-only device) and software GPUs are never N/A by this rule.
-        GpuEntry unknown = tiamat[0];
+        GpuEntry unknown = desktop16c[0];
         unknown.drivesDisplay.reset();
         QVERIFY(verifyGl(amdGl, unknown, {unknown}, false, false, true).ok);
         // The worker's own check reads the same sysfs by PCI slot.
-        const std::filesystem::path tiamatRoot = fixtureRoot("/linux/tiamat").toStdString();
-        QCOMPARE(drmGpuDrivesDisplay(tiamatRoot, "0000:79:00.0"), std::optional<bool>(false));
-        QCOMPARE(drmGpuDrivesDisplay(tiamatRoot, "0000:01:00.0"), std::optional<bool>(true));
-        QVERIFY(!drmGpuDrivesDisplay(tiamatRoot, "0000:99:00.0").has_value());
+        const std::filesystem::path desktop16cRoot = fixtureRoot("/linux/desktop-16c").toStdString();
+        QCOMPARE(drmGpuDrivesDisplay(desktop16cRoot, "0000:79:00.0"), std::optional<bool>(false));
+        QCOMPARE(drmGpuDrivesDisplay(desktop16cRoot, "0000:01:00.0"), std::optional<bool>(true));
+        QVERIFY(!drmGpuDrivesDisplay(desktop16cRoot, "0000:99:00.0").has_value());
         // The flag survives the protocol.
-        const auto e = pr::parseLine(pr::encode(pr::GpuEvent{tiamat[0]}), nullptr);
+        const auto e = pr::parseLine(pr::encode(pr::GpuEvent{desktop16c[0]}), nullptr);
         QVERIFY(e);
         QCOMPARE(std::get<pr::GpuEvent>(*e).gpu.drivesDisplay, std::optional<bool>(false));
     }

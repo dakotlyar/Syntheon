@@ -77,7 +77,7 @@ private slots:
         std::vector<CoreChoice> all;
         for (int c = 0; c < 32; ++c)
             all.push_back({true, c, 0, 0, "affinity"});
-        const auto load = loadCpus(all, {9, 25});  // Tiamat's CPU 9 and its sibling
+        const auto load = loadCpus(all, {9, 25});  // the 16-core desktop's CPU 9 and its sibling
         QCOMPARE(load.size(), std::size_t(30));
         for (std::size_t i = 0; i + 1 < load.size(); ++i)
             QVERIFY(load[i].cpu < load[i + 1].cpu);

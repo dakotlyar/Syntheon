@@ -43,7 +43,7 @@ TestCase {
         verify(findChild(editor(t.tab, "info"), "info").visible)
     }
 
-    // Zeb #1: a long, non-neutral pill wraps inside the row, never over the label.
+    // A long, non-neutral pill wraps inside the row, never over the label.
     function test_longInfoPillStaysInsideItsRow() {
         const t = makeTab()
         waitForRendering(t.tab)
@@ -155,7 +155,7 @@ TestCase {
         verify(!findChild(none.tab, "preconditions").visible)
     }
 
-    // AP-5: a precondition label now carries a long guided-setup sentence + URL
+    // A precondition label now carries a long guided-setup sentence + URL
     // (npu_test.cpp); it must wrap instead of overflowing the pane, and keep the
     // status pill inside the row.
     function test_longPreconditionLabelWraps() {

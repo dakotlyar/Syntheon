@@ -49,7 +49,7 @@ public:
         return out;
     }
 
-    // A full table with BIOS, system, Knowhere's eight memory devices (from
+    // A full table with BIOS, system, the 12-core laptop's eight memory devices (from
     // Dave's dmidecode -t 17, 2026-10-20; serials replaced with a marker the
     // tests look for) plus an empty slot.
     static QByteArray sample()

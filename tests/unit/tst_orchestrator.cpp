@@ -455,7 +455,7 @@ private slots:
                                     QStringLiteral("ram:Working|")}));
     }
 
-    // AP-5 L3: a part change gets through the throttle even when the stage
+    // A part change gets through the throttle even when the stage
     // and the moment don't change.
     void partChangeIsNotThrottled()
     {
@@ -814,7 +814,7 @@ private slots:
         QCOMPARE(stored->tests[0].status, Status::Error);
     }
 
-    // AP5-R2-7: invalid scores are Errors; the metric rule leaves statuses
+    // Invalid scores are Errors; the metric rule leaves statuses
     // that don't claim a result alone.
     void invalidScoreAndStatusesKept()
     {
@@ -1092,7 +1092,7 @@ private slots:
         QCOMPARE(QCborValue::fromCbor(sink.checkpoints[1]).toMap().value(QStringLiteral("charge")).toInteger(), 98);
     }
 
-    // AP5-R2-2: a test that swaps its scratch folder for a link to somewhere
+    // A test that swaps its scratch folder for a link to somewhere
     // else must not get that somewhere deleted at cleanup.
     void scratchSwappedForLinkIsNotFollowed()
     {

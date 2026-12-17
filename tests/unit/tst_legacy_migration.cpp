@@ -87,7 +87,7 @@ RunRecord sampleRun(double overall)
     r.finishedAt = r.startedAt.addSecs(180);
     r.appVersion = QStringLiteral("0.4.3");
     r.appBuild = QStringLiteral("linux-x64 abc1234");
-    r.system.machineLabel = QStringLiteral("Tiamat");
+    r.system.machineLabel = QStringLiteral("Desktop-PC");
     r.system.data.insert(QStringLiteral("cpu"), QJsonObject{{QStringLiteral("name"), QStringLiteral("Ryzen")}});
     r.overall = overall;
 

@@ -56,7 +56,7 @@ TestCase {
         tryVerify(function() { return RunController.log.rowCount() > 2 }, 20000)
         verify(findChild(screen, "logView").count > 0)
 
-        // Zeb #4: the test name has its own column and isn't repeated in the message.
+        // The test name has its own column and isn't repeated in the message.
         const view = findChild(screen, "logView")
         waitForRendering(screen)
         let checked = 0

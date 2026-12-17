@@ -1,3 +1,3 @@
 cpuinfo-raspberry-pi-5.txt is hand-written in the Raspberry Pi 5 kernel's
 /proc/cpuinfo format (4x Cortex-A76), with a placeholder Serial line to prove
-the parser ignores it. The real Knowhere capture is linux/knowhere/proc/cpuinfo.
+the parser ignores it. The real 12-core laptop capture is linux/laptop-12c/proc/cpuinfo.

@@ -202,11 +202,11 @@ private:
 
 // The bounds on how late a 50 ms poll may come, beyond the coordinator's
 // counted run-queue wait. A single poll: 50 ms + 25 ms (timers, and the
-// hypervisor steal on cloud runners that run_delay doesn't count; AP-5 L1).
+// hypervisor steal on cloud runners that run_delay doesn't count).
 // The median of a measurement's polls: 50 ms + 10 ms. On Windows the waits
 // read as 0 and the timer ticks every 15.625 ms; MSVC's wait_for(50 ms) ends
-// up to a tick later, so polls settle near 62.5 ms: one tick more on both
-// (AP-5 H1). The engine doesn't change the timer resolution (that would
+// up to a tick later, so polls settle near 62.5 ms: one tick more on both.
+// The engine doesn't change the timer resolution (that would
 // change the product's power use).
 #if defined(Q_OS_WIN)
 constexpr double kTimerTickMs = 15.625;
@@ -706,7 +706,7 @@ private slots:
         QVERIFY(QString::fromStdString(m.error).startsWith(QLatin1StringView("Spin: ")));
     }
 
-    // AP-5 M5: every thread goes through every seed, also with 64 threads
+    // Every thread goes through every seed, also with 64 threads
     // (interleaved indices gave each thread one seed there). Driven by unit
     // counts, not time: the measurement is stopped (as a cancel) once every
     // thread has done 64 units, however slowly a loaded runner schedules 64
@@ -1108,7 +1108,7 @@ private slots:
         QCOMPARE(pool.placementFailures(), 0);
     }
 
-    // AP-5 M1: a re-pin that fails leaves the thread where it was, and the
+    // A re-pin that fails leaves the thread where it was, and the
     // repetition says so: its core is the one it really ran on. (A CPU
     // number past the platform's limit makes pinCurrentThread() fail.)
     void failedRepickKeepsCore()
@@ -1280,7 +1280,7 @@ private slots:
         QCOMPARE(wrongCpu.load(), 0);
     }
 
-    // AP-5 L6: a worker past the list, or with an unranked entry, runs
+    // A worker past the list, or with an unranked entry, runs
     // unpinned: pinned() is false but it is no placement failure.
     void pinEachUnlistedWorkersRunUnpinned()
     {

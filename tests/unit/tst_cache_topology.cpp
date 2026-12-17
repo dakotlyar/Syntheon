@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The per-CPU cache topology (Phase 3 design P6, §14.1 "Cache topology"):
-// the Linux sysfs reader on fixture trees (Tiamat's asymmetric L3, Knowhere,
+// the Linux sysfs reader on fixture trees (the 16-core desktop's asymmetric L3, the 12-core laptop,
 // the synthetic Intel hybrid and ARM big.LITTLE trees, a CPU without cache
 // information), the Windows GetLogicalProcessorInformationEx(RelationCache)
 // parser on synthetic records (one GroupMask, and Windows 11's GroupMasks
@@ -80,12 +80,12 @@ class TestCacheTopology : public QObject
     Q_OBJECT
 
 private slots:
-    // Tiamat (9950X3D): the V-cache CCD's 96 MiB L3 on CPUs 0-7/16-23, the
+    // The 16-core desktop (9950X3D): the V-cache CCD's 96 MiB L3 on CPUs 0-7/16-23, the
     // other CCD's 32 MiB on 8-15/24-31; per core L1d 48 KiB and L2 1 MiB;
     // instruction caches dropped; 64-byte lines.
-    void tiamatAsymmetricL3()
+    void desktop16cAsymmetricL3()
     {
-        const CacheTopology v = linuxCacheTopology(fixture("tiamat"), 0);
+        const CacheTopology v = linuxCacheTopology(fixture("desktop-16c"), 0);
         QCOMPARE(v.levels.size(), std::size_t(3));
         QCOMPARE(v.level(1)->type, CacheLevel::Type::Data);
         QCOMPARE(v.level(1)->sizeBytes, 48 * KiB);
@@ -97,23 +97,23 @@ private slots:
         QCOMPARE(v.lastLevel()->sharedWith, join(range(0, 7), range(16, 23)));
         QCOMPARE(v.chaseLineSize(), 64);
 
-        const CacheTopology f = linuxCacheTopology(fixture("tiamat"), 9);
+        const CacheTopology f = linuxCacheTopology(fixture("desktop-16c"), 9);
         QCOMPARE(f.lastLevel()->sizeBytes, 32 * MiB);
         QCOMPARE(f.lastLevel()->sharedWith, join(range(8, 15), range(24, 31)));
         QCOMPARE(f.level(1)->sharedWith, (std::vector<int>{9, 25}));
     }
 
-    // Knowhere's capture has no coherency_line_size: the line size is
+    // The 12-core laptop's capture has no coherency_line_size: the line size is
     // unknown and the chase uses 64 bytes.
-    void knowhereWithoutLineSize()
+    void laptop12cWithoutLineSize()
     {
-        const CacheTopology t = linuxCacheTopology(fixture("knowhere"), 0);
+        const CacheTopology t = linuxCacheTopology(fixture("laptop-12c"), 0);
         QCOMPARE(t.levels.size(), std::size_t(3));
         QCOMPARE(t.level(1)->lineSize, 0);
         QCOMPARE(t.chaseLineSize(), 64);
         QCOMPARE(t.lastLevel()->sizeBytes, 32 * MiB);
         QCOMPARE(t.lastLevel()->sharedWith, join(range(0, 5), range(12, 17)));
-        QCOMPARE(linuxCacheTopology(fixture("knowhere"), 6).lastLevel()->sharedWith,
+        QCOMPARE(linuxCacheTopology(fixture("laptop-12c"), 6).lastLevel()->sharedWith,
                  join(range(6, 11), range(18, 23)));
     }
 
@@ -153,7 +153,7 @@ private slots:
         QVERIFY(!t.lastLevel());
         QVERIFY(!t.level(1));
         QCOMPARE(t.chaseLineSize(), 64);
-        QVERIFY(linuxCacheTopology(fixture("tiamat"), 99).empty());
+        QVERIFY(linuxCacheTopology(fixture("desktop-16c"), 99).empty());
         QVERIFY(cacheTopologyFor(CoreChoice{}).empty());
     }
 
@@ -206,17 +206,17 @@ private slots:
         QCOMPARE(kept[0].core.group, 1);
     }
 
-    // §4.3: the tie set keeps to the first candidate's LLC. Tiamat's tie
+    // §4.3: the tie set keeps to the first candidate's LLC. The 16-core desktop's tie
     // (CPUs 9, 13, 25, 29) is on one CCD already; a mixed set with CPU 9
     // first drops the V-cache CCD's CPUs; no topology keeps them all.
     void sameLlcFilter()
     {
-        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("tiamat"), {});
+        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("desktop-16c"), {});
         std::vector<int> cpus;
         for (const CoreCandidate &c : top)
             cpus.push_back(c.core.cpu);
         QCOMPARE(cpus, (std::vector<int>{9, 13, 25, 29}));
-        QCOMPARE(sameLastLevelCache(top, linuxCacheTopology(fixture("tiamat"), 9)).size(), top.size());
+        QCOMPARE(sameLastLevelCache(top, linuxCacheTopology(fixture("desktop-16c"), 9)).size(), top.size());
 
         std::vector<CoreCandidate> mixed;
         for (const int cpu : {9, 0, 13, 16}) {
@@ -225,7 +225,7 @@ private slots:
             mixed.push_back(c);
         }
         std::vector<int> kept;
-        for (const CoreCandidate &c : sameLastLevelCache(mixed, linuxCacheTopology(fixture("tiamat"), 9)))
+        for (const CoreCandidate &c : sameLastLevelCache(mixed, linuxCacheTopology(fixture("desktop-16c"), 9)))
             kept.push_back(c.core.cpu);
         QCOMPARE(kept, (std::vector<int>{9, 13}));
         QCOMPARE(sameLastLevelCache(mixed, CacheTopology{}).size(), mixed.size());

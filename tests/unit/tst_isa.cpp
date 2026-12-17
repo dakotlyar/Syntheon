@@ -15,10 +15,10 @@ using namespace sb::isa;
 
 namespace {
 
-// Knowhere (AMD Ryzen AI Max+ 392, Zen 5), recorded 2026-10-16 with CPUID and
+// The 12-core laptop (AMD Ryzen AI Max+ 392, Zen 5), recorded 2026-10-16 with CPUID and
 // XGETBV on CPU 1. The features the Phase 1 decoder reported for it are in
-// kKnowhereFeatures; the new decoder must give System info exactly those.
-X86Cpuid knowhere()
+// kLaptop12cFeatures; the new decoder must give System info exactly those.
+X86Cpuid laptop12c()
 {
     X86Cpuid r;
     r.leaf0 = {0x00000010, 0x68747541, 0x444d4163, 0x69746e65};
@@ -32,7 +32,7 @@ X86Cpuid knowhere()
     r.xcr0 = 0x2e7;
     return r;
 }
-const char *const kKnowhereFeatures = "sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,aes,f16c,fma,bmi1,bmi2,avx,avx2,sha,"
+const char *const kLaptop12cFeatures = "sse2,sse3,ssse3,sse4.1,sse4.2,popcnt,aes,f16c,fma,bmi1,bmi2,avx,avx2,sha,"
                                       "avx512f,avx512dq,avx512cd,avx512bw,avx512vl,avx512vnni,avx512bf16,avxvnni";
 
 // The fixture's sysfs root (<machine>/sys).
@@ -69,7 +69,7 @@ class TestIsa : public QObject
 
 private slots:
     // A core's physical-core keys, read as the tie set reads them (the RAM
-    // test's no-ranking fallback, AP-5 nit): itself always, its siblings
+    // test's no-ranking fallback): itself always, its siblings
     // where the OS lists them; nothing for an unranked core.
     void smtSiblingKeysOfThisMachine()
     {
@@ -80,21 +80,21 @@ private slots:
         const std::vector<int> keys = sb::isa::smtSiblingKeys(cpus.front());
         QVERIFY(std::find(keys.begin(), keys.end(), sb::isa::cpuKey(cpus.front())) != keys.end());
         QVERIFY(keys.size() <= 8);
-        // From a fixture tree (AP-5: the sysfs root, not "/sys"): Tiamat's
+        // From a fixture tree (the sysfs root, not "/sys"): the 16-core desktop's
         // CPU 9 and its sibling 25; a CPU without the file is just itself.
-        const std::string tiamat = fixture("tiamat").toStdString();
-        QCOMPARE(sb::isa::linuxSmtSiblingKeys(tiamat, 9), (std::vector<int>{9, 25}));
-        QCOMPARE(sb::isa::linuxSmtSiblingKeys(tiamat, 999), (std::vector<int>{999}));
+        const std::string desktop16c = fixture("desktop-16c").toStdString();
+        QCOMPARE(sb::isa::linuxSmtSiblingKeys(desktop16c, 9), (std::vector<int>{9, 25}));
+        QCOMPARE(sb::isa::linuxSmtSiblingKeys(desktop16c, 999), (std::vector<int>{999}));
     }
 
-    void knowhereDecodesAsBefore()
+    void laptop12cDecodesAsBefore()
     {
-        const CpuFeatures f = decodeX86(knowhere());
+        const CpuFeatures f = decodeX86(laptop12c());
         QCOMPARE(QString::fromStdString(f.vendor), QStringLiteral("AuthenticAMD"));
         QCOMPARE(QString::fromStdString(f.brand), QStringLiteral("AMD RYZEN AI MAX+ 392 w/ Radeon 8060S"));
         // System info is unchanged by the move onto syntheon_isa (P15).
         const sb::sysinfo::X86Cpu s = sb::sysinfo::fromIsa(f);
-        QCOMPARE(s.features.join(QLatin1Char(',')), QLatin1StringView(kKnowhereFeatures));
+        QCOMPARE(s.features.join(QLatin1Char(',')), QLatin1StringView(kLaptop12cFeatures));
         QCOMPARE(s.vendor, QStringLiteral("AuthenticAMD"));
         // What the CPU test also needs, beyond System info's list.
         QVERIFY(f.has(Feature::Pclmulqdq));
@@ -109,7 +109,7 @@ private slots:
     // The CPU has AVX-512 but the OS saves only XMM/YMM (XCR0 bits 5-7 off).
     void avx512WithoutOsZmmStateFallsToAvx2()
     {
-        X86Cpuid r = knowhere();
+        X86Cpuid r = laptop12c();
         r.xcr0 = 0x7;
         const CpuFeatures f = decodeX86(r);
         QVERIFY(!f.has(Feature::Avx512F));
@@ -123,7 +123,7 @@ private slots:
     // A hybrid Intel with AVX-512 fused off: the CPUID bits are simply absent.
     void avx512FusedOffIsAvx2()
     {
-        X86Cpuid r = knowhere();
+        X86Cpuid r = laptop12c();
         r.leaf7.b &= ~((1u << 16) | (1u << 17) | (1u << 28) | (1u << 30) | (1u << 31));
         r.leaf7.c &= ~(1u << 11);
         const CpuFeatures f = decodeX86(r);
@@ -137,7 +137,7 @@ private slots:
     // One AVX-512 piece missing (no BW, as on Knights Landing) isn't the AVX-512 path.
     void avx512NeedsAllFour()
     {
-        X86Cpuid r = knowhere();
+        X86Cpuid r = laptop12c();
         r.leaf7.b &= ~(1u << 30);
         QCOMPARE(bestSimdPath(decodeX86(r)), SimdPath::Avx2Fma);
     }
@@ -145,7 +145,7 @@ private slots:
     // No OSXSAVE: no AVX of any kind, whatever the CPU has.
     void noOsxsaveIsSse42()
     {
-        X86Cpuid r = knowhere();
+        X86Cpuid r = laptop12c();
         r.leaf1.c &= ~(1u << 27);
         const CpuFeatures f = decodeX86(r);
         QVERIFY(!f.has(Feature::Avx));
@@ -157,16 +157,16 @@ private slots:
         QCOMPARE(bestSimdPath(f), SimdPath::Sse42);
     }
 
-    // AP-5 L2: the AVX-512 path's TU may use FMA3 and AVX2 instructions too,
+    // The AVX-512 path's TU may use FMA3 and AVX2 instructions too,
     // so a CPU (or hypervisor) that reports AVX-512 without them doesn't get it.
     void avx512WithoutFmaOrAvx2IsNotAvx512()
     {
-        X86Cpuid noFma = knowhere();
+        X86Cpuid noFma = laptop12c();
         noFma.leaf1.c &= ~(1u << 12);
         const CpuFeatures f = decodeX86(noFma);
         QVERIFY(f.has(Feature::Avx512F) && f.has(Feature::Avx512Vl) && !f.has(Feature::Fma));
         QCOMPARE(bestSimdPath(f), SimdPath::Sse42);
-        X86Cpuid noAvx2 = knowhere();
+        X86Cpuid noAvx2 = laptop12c();
         noAvx2.leaf7.b &= ~(1u << 5);
         const CpuFeatures g = decodeX86(noAvx2);
         QVERIFY(g.has(Feature::Avx512F) && !g.has(Feature::Avx2));
@@ -175,7 +175,7 @@ private slots:
 
     void avx2WithoutFmaIsSse42()
     {
-        X86Cpuid r = knowhere();
+        X86Cpuid r = laptop12c();
         r.xcr0 = 0x7;
         r.leaf1.c &= ~(1u << 12);
         QCOMPARE(bestSimdPath(decodeX86(r)), SimdPath::Sse42);
@@ -224,11 +224,11 @@ private slots:
         QVERIFY(!g.has(Feature::Sve));
     }
 
-    // Knowhere's CPPC ranking (captured 2026-10-16): 216 is the top value,
+    // The 12-core laptop's CPPC ranking (captured 2026-10-16): 216 is the top value,
     // shared by CPUs 0, 5, 12 and 17; the lowest number wins.
-    void rankKnowhereCppc()
+    void rankLaptop12cCppc()
     {
-        const CoreChoice c = rankLinuxCores(fixture("knowhere").toStdString(), {});
+        const CoreChoice c = rankLinuxCores(fixture("laptop-12c").toStdString(), {});
         QVERIFY(c.ranked);
         QCOMPARE(c.cpu, 0);
         QCOMPARE(QString::fromStdString(c.source), QStringLiteral("acpi_cppc/highest_perf"));
@@ -238,7 +238,7 @@ private slots:
             if (i != 5 && i != 12 && i != 17)
                 allowed.push_back(i);
         }
-        QCOMPARE(rankLinuxCores(fixture("knowhere").toStdString(), allowed).cpu, 3);
+        QCOMPARE(rankLinuxCores(fixture("laptop-12c").toStdString(), allowed).cpu, 3);
     }
 
     void rankArmBigLittleByCapacity()
@@ -306,10 +306,10 @@ private slots:
     }
 
     // Decision D: the tie set is every CPU at the top value, with its SMT
-    // siblings (Knowhere: 0, 5, 12, 17 at 216; pairs 0/12 and 5/17).
-    void tieSetKnowhere()
+    // siblings (the 12-core laptop: 0, 5, 12, 17 at 216; pairs 0/12 and 5/17).
+    void tieSetLaptop12c()
     {
-        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("knowhere").toStdString(), {});
+        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("laptop-12c").toStdString(), {});
         QCOMPARE(cpusOf(top), (std::vector<int>{0, 5, 12, 17}));
         QCOMPARE(top[0].smtKeys, (std::vector<int>{0, 12}));
         QCOMPARE(top[1].smtKeys, (std::vector<int>{5, 17}));
@@ -325,7 +325,7 @@ private slots:
             if (i != 5 && i != 12 && i != 17)
                 allowed.push_back(i);
         }
-        QCOMPARE(cpusOf(linuxTopCandidates(fixture("knowhere").toStdString(), allowed)), (std::vector<int>{3, 15}));
+        QCOMPARE(cpusOf(linuxTopCandidates(fixture("laptop-12c").toStdString(), allowed)), (std::vector<int>{3, 15}));
         // A hybrid CPU's tie set is its fastest cores only (P-core threads 0-1).
         QCOMPARE(cpusOf(linuxTopCandidates(fixture("intel-hybrid").toStdString(), {})), (std::vector<int>{0, 1}));
         QVERIFY(linuxTopCandidates("/nonexistent-sysfs", {}).empty());
@@ -340,12 +340,12 @@ private slots:
         QCOMPARE(s.at(7), std::uint64_t(40));  // an old kernel without iowait
     }
 
-    // The busy-sibling tie-break on Knowhere's tie set with injected samples:
+    // The busy-sibling tie-break on the 12-core laptop's tie set with injected samples:
     // a program on CPU 12 shares CPU 0's core, so CPU 5 wins, and the other
     // way round; idle cores tie and the lowest number wins.
     void busySiblingTieBreak()
     {
-        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("knowhere").toStdString(), {});
+        const std::vector<CoreCandidate> top = linuxTopCandidates(fixture("laptop-12c").toStdString(), {});
         const auto pick = [&](int busyCpu, unsigned busyIdle) {
             std::vector<std::pair<unsigned, unsigned>> before(24, {1000, 10}), after(24, {1025, 10});
             after[std::size_t(busyCpu)].first = 1000 + busyIdle;  // 25 jiffies = 250 ms all idle

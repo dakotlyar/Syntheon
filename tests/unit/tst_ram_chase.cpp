@@ -249,7 +249,7 @@ private slots:
         std::vector<CycleUnit> all(10, CycleUnit{run * f, run + 0.0005});
         QVERIFY(qAbs(*cycleCounterRate(all) - 0.8 * f) < 1e-6 * f);
         QVERIFY(qAbs(rate(all) - 10 * double(k) / (10 * (run + 0.0005))) < 1e-6 * truth);
-        // AP-5 round 2: carried from a cleaner earlier window, the rate of a
+        // Carried from a cleaner earlier window, the rate of a
         // window whose every unit was preempted is right again; the rate
         // used is reported (and a lower carried rate changes nothing).
         double used = 0;
@@ -257,7 +257,7 @@ private slots:
         QCOMPARE(used, f);
         QVERIFY(qAbs(*cycleTimedRate(clean, k, 0.5 * f, &used) - truth) < 1e-9 * truth);
         QCOMPARE(used, f);
-        // AP-5 round 4 M3 (Dave): the borrow threshold per architecture; both
+        // Dave: the borrow threshold per architecture; both
         // paths are pure, so both are tested on every OS.
         // x86-64, an invariant-TSC count: a window whose every unit lost 5%
         // of its time to preemption (0.95 f) borrows the carried rate and
@@ -288,7 +288,7 @@ private slots:
         QCOMPARE(*cycleCounterRate({CycleUnit{run * f, run}}), f);  // one unit: itself
     }
 
-    // Tiamat, checkpoint 3 (Zeb): a background thread sharing the chase core
+    // The 16-core desktop, checkpoint 3: a background thread sharing the chase core
     // made 4-12 KiB read 30% slow. Pinned to the same CPU, a competitor busy
     // a third of the time must not move the latency (preempted units left
     // out); over the whole window it would.
@@ -344,7 +344,7 @@ private slots:
         const pid_t parent = getpid();
         const pid_t child = fork();
         if (child == 0) {
-            // Dies with the test, whatever ends it (AP-5 L5): the parent
+            // Dies with the test, whatever ends it: the parent
             // pid is compared, not 1 (systemd --user may be the subreaper).
             prctl(PR_SET_PDEATHSIG, SIGKILL);
             if (getppid() != parent)
@@ -412,7 +412,7 @@ private slots:
         QCOMPARE(hopsPerUnit(3.0), std::uint64_t(666656));  // 666,666 rounded down to 16
         QCOMPARE(hopsPerUnit(1000.0), kMinHopsPerUnit);     // 2,000: the floor
         QCOMPARE(hopsPerUnit(0.001), kMaxHopsPerUnit);      // 2 G: the ceiling
-        // No usable estimate: the smallest unit, safe at any latency (AP-5 M3).
+        // No usable estimate: the smallest unit, safe at any latency.
         QCOMPARE(hopsPerUnit(0.0), kMinHopsPerUnit);
         QCOMPARE(hopsPerUnit(-3.0), kMinHopsPerUnit);
         QCOMPARE(hopsPerUnit(std::numeric_limits<double>::quiet_NaN()), kMinHopsPerUnit);

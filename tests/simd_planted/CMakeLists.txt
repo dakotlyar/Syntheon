@@ -4,7 +4,7 @@
 add_library(syntheon_simd_planted OBJECT planted_wide.cpp)
 target_compile_options(syntheon_simd_planted PRIVATE ${SYNTHEON_PLANTED_FLAGS})
 set_target_properties(syntheon_simd_planted PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-# ...and one whose only fault is a dynamic initialiser (AP-5 L1).
+# ...and one whose only fault is a dynamic initialiser.
 add_library(syntheon_simd_planted_init OBJECT planted_init.cpp)
 target_compile_options(syntheon_simd_planted_init PRIVATE ${SYNTHEON_PLANTED_FLAGS})
 set_target_properties(syntheon_simd_planted_init PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

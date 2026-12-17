@@ -54,7 +54,7 @@ public:
         u.part = part;
         emit run->orchestrator().progress(u);
     }
-    // Zeb D1: a table block as the C++ export builds it (buildDetailBlocks), so the QML test sees the real shape
+    // A table block as the C++ export builds it (buildDetailBlocks), so the QML test sees the real shape
     // of boldCells: "Shading" on DX12 bold.
     Q_INVOKABLE QVariantMap exportedBoldTable() const
     {

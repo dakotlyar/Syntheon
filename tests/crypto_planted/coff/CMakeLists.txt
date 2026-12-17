@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# COFF planted archives for crypto-symbols.py (AP-5 L8), made on any host with
+# COFF planted archives for crypto-symbols.py, made on any host with
 # clang + llvm-ar: COFF has no symbol sizes, so this is the path that measures
 # to the next function/global in the section or to the section's end.
 #   stub.lib  AES-NI GCM stubs (3 bytes each) + a real-sized SHA-NI module

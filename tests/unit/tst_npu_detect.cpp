@@ -87,7 +87,7 @@ private slots:
     }
 
     // A recognised vendor whose entry has no bound driver → DriverMissing (not
-    // Null): the AMD name-only entry from §3.2/AP-5 H2.
+    // Null): the AMD name-only entry from §3.2.
     void amdNameOnlyIsDriverMissing()
     {
         const NpuDetect d = detect(snapshotWith({npuEntry(QStringLiteral("AMD XDNA NPU"), QString(), QString())}));
@@ -98,31 +98,31 @@ private slots:
     // Real snapshot strings (Windows SPDRP_MFG/friendly-name + PCI vendor, the
     // WoA ACPI device, and empty-field entries per §15) must still resolve to
     // the right vendor via vendor/driver/name, not the exact short vendor
-    // string or a Linux-only driver (§3.2, AP-5 H2/M2).
+    // string or a Linux-only driver (§3.2).
     void realSnapshotVendorMatching()
     {
-        // Knowhere Windows Ryzen AI: vendor "AMD" via pciVendorName(0x1022),
+        // Ryzen AI on Windows (the 12-core laptop): vendor "AMD" via pciVendorName(0x1022),
         // IpuMcdmDriver service, factory friendly-name (no "AMD XDNA" text).
-        const NpuDetect knowhere = detect(snapshotWith({npuEntry(
+        const NpuDetect laptop12c = detect(snapshotWith({npuEntry(
             QStringLiteral("NPU Compute Accelerator Device"),
             QStringLiteral("AMD"),
             QStringLiteral("IpuMcdmDriver"))}));
-        QCOMPARE(knowhere.vendor, NpuVendor::Amd);
+        QCOMPARE(laptop12c.vendor, NpuVendor::Amd);
 
-        // Nivedellir Windows: real Intel AI Boost snapshot.
-        const NpuDetect nivedellir = detect(snapshotWith({npuEntry(
+        // Intel on Windows: real Intel AI Boost snapshot.
+        const NpuDetect intel = detect(snapshotWith({npuEntry(
             QStringLiteral("Intel(R) AI Boost"),
             QStringLiteral("Intel"),
             QStringLiteral("npu"))}));
-        QCOMPARE(nivedellir.vendor, NpuVendor::Intel);
+        QCOMPARE(intel.vendor, NpuVendor::Intel);
 
-        // Dragonfire WoA Snapdragon X: manufacturer "Qualcomm Technologies,
+        // WoA Snapdragon X: manufacturer "Qualcomm Technologies,
         // Inc." with no PCI VEN_, name/driver carry the signal.
-        const NpuDetect dragonfire = detect(snapshotWith({npuEntry(
+        const NpuDetect snapdragon = detect(snapshotWith({npuEntry(
             QStringLiteral("Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Hexagon(TM) NPU"),
             QStringLiteral("Qualcomm Technologies, Inc."),
             QStringLiteral("qcnspmcdm"))}));
-        QCOMPARE(dragonfire.vendor, NpuVendor::Qualcomm);
+        QCOMPARE(snapdragon.vendor, NpuVendor::Qualcomm);
 
         // Design §15: a Qualcomm entry with only the vendor string (empty name
         // and driver) must still match, not fall through to Null.
@@ -245,7 +245,7 @@ private slots:
         QVERIFY(root.isValid());
         // A sibling "Intel Corporation" (created by standard Intel/Killer/IPF
         // drivers) sorts above "Intel" under reversed name order; the probe
-        // must still resolve the exact Intel runtime dir's DLLs (AP-5 CP1).
+        // must still resolve the exact Intel runtime dir's DLLs.
         touch(root.filePath(QStringLiteral("Program Files/Intel Corporation/placeholder")));
         const QString d = root.filePath(QStringLiteral("Program Files/Intel/openvino/runtime/bin/intel64/Release"));
         touch(d + QStringLiteral("/openvino.dll"));

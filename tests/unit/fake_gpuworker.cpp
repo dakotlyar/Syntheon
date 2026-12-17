@@ -181,7 +181,7 @@ int fakeMain(int argc, char **argv)
         return g_stop ? 4 : 0;
     }
     if (mode == "crash-start-gl" && api == "opengl")
-        crash();  // before "ready": the API fails during start-up (AP-5 L3)
+        crash();  // before "ready": the API fails during start-up
     ready();
     if ((mode == "crash-d2d" && api == "d2d") || (mode == "crash-qt" && api == "qt"))
         crash();

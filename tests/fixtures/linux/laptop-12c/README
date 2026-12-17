@@ -1,4 +1,4 @@
-Captured on Knowhere (ASUS TUF Gaming A14 FA401EA, AMD Ryzen AI MAX+ 392,
+Captured on a 12-core laptop (ASUS TUF Gaming A14 FA401EA, AMD Ryzen AI MAX+ 392,
 CachyOS) on 2026-10-15 with tests/fixtures/capture-linux.sh, as a normal
 user. No serial numbers, UUIDs or battery manufacturer/model strings.
 
@@ -7,7 +7,7 @@ ACPI platform profile) were added on 2026-10-18 from a capture with the
 extended script, without changing the files captured before.
 
 run/udev/data/+dmi:id (added 2026-10-20): the SMBIOS memory devices
-(type 17) from Dave's `dmidecode -t 17` on Knowhere, serials and asset
+(type 17) from Dave's `dmidecode -t 17` on the 12-core laptop, serials and asset
 tags removed, written in systemd's dmi_memory_id spellings with the
 capture script's whitelisted fields (it is not a udev capture: the
 values are dmidecode's). 8 soldered LPDDR5 devices, "DIMM 0" in

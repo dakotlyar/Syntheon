@@ -117,8 +117,8 @@ private slots:
         // Windows drive roots are local; UNC shares are network, whatever fs.
         QVERIFY(!isNetworkMount(QStringLiteral("C:/"), QStringLiteral("NTFS")));
         QVERIFY(!isNetworkMount(QStringLiteral("D:\\"), QStringLiteral("NTFS")));
-        QVERIFY(isNetworkMount(QStringLiteral("//nas/mjolnir"), QStringLiteral("NTFS")));
-        QVERIFY(isNetworkMount(QStringLiteral("\\\\nas\\mjolnir"), QStringLiteral("NTFS")));
+        QVERIFY(isNetworkMount(QStringLiteral("//nas/share"), QStringLiteral("NTFS")));
+        QVERIFY(isNetworkMount(QStringLiteral("\\\\nas\\share"), QStringLiteral("NTFS")));
         QVERIFY(isNetworkDriveType(4u));   // DRIVE_REMOTE
         QVERIFY(isNetworkDriveType(0u));   // DRIVE_UNKNOWN
         QVERIFY(!isNetworkDriveType(3u));  // DRIVE_FIXED

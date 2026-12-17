@@ -172,7 +172,7 @@ private slots:
         QVERIFY2(o.error.startsWith(QLatin1StringView("syntheon-cpucrypto: bad --threads")), qPrintable(o.error));
     }
 
-    // AP-5 L6: a run's output must have the right shape, and a runaway line
+    // A run's output must have the right shape, and a runaway line
     // is refused.
     void outputShape()
     {
@@ -190,7 +190,7 @@ private slots:
         QVERIFY(!CryptoClient::lineTooLong(QByteArray(CryptoClient::kMaxOutputLine + 1, 'x') + '\n'));
     }
 
-    // Zeb: the client checks a result itself (before task 14 relies on it):
+    // The client checks a result itself (before task 14 relies on it):
     // a well-formed run with the wrong checksum, or an impossible rate, is
     // Failed with a clear reason. A last line without a newline still counts;
     // a crash says so. Through a fake worker (tests/unit/fake_cpucrypto.cpp).
@@ -235,7 +235,7 @@ private slots:
         CryptoOutcome o;
         o.checksum = CryptoClient::expectedChecksum(CryptoAlg::AesGcm);
         o.repMbps = {83500};
-        o.medianMbps = 83500;  // Knowhere's hardware AES on 4 threads
+        o.medianMbps = 83500;  // the 12-core laptop's hardware AES on 4 threads
         QVERIFY(CryptoClient::resultProblem(o, CryptoAlg::AesGcm, 4).isEmpty());
         o.medianMbps = 0;
         QVERIFY(CryptoClient::resultProblem(o, CryptoAlg::AesGcm, 4).contains(QLatin1StringView("implausible")));

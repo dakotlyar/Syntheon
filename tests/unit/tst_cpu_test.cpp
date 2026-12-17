@@ -537,7 +537,7 @@ private slots:
         QVERIFY(std::get<NoteBlock>(d.blocks.last().content).text.startsWith(QStringLiteral("Stopped before the end")));
 
         // Partial through the single-thread mark only: every group there, but
-        // no CPU score, and the note says why (AP-5 M1).
+        // no CPU score, and the note says why.
         r = mockupResult();
         r.status = Status::Partial;
         r.statusReason = QStringLiteral("single-thread mark incomplete: Single-thread floating point: a wrong result");
@@ -550,7 +550,7 @@ private slots:
                  QStringLiteral("No CPU score: single-thread mark incomplete: Single-thread floating point: a wrong result."));
         QVERIFY(d.subtitle.startsWith(QStringLiteral("No CPU score · ")));
 
-        // No SIMD path: the group is N/A, and no "none path" anywhere (AP-5 L3).
+        // No SIMD path: the group is N/A, and no "none path" anywhere.
         r = mockupResult();
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("simd.path"))
@@ -576,7 +576,7 @@ private slots:
         QCOMPARE(g3.rows[2][2].text, QStringLiteral("N/A"));
     }
 
-    // AP-5 M1: a single-thread part that fails makes the test Partial (the
+    // A single-thread part that fails makes the test Partial (the
     // mark is missing); the groups and the CPU score are unaffected.
     void singleThreadPartFails()
     {
@@ -593,13 +593,13 @@ private slots:
         QVERIFY(r.metric(QStringLiteral("single.int")) && r.metric(QStringLiteral("single.compress")));
         for (const SubResult &s : r.subResults)
             QCOMPARE(s.status, Status::Ok);
-        // Partial: the group sub-scores, but no CPU score (AP-5 M1).
+        // Partial: the group sub-scores, but no CPU score.
         const ScoreBreakdown b = t.score(r);
         QVERIFY(!b.total);
         QCOMPARE(b.subScores.size(), 7);
     }
 
-    // AP-5 L2: a wrong result on the software encryption path is an Error,
+    // A wrong result on the software encryption path is an Error,
     // like one on the hardware path (a worker that can't run there is only
     // a warning).
     void softwareWrongResultIsAnError()
@@ -616,7 +616,7 @@ private slots:
         QVERIFY(!r.metric(QStringLiteral("crypto.sha256.sw")));
     }
 
-    // Zeb: a rate-only throttle replaces its stage's chart label, not a
+    // A rate-only throttle replaces its stage's chart label, not a
     // second bare one ("Integer / Integer").
     void rateOnlyThrottleLabel()
     {
@@ -637,7 +637,7 @@ private slots:
                                       QStringLiteral("Encryption"), QStringLiteral("Physics")}));
     }
 
-    // Dave / AP-5 L4: cores are listed in CPU order.
+    // Dave: cores are listed in CPU order.
     void coreOrder()
     {
         QCOMPARE(tests::cpuListText({QStringLiteral("0")}), QStringLiteral("0"));
@@ -657,7 +657,7 @@ private slots:
                  qPrintable(titles.join(QStringLiteral(" | "))));
     }
 
-    // Test hooks for Zeb's variants: no core ranking, a failing pin, and a
+    // Test hooks for QA's variants: no core ranking, a failing pin, and a
     // counters-only throttle.
     void forcedPinningAndCounters()
     {
@@ -680,7 +680,7 @@ private slots:
         for (const DetailBlock &blk : t.detail(r).blocks)
             failedTitle = failedTitle || blk.title == QStringLiteral("Single-thread part (one core on purpose) · unpinned (pinning failed)");
         QVERIFY(failedTitle);
-        // Logged once, and never "CPU -1" or a core line per measurement (Zeb).
+        // Logged once, and never "CPU -1" or a core line per measurement.
         QCOMPARE(b.count(QStringLiteral("couldn't pin the thread")), 1);
         QCOMPARE(b.count(QStringLiteral("couldn't move to the quietest core")), 0);
         QCOMPARE(b.count(QStringLiteral("CPU -1")), 0);
@@ -701,7 +701,7 @@ private slots:
                                     "not adjusted."));
     }
 
-    // Zeb M1: the Sub-tests and Encryption tables are always full width, so
+    // The Sub-tests and Encryption tables are always full width, so
     // only Compression + Single-thread can pair, whatever the variant.
     void tablesThatMustNotPair()
     {

@@ -59,7 +59,7 @@ TestCase {
         verify(t.widths[0] > t.widths[1])
     }
 
-    // Zeb's Defect B, without an extra glyph (round 4, C1): a cell breaks
+    // Defect B, without an extra glyph (round 4, C1): a cell breaks
     // only at its spaces and line breaks, and a long identifier also after a
     // hyphen before a letter; never inside "GB/s", "SUB-SCORE", "128-bit",
     // "F5-6000J3038F16G" or an underscore name.
@@ -80,11 +80,11 @@ TestCase {
         compare(t.wrapped("Controller0-ChannelA-DIMM0", narrow, m, 0), "Controller0-\nChannelA-\nDIMM0")
         compare(t.wrapped("Controller0-ChannelA-DIMM0 (BANK 0)", 10000, m, 0), "Controller0-ChannelA-DIMM0 (BANK 0)")
         compare(t.wrapped("a\nb c", 10000, m, 0), "a\nb c")
-        // The sizing uses the same tokens (AP-5 L6): the widest is "GB/s".
+        // The sizing uses the same tokens: the widest is "GB/s".
         compare(t.wordWidth(m, "1 GB/s", 0), Math.ceil(m.advanceWidth("GB/s")) + 2)
     }
 
-    // AP-5 round 4 M1: a token wider than the column on its own is split by
+    // A token wider than the column on its own is split by
     // characters, and only that token: the short words around it stay whole.
     function test_overlongTokenSplitsAlone() {
         const t = createTemporaryObject(tableComponent, test, { block: cpuBlock, width: 600 })
@@ -106,7 +106,7 @@ TestCase {
         compare(t.wrapped("", w, m, 0), "")
     }
 
-    // AP-5 round 4 M2: a bold row is sized with the bold metrics it is drawn
+    // A bold row is sized with the bold metrics it is drawn
     // with, so a bold cell that fits doesn't wrap. (The data font is
     // monospaced, the same width bold; the first column's body font isn't.)
     function test_boldRowsSizedBold() {
@@ -172,7 +172,7 @@ TestCase {
         verify(f.needs[0] >= f.lineWidth(f.cellMetrics(1, 0), "Weighted geometric mean", 0))
     }
 
-    // Zeb D1: the same through the C++ export (buildDetailBlocks), whose boldCells once arrived flattened.
+    // The same through the C++ export (buildDetailBlocks), whose boldCells once arrived flattened.
     function test_boldCellsFromTheCppExport() {
         const block = Fixtures.exportedBoldTable()
         compare(block.boldCells.length, 1)
@@ -191,7 +191,7 @@ TestCase {
         compare(bold, 1)
     }
 
-    // Zeb D4: the GPU page's APIs table. Its text columns are left-aligned, and on a narrow window Driver and Note wrap
+    // The GPU page's APIs table. Its text columns are left-aligned, and on a narrow window Driver and Note wrap
     // while API, Version and Present keep one line; on a wide one the last wrap column (Note) takes the spare room.
     readonly property var apisBlock: ({
         type: "table", title: "APIs", columns: ["API", "Status", "Version", "Driver", "Present", "Note"],
@@ -241,7 +241,7 @@ TestCase {
             compare(c.font.weight, Font.Normal)
     }
 
-    // AP-5 round 4 L7: screen readers get a cell's text unwrapped, not the
+    // Screen readers get a cell's text unwrapped, not the
     // lines the table broke it into. L8: the memos give the same results.
     function test_accessibleNamesUnwrapped() {
         const label = "Controller0-ChannelA-DIMM0 (BANK 0)"
@@ -301,7 +301,7 @@ TestCase {
         compare(t.implicitHeight, 42)
         verify(findChild(t, "tableHeader").visible)
         compare(findChild(t, "chevron").path, "M6 4l4 4-4 4")
-        // AP-5 L2: nothing of the table is built while it is collapsed (no rows, no column heads, nothing measured).
+        // Nothing of the table is built while it is collapsed (no rows, no column heads, nothing measured).
         compare(findAllText(t).filter(c => c.text === "973").length, 0)
         compare(findAllText(t).filter(c => c.text === "GROUP").length, 0)
         compare(t.widths.length, 0)
@@ -365,7 +365,7 @@ TestCase {
         const untitled = collapsibleTable({ block: { type: "table", title: "", columns: ["A"], rows: [["x"]] }, collapsible: true })
         compare(findChild(untitled, "headerTitle").text, "Details")
     }
-    // AP-5 L4 / nit: the summary elides first, the chevron keeps its 16 px inside the header, the title is capped at what is left after
+    // The summary elides first, the chevron keeps its 16 px inside the header, the title is capped at what is left after
     // the chevron and the two gaps, and the hover fill / focus ring stay inside the Box's border.
     readonly property var longSummary: ({ type: "table", title: "Sub-tests (all threads)",
                                           summary: "Vulkan 412 fps · 1% low 354 · plus a very long tail that cannot fit in a narrow window",

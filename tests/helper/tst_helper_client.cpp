@@ -89,7 +89,7 @@ private slots:
         h.write(reinterpret_cast<const char *>(b.data()), qint64(b.size()));
     }
 
-    // AP5-R2-1: the launch decision trusts nothing from the environment
+    // The launch decision trusts nothing from the environment
     // that it can't check.
     void launchCommands()
     {
@@ -145,7 +145,7 @@ private slots:
         // predictable world-readable folder that root then executes from.
         QVERIFY(!l->fallback);
 
-        // AP-5: the environment alone proves nothing. Without a matching FUSE
+        // The environment alone proves nothing. Without a matching FUSE
         // mount of this image at $APPDIR, both variables are ignored.
         for (const QString &bad : {mountTable(QStringLiteral("ext4"), image, appImage.appDir),                        // not FUSE
                                     mountTable(QStringLiteral("fuse.AppImage"), t.filePath(QStringLiteral("other.AppImage")), appImage.appDir),  // another image
@@ -263,7 +263,7 @@ private slots:
         // The task-10 path: SMBIOS through the helper into sysinfo.
         SystemInfo info;
         QVERIFY(sysinfo::applyPrivilegedSmbios(info, c, &error));
-        QCOMPARE(info.memory.modules.size(), 8);  // Knowhere's (SmbiosBuilder::sample)
+        QCOMPARE(info.memory.modules.size(), 8);  // the 12-core laptop's (SmbiosBuilder::sample)
         QCOMPARE(info.memory.modules[0].type, QStringLiteral("LPDDR5"));
         QCOMPARE(info.memory.channels, 8);
     }
@@ -503,7 +503,7 @@ private slots:
         QCOMPARE(c.state(), LinuxHelperClient::State::Failed);
     }
 
-    // AP5-R2-5: requests racing the helper's death all end promptly with
+    // Requests racing the helper's death all end promptly with
     // Unavailable; none waits out its (long) timeout.
     void deathRacesManyRequests()
     {

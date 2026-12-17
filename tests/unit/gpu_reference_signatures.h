@@ -2,7 +2,7 @@
 #pragma once
 
 // The reference signatures of the four 3D scenes (Phase 4a design §5.7, D20;
-// task 19): Vulkan on lavapipe (Mesa 26.2.4, Tiamat), headless, render
+// task 19): Vulkan on lavapipe (Mesa 26.2.4, the 16-core desktop), headless, render
 // 320x180, content / 64, each workload run as "<scene>:200:300" through the
 // worker, so the verification frame is at t = 10.2 s. Every API's signature
 // must match these within §5.7's tolerance (mean <= 4/255, max <= 32/255):
@@ -63,7 +63,7 @@ inline constexpr ReferenceSignature kVulkanReference[] = {
 };
 
 // The fill workloads (checkpoint 5, M3): Vulkan on lavapipe (Mesa 26.2.4,
-// Knowhere), headless, render 160x90, content scale 1 (the full 128 layers and
+// the 12-core laptop), headless, render 160x90, content scale 1 (the full 128 layers and
 // 100,000 sprites, 25 batches), each run as "<fill>:200:300", after the Quads'
 // plain bilinear sampler s3 (L5). The same tolerance; the same regeneration rule.
 inline constexpr ReferenceSignature kVulkanFillReference[] = {

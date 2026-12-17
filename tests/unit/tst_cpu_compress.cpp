@@ -105,7 +105,7 @@ private slots:
         QVERIFY(blockHash(changed) != corpus().blockHash[0]);
     }
 
-    // AP-5 L-a: the hash also carries high bits downwards. With a plain
+    // The hash also carries high bits downwards. With a plain
     // multiply per step, flipping bit 63 of two words of the same lane
     // cancelled out, and corruption confined to the top byte of words (byte
     // offset 7 mod 8) was missed about 1 time in 256.

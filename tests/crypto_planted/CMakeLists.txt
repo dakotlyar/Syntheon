@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Planted negatives for packaging/checks/crypto-symbols.py (AP-5 M2): small
+# Planted negatives for packaging/checks/crypto-symbols.py: small
 # archives that look like a libcrypto with one hardware path missing. Built
 # with GCC or Clang (the asm .zero makes a big fake function); never installed.
 #   stub_aes:  a real-sized SHA-NI entry point, but perlasm-style stub GCM

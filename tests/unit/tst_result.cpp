@@ -275,11 +275,11 @@ private slots:
     void snapshotJsonRoundTrip()
     {
         SystemSnapshot s;
-        s.machineLabel = QStringLiteral("Tiamat");
+        s.machineLabel = QStringLiteral("Desktop-PC");
         s.data.insert(QStringLiteral("cpu"), QJsonObject{{QStringLiteral("name"), QStringLiteral("Ryzen 9")}});
         const QJsonObject json = s.toJson();
         QCOMPARE(json.value(QStringLiteral("sysinfo_version")).toInt(), SystemSnapshot::kCurrentVersion);
-        QCOMPARE(json.value(QStringLiteral("machine_label")).toString(), QStringLiteral("Tiamat"));
+        QCOMPARE(json.value(QStringLiteral("machine_label")).toString(), QStringLiteral("Desktop-PC"));
         QCOMPARE(SystemSnapshot::fromJson(json), s);
     }
 

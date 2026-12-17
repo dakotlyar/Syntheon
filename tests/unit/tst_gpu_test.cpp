@@ -673,7 +673,7 @@ private slots:
         QCOMPARE(number(r, QStringLiteral("scenes3d.geometry.fps")), 100.0);          // Vulkan's, not the faster one
         QCOMPARE(textOf(r, QStringLiteral("scenes3d.geometry.api")), QStringLiteral("Vulkan"));
         QCOMPARE(r.subResults[0].status, Status::Error);
-        // AP-5 nit: the workload's numbers line comes before the outlier's Error line.
+        // The workload's numbers line comes before the outlier's Error line.
         const QStringList logs = ctx.logs();
         qsizetype numbers = -1, error = -1;
         for (qsizetype i = 0; i < logs.size(); ++i) {
@@ -732,7 +732,7 @@ private slots:
         QCOMPARE(r.status, Status::Partial);
         QCOMPARE(r.statusReason, QStringLiteral("No GPU score: OpenGL failed during Shading: too few frames to measure (19)"));
         QCOMPARE(textOf(r, QStringLiteral("api.opengl.status")), QStringLiteral("Error: failed during Shading: too few frames to measure (19)"));
-        // Zeb nit: no nested parentheses in the note.
+        // No nested parentheses in the note.
         const DetailLayout d = t.detail(scored(t, r));
         QVERIFY(noteContaining(d, QStringLiteral("No GPU score: OpenGL failed during Shading: too few frames to measure (19). Its other results")));
         QCOMPARE(r.subResults[0].status, Status::Error);
@@ -894,7 +894,7 @@ private slots:
         QVERIFY2(r.statusReason.startsWith(QLatin1StringView("No GPU score: Qt raster failed during start-up: ")), qPrintable(r.statusReason));
     }
 
-    // Zeb D3: the log follows §15 and the progress-done mockup: the start line, "Render …", one line per workload over the
+    // The log follows §15 and the progress-done mockup: the start line, "Render …", one line per workload over the
     // APIs, one per native path, and the score at the end.
     void logLinesFollowTheMockup()
     {
@@ -964,7 +964,7 @@ private slots:
         QCOMPARE(textOf(r, QStringLiteral("render.size")), QStringLiteral("2400×1350"));
     }
 
-    // AP-5 M1: the Render line follows the API the metrics describe (the first with a `ready`), not the first one that measured:
+    // The Render line follows the API the metrics describe (the first with a `ready`), not the first one that measured:
     // Vulkan is ready and fails Geometry, OpenGL measures the window's real plan; the log and render.* both say Vulkan's `ready`.
     void renderLineAgreesWithMetricsWhenTheFirstApiFails()
     {
@@ -981,7 +981,7 @@ private slots:
         QCOMPARE(textOf(r, QStringLiteral("window.size")), QStringLiteral("headless"));
     }
 
-    // AP-5 L2: when no API measured anything, the Render line still comes, from `ready` (the post-loop fallback), as render.* do.
+    // When no API measured anything, the Render line still comes, from `ready` (the post-loop fallback), as render.* do.
     void renderLineFallsBackToReadyWhenNothingMeasured()
     {
         gpu::GpuClient::setWorkerForTests(kFake, {QStringLiteral("crash-all-at-geometry")});
@@ -996,7 +996,7 @@ private slots:
         QCOMPARE(textOf(r, QStringLiteral("render.size")), QStringLiteral("320×180"));
     }
 
-    // AP-5 L3: a 3D API whose worker dies before "ready" failed "during start-up", never "in starting".
+    // A 3D API whose worker dies before "ready" failed "during start-up", never "in starting".
     void apiStartupFailureSaysSo()
     {
         gpu::GpuClient::setWorkerForTests(kFake, {QStringLiteral("crash-start-gl")});
@@ -1015,7 +1015,7 @@ private slots:
         QVERIFY(!noteContaining(d, QStringLiteral("starting")));
         QVERIFY2(cell(tableOf(d, QStringLiteral("APIs")), 3, 5).startsWith(QLatin1StringView("failed during start-up: ")),
                  qPrintable(cell(tableOf(d, QStringLiteral("APIs")), 3, 5)));
-        // AP-5 L2: it ran nothing, so its Scenes and Fill cells read "Error" (as before checkpoint 6), and the note doesn't
+        // It ran nothing, so its Scenes and Fill cells read "Error" (as before checkpoint 6), and the note doesn't
         // claim "other results" of it.
         for (int scene = 0; scene < 4; ++scene)
             QCOMPARE(cell(tableOf(d, QStringLiteral("3D scenes: average FPS by API")), scene, 2), QStringLiteral("Error"));
@@ -1023,7 +1023,7 @@ private slots:
         QCOMPARE(cell(tableOf(d, QStringLiteral("2D fill-rate")), 1, 2), QStringLiteral("Error"));
         const NoteBlock *n = noteContaining(d, QStringLiteral("No GPU score: OpenGL failed during start-up ("));
         QVERIFY(n && n->text.endsWith(QLatin1StringView("). Every other API is shown.")));
-        // Zeb Z2: §15's Warning, not an Error "the GPU worker exited with code 11".
+        // §15's Warning, not an Error "the GPU worker exited with code 11".
         const QStringList logs = ctx.logs();
         QVERIFY2(std::any_of(logs.begin(), logs.end(), [](const QString &l) {
                      return l.startsWith(QLatin1StringView("OpenGL failed during start-up: ")) && l.endsWith(QLatin1StringView("; continuing with the next API"));
@@ -1032,7 +1032,7 @@ private slots:
         QVERIFY(std::none_of(logs.begin(), logs.end(), [](const QString &l) { return l.startsWith(QLatin1StringView("OpenGL: the GPU worker")); }));
     }
 
-    // AP-5 nit: every errored API keeps its workload in the APIs table, not only the one the sub-test's reason names.
+    // Every errored API keeps its workload in the APIs table, not only the one the sub-test's reason names.
     void everyErroredApiKeepsItsWorkload()
     {
         gpu::GpuClient::setWorkerForTests(kFake, {QStringLiteral("crash-all-at-shading")});
@@ -1041,7 +1041,7 @@ private slots:
         probed(t);
         Ctx ctx;
         const TestResult r = scored(t, t.run(ctx, {}));
-        // AP-5 nit: the last 3D API's failure still says "continuing", since the native paths run after it.
+        // The last 3D API's failure still says "continuing", since the native paths run after it.
         const QStringList logs = ctx.logs();
         QVERIFY2(std::any_of(logs.begin(), logs.end(), [](const QString &l) {
                      return l.startsWith(QLatin1StringView("OpenGL failed during Shading: ")) && l.endsWith(QLatin1StringView("; continuing with native 2D"));
@@ -1230,7 +1230,7 @@ private slots:
         QCOMPARE(tableOf(d, QStringLiteral("2D fill-rate")).summary, QStringLiteral("Quads 82.6 Gpx/s (OpenGL) · Sprites 31.4 MOps/s (Vulkan)"));
         QCOMPARE(tableOf(d, QStringLiteral("Native 2D (MOps/s)")).summary, QStringLiteral("Qt raster (scored) · sub-score 1,293"));
         QCOMPARE(tableOf(d, QStringLiteral("APIs")).summary, QStringLiteral("6 OK"));
-        // Zeb D4: the APIs table's text columns are left-aligned; Driver and Note give way first.
+        // The APIs table's text columns are left-aligned; Driver and Note give way first.
         QCOMPARE(tableOf(d, QStringLiteral("APIs")).leftColumns, (QVector<int>{1, 2, 3, 4, 5}));
         QCOMPARE(tableOf(d, QStringLiteral("APIs")).wrapColumns, (QVector<int>{3, 5}));
         QCOMPARE(tableOf(d, QStringLiteral("Render setup")).leftColumns, QVector<int>{1});
@@ -1337,7 +1337,7 @@ private slots:
         d = t.detail(r);
         QCOMPARE(setupValue(d, QStringLiteral("Driver")), QStringLiteral("amdgpu \u00b7 Mesa 25.2.4"));
         QVERIFY(!setupValue(d, QStringLiteral("GPU")).contains(QLatin1StringView("chosen")));
-        // Zeb nit: a name with its driver's tag gets one set of parentheses.
+        // A name with its driver's tag gets one set of parentheses.
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("gpu.name"))
                 m.value = QStringLiteral("AMD Radeon 8060S Graphics (RADV STRIX_HALO)");
@@ -1370,7 +1370,7 @@ private slots:
         QVERIFY(n->text.endsWith(QLatin1StringView("). Its other results and every other API are shown.")));
         const TableBlock &scenes = tableOf(d, QStringLiteral("3D scenes: average FPS by API"));
         QCOMPARE(cell(scenes, 2, 2), QStringLiteral("Error"));  // Shading, OpenGL
-        QCOMPARE(cell(scenes, 3, 2), QStringLiteral("—"));      // Particles, never run after the crash (Zeb nit)
+        QCOMPARE(cell(scenes, 3, 2), QStringLiteral("—"));      // Particles, never run after the crash
         QCOMPARE(cell(tableOf(d, QStringLiteral("Particles by API")), 1, 1), QStringLiteral("—"));
         QCOMPARE(cell(tableOf(d, QStringLiteral("Shading by API")), 1, 1), QStringLiteral("Error"));
         const TableBlock &apis = tableOf(d, QStringLiteral("APIs"));
@@ -1442,7 +1442,7 @@ private slots:
         }
         const NoteBlock *rendered = noteContaining(t.detail(r), QStringLiteral("Rendered at 150%"));
         QVERIFY(rendered && rendered->tone == Tone::Warn);
-        // Scaled to fit at 100% (Dave, AP-5 M1): the render size is the full one, so the FPS is comparable: no note at all;
+        // Scaled to fit at 100% (Dave): the render size is the full one, so the FPS is comparable: no note at all;
         // the Render KPI still says "scaled to fit".
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("render.size"))
@@ -1473,7 +1473,7 @@ private slots:
         const NoteBlock *n = noteContaining(d, QStringLiteral("Stopped before the end"));
         QVERIFY(n && n->tone == Tone::Warn);
         QCOMPARE(cell(tableOf(d, QStringLiteral("Sub-tests")), 0, 2), QStringLiteral("Stopped"));
-        // AP-5 L4: the APIs summary counts the Stopped rows, so the counts add up to the rows.
+        // The APIs summary counts the Stopped rows, so the counts add up to the rows.
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("api.dx11.status") || m.key == QLatin1StringView("api.opengl.status") || m.key == QLatin1StringView("api.qt.status"))
                 m.value = QStringLiteral("Stopped");
@@ -1487,7 +1487,7 @@ private slots:
         QCOMPARE(indexOfTable(e, QStringLiteral("APIs")), -1);
     }
 
-    // AP-5 L5: an Error run (no part Ok) says why at the top, as a Warn note.
+    // An Error run (no part Ok) says why at the top, as a Warn note.
     void detailErrorRunSaysWhy()
     {
         GpuTest t;
@@ -1506,7 +1506,7 @@ private slots:
         QCOMPARE(noteContaining(generic, QStringLiteral("No GPU score"))->text, QStringLiteral("No GPU score: no 3D API produced a result."));
     }
 
-    // AP-5 L1 (Z1): a GPU result with no api.<api>.status that isn't a v0 stub (an orchestrator exception, an Interrupted run)
+    // A GPU result with no api.<api>.status that isn't a v0 stub (an orchestrator exception, an Interrupted run)
     // is the GPU page with its reason as the Warn note at the top, not the generic layout; a stub keeps the generic one.
     void detailNoStatusRunsThatAreNotStubs()
     {
@@ -1534,7 +1534,7 @@ private slots:
         QCOMPARE(indexOfTable(t.detail(stub), QStringLiteral("Sub-tests")), -1);
     }
 
-    // AP-5 M1: metric-less NotAvailable, NotRun and Cancelled results. N/A shows its reason as the N/A note (and
+    // Metric-less NotAvailable, NotRun and Cancelled results. N/A shows its reason as the N/A note (and
     // withNotAvailableState makes the NaStateBlock of it); NotRun shows its state; a Cancelled one with nothing measured
     // doesn't claim "the parts that finished are shown".
     void detailMetricLessStates()
@@ -1569,7 +1569,7 @@ private slots:
         QVERIFY(!noteContaining(cd, QStringLiteral("the parts that finished")));
     }
 
-    // AP-5 L6: the Direct2D Warn note is §15's sentence alone, not the whole stored note.
+    // The Direct2D Warn note is §15's sentence alone, not the whole stored note.
     void detailDirect2dNoteIsTheSentence()
     {
         GpuTest t;
@@ -1596,7 +1596,7 @@ private slots:
         QCOMPARE(dot->text, QStringLiteral("Direct2D failed during Text (device removed \u00b7 0x887A0005). It isn't scored, so the GPU score stands."));
     }
 
-    // §12, AP-5 L8: an old v0 stub GPU run (no api.<api>.status at all) renders through its stored labels.
+    // §12: an old v0 stub GPU run (no api.<api>.status at all) renders through its stored labels.
     void stubRunUsesTheGenericLayout()
     {
         GpuTest t;

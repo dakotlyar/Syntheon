@@ -63,7 +63,7 @@ TestCase {
         compare(quit.count, 1)
     }
 
-    // Zeb #2: every dialog uses the one themed style (SbDialog): its own title
+    // Every dialog uses the one themed style (SbDialog): its own title
     // bar in the app's title font on the theme's panel colour, in light and dark.
     function test_everyDialogUsesTheSharedStyle() {
         for (const c of [authC, storageC, logC, firstRun, notice, inUse]) {

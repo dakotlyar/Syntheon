@@ -151,7 +151,7 @@ private:
     QStringList m_subTests;
     QStringList m_parts;
     std::atomic<bool> m_cancel{false};
-    std::atomic<Clock::time_point> m_cancelAt{};  // set from the delayed-stop thread (AP-5 round 4 L6)
+    std::atomic<Clock::time_point> m_cancelAt{};  // set from the delayed-stop thread
     QString m_cancelOn;
     std::chrono::milliseconds m_cancelDelay{0};
     bool m_armed = false;
@@ -167,9 +167,9 @@ constexpr bool kX64 = true;
 constexpr bool kX64 = false;
 #endif
 
-// Tiamat's memory as System info records it (dmidecode -t 17, 2026-10-19;
+// The 16-core desktop's memory as System info records it (dmidecode -t 17, 2026-10-19;
 // no serials anywhere in a snapshot, P23).
-SystemSnapshot tiamatSnapshot()
+SystemSnapshot desktop16cSnapshot()
 {
     const auto module = [](const char *locator, const char *bank) {
         return QJsonObject{{QStringLiteral("size_bytes"), 16.0 * 1024 * 1024 * 1024},
@@ -196,10 +196,10 @@ SystemSnapshot tiamatSnapshot()
     return s;
 }
 
-// Knowhere (Ryzen AI MAX+ 392) as udev reads it (its dmidecode -t 17,
-// tests/fixtures/linux/knowhere/run/udev): 8 soldered LPDDR5 devices,
+// The 12-core laptop (Ryzen AI MAX+ 392) as udev reads it (its dmidecode -t 17,
+// tests/fixtures/linux/laptop-12c/run/udev): 8 soldered LPDDR5 devices,
 // 32-bit each, one per channel; Form Factor "Other" (none).
-SystemSnapshot knowhereSnapshot()
+SystemSnapshot laptop12cSnapshot()
 {
     QJsonArray modules;
     for (const char ch : QByteArrayView("ABCDEFGH"))
@@ -451,7 +451,7 @@ private slots:
         tests::RamTest t;
         QCOMPARE(t.info().id, QStringLiteral("ram"));
         QCOMPARE(t.info().colorToken, QStringLiteral("t-ram"));
-        QCOMPARE(t.info().testVersion, 1);  // calibrated (task 14, Tiamat)
+        QCOMPARE(t.info().testVersion, 1);  // calibrated (task 14, the 16-core desktop)
         QCOMPARE(t.info().formulaVersion, 1);
         QStringList subs;
         for (const SubTestInfo &s : t.info().subTests) {
@@ -470,7 +470,7 @@ private slots:
     {
         tests::RamTest t;
         struct Ctx : ProbeContext {
-            SystemSnapshot s = tiamatSnapshot();
+            SystemSnapshot s = desktop16cSnapshot();
             UnavailablePrivilegedOps p;
             const SystemSnapshot &system() const override { return s; }
             PrivilegedOps &privileged() const override { return const_cast<UnavailablePrivilegedOps &>(p); }
@@ -495,10 +495,10 @@ private slots:
         QVERIFY(s.find(QStringLiteral("runs"))->infoValue.contains(QLatin1StringView("every part")));
     }
 
-    // §7, P16, D12: the readout's metrics from Tiamat's snapshot.
+    // §7, P16, D12: the readout's metrics from the 16-core desktop's snapshot.
     void readout()
     {
-        const ram::MemoryReadout r = ram::memoryReadout(tiamatSnapshot(), false);
+        const ram::MemoryReadout r = ram::memoryReadout(desktop16cSnapshot(), false);
         QVERIFY(r.available);
         TestResult t;
         t.metrics = r.metrics;
@@ -519,7 +519,7 @@ private slots:
         QVERIFY(!t.metric(QStringLiteral("config.module.3")));
         // Mixed modules: the lowest speed, both sizes, both rank counts; one
         // without a width: no bus width and no peak.
-        SystemSnapshot mixed = tiamatSnapshot();
+        SystemSnapshot mixed = desktop16cSnapshot();
         QJsonObject memory = mixed.data.value(QStringLiteral("memory")).toObject();
         QJsonArray modules = memory.value(QStringLiteral("modules")).toArray();
         QJsonObject second = modules[1].toObject();
@@ -541,7 +541,7 @@ private slots:
         QVERIFY(!t.metric(QStringLiteral("config.width")));
         QVERIFY(!m.peakGBs);
         QCOMPARE(ram::moduleFields(textOf(t, "config.module.2")).at(5), QStringLiteral("—"));
-        // Decision 4 (AP-5 M3): 4 x DDR5 on a dual-channel board is a 128-bit
+        // Decision 4: 4 x DDR5 on a dual-channel board is a 128-bit
         // bus (96 GB/s at 6,000), not 256: two DIMMs share a channel.
         const auto dimm = [](const char *locator, const char *bank, int width) {
             return QJsonObject{{QStringLiteral("size_bytes"), 16.0 * 1024 * 1024 * 1024}, {QStringLiteral("type"), QStringLiteral("DDR5")},
@@ -572,12 +572,12 @@ private slots:
         // Locators that don't say: the channel estimate x the widest module.
         four = ram::memoryReadout(snapshot({dimm("Slot 1", "", 64), dimm("Slot 2", "", 64), dimm("Slot 3", "", 64), dimm("Slot 4", "", 64)}, 2), false);
         QCOMPARE(widthOf(four), QStringLiteral("128-bit"));
-        // Soldered LPDDR (AP-5 M2): its widths add up, whatever the
-        // locators say. Knowhere's real devices (8 x 32-bit LPDDR5, Form
+        // Soldered LPDDR: its widths add up, whatever the
+        // locators say. The 12-core laptop's real devices (8 x 32-bit LPDDR5, Form
         // Factor "Other"): 256-bit, 8 channels, 8,000 x 256 / 8 = 256 GB/s
         // (its Ryzen AI MAX+ 392 has a 256-bit LPDDR5X bus).
         {
-            const ram::MemoryReadout k = ram::memoryReadout(knowhereSnapshot(), false);
+            const ram::MemoryReadout k = ram::memoryReadout(laptop12cSnapshot(), false);
             TestResult kt;
             kt.metrics = k.metrics;
             QCOMPARE(textOf(kt, "config.width"), QStringLiteral("256-bit"));
@@ -588,7 +588,7 @@ private slots:
             QCOMPARE(textOf(kt, "config.modules"), QStringLiteral("8 × 4 GB"));
             QCOMPARE(textOf(kt, "config.module.1"), QStringLiteral("DIMM 0 (P0 CHANNEL A) · 4 GB · LPDDR5 · 8,000 MT/s · 1R · "
                                                                     "Micron Technology · MT62F1G32D2DS-023 WT"));
-            qInfo("Knowhere: %s, %s channels, peak %s GB/s, rated %s", qPrintable(textOf(kt, "config.width")),
+            qInfo("Laptop-PC: %s, %s channels, peak %s GB/s, rated %s", qPrintable(textOf(kt, "config.width")),
                   qPrintable(QString::number(numberOf(kt, "channels"))), qPrintable(QString::number(numberOf(kt, "config.peak"))),
                   qPrintable(textOf(kt, "config.rated")));
         }
@@ -620,8 +620,8 @@ private slots:
             untyped.append(o);
         }
         QCOMPARE(widthOf(ram::memoryReadout(snapshot(untyped, 2), false)), QStringLiteral("128-bit"));
-        // Tiamat (one DIMM per channel) is unchanged above: 128-bit. And a
-        // field holding the separator can't break the Modules row (AP-5 L5).
+        // The 16-core desktop (one DIMM per channel) is unchanged above: 128-bit. And a
+        // field holding the separator can't break the Modules row.
         TestResult x;
         x.metrics = four.metrics;
         const QStringList f = ram::moduleFields(textOf(x, "config.module.1"));
@@ -725,7 +725,7 @@ private slots:
         QVERIFY(!b.total);
         QVERIFY(!b.subScores.contains(QStringLiteral("latency")));
         QCOMPARE(b.subScores.value(QStringLiteral("bandwidth")), 1000.0);
-        // AP-5 M2: a part that ended in an Error (a plain-store check failing
+        // A part that ended in an Error (a plain-store check failing
         // after the scored bandwidth measurements) has no sub-score, even with
         // all its scored metrics there.
         r = atAnchors(true);
@@ -752,7 +752,7 @@ private slots:
         const DetailLayout d = t.detail(mockupResult());
         QCOMPARE(d.subtitle, QStringLiteral("Score 1,186 · DDR5-6000 · 2 MiB pages · latency on CPU 4"));
         QCOMPARE(d.headlineMetrics, (QStringList{QStringLiteral("latency.dram"), QStringLiteral("bandwidth.read")}));
-        QCOMPARE(d.headlineLabels.value(QStringLiteral("latency.dram")), QStringLiteral("DRAM"));  // Zeb D2
+        QCOMPARE(d.headlineLabels.value(QStringLiteral("latency.dram")), QStringLiteral("DRAM"));
         QCOMPARE(d.headlineLabels.value(QStringLiteral("bandwidth.read")), QStringLiteral("Read"));
         // The mockup's blocks, in order (the renderer makes the rows).
         QCOMPARE(titles(d), (QStringList{QStringLiteral("[kpis]"), QStringLiteral("Sub-tests"),
@@ -832,7 +832,7 @@ private slots:
         const LineChartBlock *loadedChart = chartTitled(d, QStringLiteral("Loaded latency (latency"));
         QVERIFY(loadedChart);
         QVERIFY(loadedChart->sortByX);  // drawn by bandwidth (Dave, 2026-10-20)
-        QCOMPARE(*loadedChart->filledAt, 68.6);  // the filled dot on full load (AP-5 L1)
+        QCOMPARE(*loadedChart->filledAt, 68.6);  // the filled dot on full load
         QCOMPARE(loadedChart->xAxis.tickLabels, (QStringList{QStringLiteral("0 GB/s"), QStringLiteral("20 GB/s"), QStringLiteral("40 GB/s"),
                                                              QStringLiteral("60 GB/s"), QStringLiteral("80 GB/s")}));
         QCOMPARE(loadedChart->annotations.size(), 2);
@@ -873,7 +873,7 @@ private slots:
 
     // The mockup's variants: no L3 (Snapdragon X), ARM64 bandwidth, 4 KiB
     // and mixed pages, no SMBIOS readout, emulation, P9's cap hit.
-    // Dave, 2026-10-21 (A2): firmware that understates the bus (Dragonfire:
+    // Dave, 2026-10-21 (A2): firmware that understates the bus (the Snapdragon X machine:
     // one 16-bit device, 16.9 GB/s "peak", 637.7% "efficiency"). A measured
     // read above the peak marks the peak and hides the efficiency; the
     // stored metrics are untouched, so old results render the same way.
@@ -915,7 +915,7 @@ private slots:
     {
         tests::RamTest t;
         FakeRunContext ctx;
-        SystemSnapshot s = tiamatSnapshot();
+        SystemSnapshot s = desktop16cSnapshot();
         QJsonObject memory = s.data.value(QStringLiteral("memory")).toObject();
         QJsonArray modules = memory.value(QStringLiteral("modules")).toArray();
         QJsonObject one = modules[0].toObject();
@@ -1003,8 +1003,8 @@ private slots:
         QVERIFY(md.subtitle.contains(QLatin1StringView("41% 2 MiB pages")));
         QVERIFY(notes(md).contains(QStringLiteral("Only 41% of the latency buffer got 2 MiB pages, so DRAM and loaded latency may read "
                                                   "higher than on a full huge-page run. The score is not adjusted.")));
-        // A latency that wasn't measured is a dash in its table, never a 0
-        // (Zeb, checkpoint 1); the chart only has what was measured.
+        // A latency that wasn't measured is a dash in its table, never a 0;
+        // the chart only has what was measured.
         TestResult missing = mockupResult();
         missing.metrics.removeIf([](const Metric &m) { return m.key == QLatin1StringView("latency.l2"); });
         QCOMPARE(cells(*tableTitled(t.detail(missing), QStringLiteral("Latency (CPU 4)")), 1).at(3), QStringLiteral("—"));
@@ -1053,7 +1053,7 @@ private slots:
     {
         tests::RamTest t;
         FakeRunContext ctx;
-        ctx.setSystem(tiamatSnapshot());
+        ctx.setSystem(desktop16cSnapshot());
         const auto start = Clock::now();
         const TestResult r = t.run(ctx, {});
         qInfo("whole run at 1%%: %.1f s", std::chrono::duration<double>(Clock::now() - start).count());
@@ -1148,7 +1148,7 @@ private slots:
             QVERIFY2(ctx.logged(QLatin1StringView(line)), line);
         QCOMPARE(ram::LoadGenerator::liveThreads(), 0);
         QCOMPARE(cpu::WorkerPool::liveThreads(), 0);
-        // formula v1 scores it (Tiamat's anchors: this stub run's number itself means little).
+        // formula v1 scores it (the 16-core desktop's anchors: this stub run's number itself means little).
         const ScoreBreakdown b = t.score(r);
         QVERIFY(b.total && *b.total > 0);
         QCOMPARE(b.subScores.size(), 3);
@@ -1214,7 +1214,7 @@ private slots:
         QTest::addColumn<QString>("part");
         QTest::newRow("latency") << QStringLiteral("Latency DRAM") << QStringLiteral("latency");
         QTest::newRow("bandwidth") << QStringLiteral("Copy") << QStringLiteral("bandwidth");
-        // AP-5 L2: the all-thread pass, which shares its stages with the
+        // The all-thread pass, which shares its stages with the
         // single-thread one, is reached through its part.
         QTest::newRow("bandwidth, all threads") << QStringLiteral("All-thread bandwidth: Copy") << QStringLiteral("bandwidth");
         QTest::newRow("loaded") << QStringLiteral("Loaded latency") << QStringLiteral("loaded");
@@ -1244,7 +1244,7 @@ private slots:
         if (part == QLatin1StringView("latency")) {
             QVERIFY(r.metric(QStringLiteral("latency.l1")));
             QVERIFY(!r.metric(QStringLiteral("latency.dram")));
-            // AP-5 M1: the targets measured before it are on the curve, in order.
+            // The targets measured before it are on the curve, in order.
             const Series *curve = nullptr;
             for (const Series &s : r.series)
                 curve = s.key == QLatin1StringView("latency_curve") ? &s : curve;

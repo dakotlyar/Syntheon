@@ -234,7 +234,7 @@ private slots:
         QVERIFY(s.verifyCopySample(4 * MiB, 0, 4 * MiB, 5));
     }
 
-    // AP-5 M2: the first half never changes, so without the rotation a
+    // The first half never changes, so without the rotation a
     // destination copied into again already holds what the check expects.
     // A copy that does nothing, or copies from the wrong place, must fail
     // on a later pass too, not only the first.
@@ -349,7 +349,7 @@ private slots:
     void bufferPlan()
     {
         const std::uint64_t ram32 = 32 * GiB;
-        // Tiamat: 32 + 96 MiB L3, 32 threads: the 96 MiB floor -> 3 GiB.
+        // The 16-core desktop: 32 + 96 MiB L3, 32 threads: the 96 MiB floor -> 3 GiB.
         const BandwidthPlan t = planBandwidth({128 * MiB, 96 * MiB, 3}, 32, ram32);
         QCOMPARE(t.floorBytes, 96 * MiB);
         QCOMPARE(t.sliceBytes, 96 * MiB);
@@ -359,7 +359,7 @@ private slots:
         QVERIFY(t.note.empty());
         QCOMPARE(t.describe(), std::string("3 GiB in total (96 MiB per thread)"));
         QCOMPARE(ramPeakFootprint(GiB, t), 4 * GiB);
-        // Knowhere: 2 x 32 MiB, 24 threads: 1 GiB / 24 -> 48 MiB, above the
+        // The 12-core laptop: 2 x 32 MiB, 24 threads: 1 GiB / 24 -> 48 MiB, above the
         // 32 MiB floor: unchanged.
         const BandwidthPlan k = planBandwidth({64 * MiB, 32 * MiB, 3}, 24, ram32);
         QCOMPARE(k.sliceBytes, 48 * MiB);
@@ -376,7 +376,7 @@ private slots:
         const BandwidthPlan many = planBandwidth({0, 0, 0}, 256, ram32);
         QCOMPARE(many.sliceBytes, 4 * MiB);
         QCOMPARE(many.blockBytes, 4 * MiB);
-        // The cap hit: Tiamat's caches on 8 GiB -> 2 GiB, 64 MiB per thread,
+        // The cap hit: the 16-core desktop's caches on 8 GiB -> 2 GiB, 64 MiB per thread,
         // below the 96 MiB L3: run anyway, with the note.
         const BandwidthPlan c = planBandwidth({128 * MiB, 96 * MiB, 3}, 32, 8 * GiB);
         QCOMPARE(c.sliceBytes, 64 * MiB);
@@ -406,18 +406,18 @@ private slots:
         }
     }
 
-    // Tiamat's two CCDs: each L3 counted once in the total; the largest, 96 MiB.
-    void lastLevelCachesOfTiamat()
+    // The 16-core desktop's two CCDs: each L3 counted once in the total; the largest, 96 MiB.
+    void lastLevelCachesOfDesktop16c()
     {
         std::vector<sb::isa::CacheTopology> cpus;
         for (int c = 0; c < 32; ++c)
-            cpus.push_back(sb::isa::linuxCacheTopology(fixture("tiamat"), c));
+            cpus.push_back(sb::isa::linuxCacheTopology(fixture("desktop-16c"), c));
         const LastLevelCaches l = lastLevelCaches(cpus);
         QCOMPARE(l.totalBytes, std::uint64_t(128 * MiB));
         QCOMPARE(l.largestBytes, std::uint64_t(96 * MiB));
         QCOMPARE(l.largestLevel, 3);
         QCOMPARE(lastLevelCaches({}).totalBytes, std::uint64_t(0));
-        // Tiamat end to end: 3 GiB on its 32 GB.
+        // The 16-core desktop end to end: 3 GiB on its 32 GB.
         QCOMPARE(planBandwidth(l, 32, 32 * GiB).totalBytes(), 3 * GiB);
     }
 

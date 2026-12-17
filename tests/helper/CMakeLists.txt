@@ -2,7 +2,7 @@
 # Helper tests (Linux). Nothing here runs as root.
 add_executable(syntheon-helper-test test_helper_main.cpp)
 target_link_libraries(syntheon-helper-test PRIVATE syntheon_helper_core)
-# AP5-R2-4: never next to the shipping binaries in <build>/bin.
+# Never next to the shipping binaries in <build>/bin.
 set_target_properties(syntheon-helper-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test-tools")
 
 syntheon_add_unit_test(tst_helper_core SOURCES tst_helper_core.cpp LIBS syntheon_helper_core Qt6::Core)

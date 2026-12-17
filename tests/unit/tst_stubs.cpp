@@ -218,7 +218,7 @@ private slots:
         const RunRecord ai = runOne(QStringLiteral("ai"), {{QStringLiteral("runtimes"), QStringList{QStringLiteral("tensorrt")}},
                                                            {QStringLiteral("subtests"), QStringList{QStringLiteral("llm")}}});
         QVERIFY(ai.tests[0].metric(QStringLiteral("llm.tensorrt")));
-        // UTF-8 names reach the labels intact (Zeb: "Ã— real time").
+        // UTF-8 names reach the labels intact (once shown as "Ã— real time").
         const RunRecord speech = runOne(QStringLiteral("ai"), {{QStringLiteral("subtests"), QStringList{QStringLiteral("speech")}}});
         bool times = false;
         for (const Metric &m : speech.tests[0].metrics)
@@ -263,7 +263,7 @@ private slots:
         QVERIFY(!o2.start({{QStringLiteral("ai"), {{QStringLiteral("simulate"), QStringLiteral("explode")}}}}, {}).ok);
     }
 
-    // AP-5 #12: odd stub-scale text and seed values are handled, not undefined.
+    // Odd stub-scale text and seed values are handled, not undefined.
     void scaleAndSeedAreSanitised()
     {
         QCOMPARE(tests::parseStubScale(QStringLiteral("0.05")), std::optional<double>(0.05));
@@ -277,7 +277,7 @@ private slots:
         tests::setStubTimeScale(0.02);
     }
 
-    // AP-5 #12: a Stop that arrives during the last slice is Cancelled, never
+    // A Stop that arrives during the last slice is Cancelled, never
     // Ok. Deterministic: the context turns "cancelled" on once the stub has
     // reported 100% progress, i.e. exactly in its final slice.
     void stopInTheFinalSliceIsNotOk()
@@ -307,7 +307,7 @@ private slots:
         }
     }
 
-    // AP-5 #12: a hung Battery stub (no time limit otherwise) has a way out.
+    // A hung Battery stub (no time limit otherwise) has a way out.
     void hungBatteryStubIsAbandonedByItsTimeLimit()
     {
         const ITest *battery = m_registry.find(QStringLiteral("battery"));
@@ -458,7 +458,7 @@ private slots:
         QCOMPARE(std::get<double>(rec.tests[0].metric(QStringLiteral("runtime"))->value), 75.0);
         QCOMPARE(rec.tests[0].statusReason, QStringLiteral("Recovered from checkpoints"));
         QCOMPARE(rec.tests[0].series[0].points.size(), 6);
-        // AP-5 L1: "Recovered from checkpoints" is about the run, so its note is a warning (the renderer draws it at the top).
+        // "Recovered from checkpoints" is about the run, so its note is a warning (the renderer draws it at the top).
         {
             const DetailLayout layout = m_registry.find(QStringLiteral("battery"))->detail(rec.tests[0]);
             bool found = false;

@@ -62,7 +62,7 @@ TestCase {
         verify(findChild(screen, "detailPage") !== null)
         compare(Results.detailTabs.length, 2)  // the tests of this run, no Battery yet
         verify(findChild(screen, "dtab-ai") !== null)
-        // Zeb D2: a chip that takes the keyboard focus draws a ring; the others don't.
+        // A chip that takes the keyboard focus draws a ring; the others don't.
         const chip = findChild(screen, "dtab-ai")
         chip.forceActiveFocus(Qt.TabFocusReason)
         verify(chip.visualFocus)
@@ -130,7 +130,7 @@ TestCase {
         keyClick(Qt.Key_Escape)
     }
 
-    // Zeb Z2: a log dialog open on a live run ("View results so far", then
+    // A log dialog open on a live run ("View results so far", then
     // "View log") keeps its lines, and its line count, when the next test
     // finishes and Results updates the run underneath it.
     function test_3b_liveLogSurvivesATestFinishing() {

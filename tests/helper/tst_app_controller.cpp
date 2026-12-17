@@ -126,7 +126,7 @@ private slots:
         QCOMPARE(launches, 1);
     }
 
-    // AP5-R2-6: destroying the controller while a pool task waits on a
+    // Destroying the controller while a pool task waits on a
     // silent helper must not freeze for the request timeout.
     void destructionDoesntWaitForRequests()
     {

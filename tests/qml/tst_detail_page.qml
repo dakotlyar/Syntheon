@@ -198,7 +198,7 @@ TestCase {
         verify(dots[0].y > dots[2].y)  // a longer latency sits higher
     }
 
-    // Zeb (checkpoint 1): a latency that wasn't measured (0) would sit on
+    // Checkpoint 1: a latency that wasn't measured (0) would sit on
     // the log floor and look real; on a log axis it isn't drawn at all.
     function test_chartLogYLeavesOutMissingPoints() {
         const ticks = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].map(v => ({ y: v, label: String(v) }))
@@ -217,7 +217,7 @@ TestCase {
         compare(linear.polyline.length, 5)
     }
 
-    // Zeb (checkpoint 1): a cache-size label never touches the curve, also
+    // Checkpoint 1: a cache-size label never touches the curve, also
     // where the line rises steeply across the label between two points.
     function test_annotationsClearTheCurve() {
         const ticks = [0.5, 1, 2, 5, 10, 20, 50, 100, 200].map(v => ({ y: v, label: String(v) }))
@@ -235,7 +235,7 @@ TestCase {
         }
     }
 
-    // AP-5 L1: `filled` moves the filled dot off the last point.
+    // `filled` moves the filled dot off the last point.
     function test_chartFilledDot() {
         const block = createTemporaryObject(chartComponent, test, { block: chartBlock({ logX: false, points: [{ x: 0, y: 76 }, { x: 64.1, y: 197 }, { x: 66.2, y: 161 }], filled: { x: 64.1, y: 197 } }) })
         const chart = findChild(block, "chart")
@@ -329,7 +329,7 @@ TestCase {
         compare(chart.hoverIndex, -1)
     }
 
-    // AP-5 L6: the readout never starts left of 0, even when flipping left from near the right edge puts it there.
+    // The readout never starts left of 0, even when flipping left from near the right edge puts it there.
     function test_hoverReadoutPosClampsAfterFlip() {
         const chart = hoverChart({})
         const p = chart.readoutPos(chart.width - 5, 100, chart.width, 20)  // as wide as the chart: px - 10 - w < 0
@@ -337,7 +337,7 @@ TestCase {
         compare(p.y, 72)
     }
 
-    // AP-5 L3: a touch tap uses the mouse's +-8 px zone.
+    // A touch tap uses the mouse's +-8 px zone.
     function test_tapZone() {
         const chart = hoverChart({})
         waitForRendering(chart)
@@ -359,7 +359,7 @@ TestCase {
         compare(chart.hoverIndex, -1)
     }
 
-    // Zeb D1: the last x tick stays inside the chart box and clear of the focus ring, and so does the unit label.
+    // The last x tick stays inside the chart box and clear of the focus ring, and so does the unit label.
     function test_lastTickInsideTheChart() {
         const chart = hoverChart({ logX: false, yUnit: "ns", xTicks: [{ x: 0, label: "0 GB/s" }, { x: 150, label: "150 GB/s" }],
                                    points: [{ x: 0, y: 1 }, { x: 75, y: 2 }, { x: 150, y: 3 }] })
@@ -384,7 +384,7 @@ TestCase {
         fuzzyCompare(m[0].x + m[0].width / 2, mid.fx(75), 0.5)
     }
 
-    // Zeb D2: a clamped last tick never touches the one before it: on a narrow chart the previous label gives way, on a
+    // A clamped last tick never touches the one before it: on a narrow chart the previous label gives way, on a
     // wide one every label shows. The CPU clock axis (30 s steps, the run's end at 262 s), RAM's and the GPU's.
     function sizedChart(extra, w) {
         const block = createTemporaryObject(chartComponent, test, { block: chartBlock(extra), width: w })
@@ -422,7 +422,7 @@ TestCase {
         verify(!narrow.xTickPlaced[8].shown && narrow.xTickPlaced[9].shown)
     }
 
-    // A custom block the build can't draw becomes a warning note at the top (AP-5 L6).
+    // A custom block the build can't draw becomes a warning note at the top.
     function test_customBlockFallback() {
         const page = createTemporaryObject(pageComponent, test, { blocks: [{ type: "custom", title: "", qmlType: "Nope", data: {} }, kpis()] })
         waitForRendering(page)
@@ -440,7 +440,7 @@ TestCase {
         compare(found[0].block.tone, "warn")
     }
 
-    // The sections draw top first, then the charts, then the tables bar and the tables (AP-5 L6).
+    // The sections draw top first, then the charts, then the tables bar and the tables.
     function test_renderedOrder() {
         const blocks = [table("Late", false), chartBlock({ title: "C1" }), { type: "kpis", title: "", items: [{ label: "L", value: "1", unit: "" }] },
                         chartBlock({ title: "C2" }), note("warned", "warn"), table("Early", false)]

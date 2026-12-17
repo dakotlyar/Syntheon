@@ -285,7 +285,7 @@ private slots:
             qputenv("VK_LOADER_LAYERS_DISABLE", "~implicit~");
         }
         // The in-process GL cases (task 21): Mesa's software rasteriser only. GLVND
-        // would otherwise hand EGL to another vendor (NVIDIA's on Tiamat): Mesa's
+        // would otherwise hand EGL to another vendor (NVIDIA's on the 16-core desktop): Mesa's
         // manifest only, as gl_env does for a Mesa GPU (§4.3).
         {
             QProcessEnvironment gl;
@@ -549,7 +549,7 @@ private slots:
     }
     // The sync-validation gate (CI's old layer): below the threshold the worker still speaks clean
     // protocol (the note goes to stderr) and the run completes with core validation only. The dev
-    // hook fakes the layer's version, so this runs on Tiamat's new layer too.
+    // hook fakes the layer's version, so this runs on the 16-core desktop's new layer too.
     void oldValidationLayerSkipsSyncValidation()
     {
         if (lavapipeIcd().isEmpty())

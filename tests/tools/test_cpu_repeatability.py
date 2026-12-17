@@ -244,7 +244,7 @@ def gpu_tests(tmp):
           "GPU: the Partial run is reported under the conditions")
 
     # A real Partial run (no score, a reason), default selection with no --runs: it is named, doesn't count, and fewer than
-    # N Ok runs is a clear failure (AP-5 High).
+    # N Ok runs is a clear failure.
     real = tmp / "gpu-real-partial.db"
     shutil.copyfile(GPU_FIXTURE, real)
     c = sqlite3.connect(real)
@@ -443,7 +443,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check(any(l.strip().startswith("L3 latency") and "not measured" in l and "FAIL" not in l for l in out.splitlines()),
           "RAM without an L3: L3 latency is 'not measured', not a failure")
     check("run 4: huge pages 41% (calibration needs 90%)" in out, "RAM: low huge-page coverage is reported")
-    # AP-5 L4: only latency.l3 may be missing everywhere; another scored
+    # Only latency.l3 may be missing everywhere; another scored
     # metric missing from every run fails the set.
     nost = tmp / "nost.db"
     runs = [ram_run(k) for k in (0, 2, -1)]

@@ -82,7 +82,7 @@ private slots:
         QVERIFY(a.emulationText().isEmpty());
 
         SystemInfo i;
-        i.machine.hostname = QStringLiteral("Seinar");
+        i.machine.hostname = QStringLiteral("Testbox");
         i.machine.maker = QStringLiteral("ASUS");
         i.machine.model = QStringLiteral("TUF Gaming A14");
         i.cpu.name = QStringLiteral("Test CPU");
@@ -105,7 +105,7 @@ private slots:
         QCOMPARE(rows.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Machine"));
         QCOMPARE(rows[1 + 0].toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Processor"));
         QVERIFY(rows[1].toMap().value(QStringLiteral("value")).toString().contains(QStringLiteral("8 cores / 16 threads")));
-        QVERIFY(a.headerMachine().contains(QStringLiteral("Seinar")));
+        QVERIFY(a.headerMachine().contains(QStringLiteral("Testbox")));
         QVERIFY(a.headerMachine().contains(QStringLiteral("TUF Gaming A14")));
         QCOMPARE(a.headerDetail(), QStringLiteral("Windows 11 arm64 · on AC power"));
         QVERIFY(a.emulated());
@@ -192,7 +192,7 @@ private slots:
         QCOMPARE(StartupController::hoursMinutes((6 * 60 + 42) * 60000LL), QStringLiteral("6 h 42 m"));
     }
 
-    // AP-5 #1: the notice must survive a normal start (open() triggers the
+    // The notice must survive a normal start (open() triggers the
     // pass; a second pass that finds nothing must not blank it).
     void noticeSurvivesAFullStart()
     {
@@ -455,7 +455,7 @@ private slots:
         QVERIFY(!QFile::exists(defaultIni));
     }
 
-    // AP-5 #4: a run earlier in the session must not switch recovery off.
+    // A run earlier in the session must not switch recovery off.
     void recoveryStillRunsAfterARunThisSession()
     {
         tests::setStubTimeScale(0.02);
@@ -515,7 +515,7 @@ private slots:
         QVERIFY(!rt.storage().isBusy());
     }
 
-    // AP-5 re-check: the same leftover failing on every pass is reported once.
+    // The same leftover failing on every pass is reported once.
     void leftoverWarningIsNotRepeated()
     {
         QTemporaryDir dir;
@@ -557,7 +557,7 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    // Zeb #3: a damaged history file says where it is and why, and stays untouched.
+    // A damaged history file says where it is and why, and stays untouched.
     void damagedHistorySaysWhereAndWhyAndIsLeftAlone()
     {
         QTemporaryDir dir;
@@ -668,7 +668,7 @@ private slots:
         QVERIFY(!c.moveHistoryTo(other).isEmpty());  // refused: no merging
         QCOMPARE(c.runCount(), 1);
         // While something holds the storage lock the location can't change,
-        // and the message says who holds it (AP-5 L6).
+        // and the message says who holds it.
         c.lock(QStringLiteral("recovery"), QStringLiteral("Checking earlier runs…"));
         QVERIFY(c.openHistoryIn(other).contains(QLatin1StringView("earlier runs are being checked")));
         QVERIFY(c.moveHistoryTo(other).contains(QLatin1StringView("earlier runs are being checked")));

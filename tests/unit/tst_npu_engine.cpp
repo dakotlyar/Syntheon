@@ -335,7 +335,7 @@ private slots:
         QVERIFY(out.ttftSeconds > 0.0);   // the LLM window reports a first-token time
     }
 
-    // §5.3 correctness sentinel through the workload layer (AP-5 10): a window
+    // §5.3 correctness sentinel through the workload layer: a window
     // whose engine reports EOS-on-step-1 (units=1, valid=0) must be an Error —
     // a "tokens > 0 but garbage rate" is never scored.
     void llmEosOnStepOneIsError()

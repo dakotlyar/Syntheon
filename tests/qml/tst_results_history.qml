@@ -78,7 +78,7 @@ TestCase {
         return out
     }
 
-    // Zeb re-check: the baseline column's header is as tall as the others and its
+    // The baseline column's header is as tall as the others and its
     // date and time sit at the same height.
     function test_3b_runHeadersLineUp() {
         const c = createTemporaryObject(compareComponent, test)
@@ -106,7 +106,7 @@ TestCase {
         Compare.setBaseline(older)
         compare(Compare.baselineUuid, older)
         tick()
-        // Zeb: a run without a test's score leaves its bar's slot empty, and
+        // A run without a test's score leaves its bar's slot empty, and
         // every other bar stays in its run's slot. One run has only AI, the
         // other only GPU: in each test row one slot is empty.
         const slots = allSlots(c)
@@ -145,7 +145,7 @@ TestCase {
         compare(Results.uuid, uuid)
     }
 
-    // AP-5 #2: History > Open must stay on the run that was opened, even though
+    // History > Open must stay on the run that was opened, even though
     // this session also has a (different, newer) run of its own.
     function test_5_openedRunIsNotReplacedByTheSessionsRun() {
         const h = createTemporaryObject(historyComponent, test)

@@ -108,7 +108,7 @@ private slots:
                                                 QStringLiteral("weighted geometric mean"), QStringLiteral("1,000")}));
 
         // Per-workload table: Classify/Detect/LLM with model + precision + the
-        // headline result + a Sub-score column (§12/AP-5 5b).
+        // headline result + a Sub-score column (§12).
         const TableBlock *per = tableTitled(d, QStringLiteral("Workloads"));
         QVERIFY(per);
         QCOMPARE(per->columns, (QStringList{QStringLiteral("Workload"), QStringLiteral("Model"),

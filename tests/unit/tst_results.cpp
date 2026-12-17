@@ -90,7 +90,7 @@ private:
         r.startedAt = when.toUTC();
         r.finishedAt = when.addSecs(60).toUTC();
         r.appVersion = QStringLiteral("0.4.3");
-        r.system.machineLabel = QStringLiteral("Knowhere · ASUS TUF Gaming A14");
+        r.system.machineLabel = QStringLiteral("Laptop-PC · ASUS TUF Gaming A14");
         r.tests = tests;
         r.overall = computeOverall(tests, [](const QString &id) { return id != QLatin1StringView("battery"); });
         RunRepository repo(m_rt->storage().connection());
@@ -265,7 +265,7 @@ private slots:
         QCOMPARE(labels, (QStringList{QStringLiteral("0.5"), QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("4"),
                                       QStringLiteral("8"), QStringLiteral("16"), QStringLiteral("32"), QStringLiteral("64"),
                                       QStringLiteral("128")}));
-        // AP-5 L7: an infinite or denormal point gives no automatic ticks
+        // An infinite or denormal point gives no automatic ticks
         // (and returns: no endless loop), for both sequences.
         for (const double bad : {double(INFINITY), 5e-324}) {
             r.series[0].points.append({2097152, bad});
@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(xs(chart), (QList<double>{0, 15.1, 41.5, 66.2, 64.0, 64.1}));
         chart.sortByX = true;
         QCOMPARE(xs(chart), (QList<double>{0, 15.1, 41.5, 64.0, 64.1, 66.2}));
-        // AP-5 L1: the filled dot on the full-load point, not the last one.
+        // The filled dot on the full-load point, not the last one.
         chart.filledAt = 64.1;
         DetailLayout layout;
         layout.blocks.append({QStringLiteral("Loaded"), chart});
@@ -328,7 +328,7 @@ private slots:
         QCOMPARE(n(-2.5), QStringLiteral("-2.5"));
         QCOMPARE(n(9.9996), QStringLiteral("10"));
         QCOMPARE(n(NAN), QStringLiteral("—"));
-        // AP-5 nit: a value below 0.0005 keeps 4 significant figures instead of reading "0".
+        // A value below 0.0005 keeps 4 significant figures instead of reading "0".
         QCOMPARE(n(0.0004), QStringLiteral("0.0004"));
         QCOMPARE(n(0.0001236), QStringLiteral("0.0001236"));
         QCOMPARE(n(-0.0003), QStringLiteral("-0.0003"));
@@ -336,11 +336,11 @@ private slots:
         QCOMPARE(hoverValue(5836.8, QStringLiteral("KiB")), QStringLiteral("5.7 MiB"));
         QCOMPARE(hoverValue(24, QStringLiteral("KiB")), QStringLiteral("24 KiB"));
         QCOMPARE(hoverValue(1048576, QStringLiteral("KiB")), QStringLiteral("1 GiB"));
-        // The unit follows the rounded value (AP-5 nit): no "1,024 KiB" / "1,024 MiB".
+        // The unit follows the rounded value: no "1,024 KiB" / "1,024 MiB".
         QCOMPARE(hoverValue(1023.9996, QStringLiteral("KiB")), QStringLiteral("1 MiB"));
         QCOMPARE(hoverValue(1023.4, QStringLiteral("KiB")), QStringLiteral("1,023 KiB"));
         QCOMPARE(hoverValue(1048575.9, QStringLiteral("KiB")), QStringLiteral("1 GiB"));
-        // AP-5 L2: GiB once the MiB value prints as 1,024 (1048064 KiB = 1023.5 MiB).
+        // GiB once the MiB value prints as 1,024 (1048064 KiB = 1023.5 MiB).
         QCOMPARE(hoverValue(1048064, QStringLiteral("KiB")), QStringLiteral("1 GiB"));
         QCOMPARE(hoverValue(1048575, QStringLiteral("KiB")), QStringLiteral("1 GiB"));
         QCOMPARE(hoverValue(1047552, QStringLiteral("KiB")), QStringLiteral("1,023 MiB"));
@@ -383,7 +383,7 @@ private slots:
         QCOMPARE(build(chart).value(QStringLiteral("xUnit")).toString(), QString());
     }
 
-    // D26: a stored y that isn't a positive finite number is left out of an FPS chart, whatever it is (AP-5 L6).
+    // D26: a stored y that isn't a positive finite number is left out of an FPS chart, whatever it is.
     void lineChartFpsLeavesOutNegativeAndNonFiniteMs()
     {
         TestResult r;
@@ -437,7 +437,7 @@ private slots:
         QCOMPARE(summary(t).value(QStringLiteral("summary")).toString(), QStringLiteral("Vulkan 412 fps"));
     }
 
-    // Zeb D1: each bold cell reaches QML as its own [column, row] pair, not flattened into one list.
+    // Each bold cell reaches QML as its own [column, row] pair, not flattened into one list.
     void tableBoldCellsArePairs()
     {
         TestResult r;
@@ -469,7 +469,7 @@ private slots:
         QVERIFY(res.openRun(run.uuid.toString(QUuid::WithoutBraces)));
         QVERIFY(res.valid());
         QCOMPARE(res.title(), QStringLiteral("Results"));
-        QVERIFY2(res.subtitle().contains(QStringLiteral("Knowhere · ASUS TUF Gaming A14")), qPrintable(res.subtitle()));
+        QVERIFY2(res.subtitle().contains(QStringLiteral("Laptop-PC · ASUS TUF Gaming A14")), qPrintable(res.subtitle()));
         QVERIFY(res.subtitle().contains(QLatin1StringView("2 tests")));
         QCOMPARE(res.overallText(), QStringLiteral("1,284"));
         QVERIFY(!res.overallPartial());
@@ -488,7 +488,7 @@ private slots:
         QVERIFY(!res.openRun(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     }
 
-    // Zeb D2: a headline metric with a short Results-row label
+    // A headline metric with a short Results-row label
     // (DetailLayout::headlineLabels): the RAM test's all-thread read.
     void headlineUsesTheShortLabel()
     {
@@ -629,7 +629,7 @@ private slots:
         QCOMPARE(res.logTests().size(), 2);
     }
 
-    // AP-5 L5: re-setting the same run (a live run's update, its stored copy at the end) must not re-emit detailChanged
+    // Re-setting the same run (a live run's update, its stored copy at the end) must not re-emit detailChanged
     // when the shown test's page is the same, because the page rebuilds on it and loses the chart hover and the keyboard focus.
     void sameRunSameDetailDoesNotReEmit()
     {
@@ -674,7 +674,7 @@ private slots:
         QVERIFY(res.overallPartial());
         QVERIFY(res.overallNote().startsWith(QStringLiteral("Partial")));
 
-        // AP-5 #9: "View log" during a run keeps each line's own time (it
+        // "View log" during a run keeps each line's own time (it
         // used to stamp every line with "now") and says it's a snapshot.
         auto *shown = qobject_cast<QAbstractItemModel *>(res.logModel());
         auto *liveLog = qobject_cast<QAbstractItemModel *>(rc.log());
@@ -702,7 +702,7 @@ private slots:
         QVERIFY(res.rows().isEmpty());
         QVERIFY(res.detailBlocks().isEmpty());
     }
-    // AP-5 re-check: Results follows the session's run when it finishes,
+    // Results follows the session's run when it finishes,
     // unless an older run was opened on purpose from History.
     void resultsFollowsTheSessionRunUnlessPinned()
     {
@@ -733,7 +733,7 @@ private slots:
         QCOMPARE(res.uuid(), rc.runUuid());
     }
 
-    // AP-5 #7: when the open run is gone, the detail page closes and the view
+    // When the open run is gone, the detail page closes and the view
     // falls back to the newest run that's left.
     void goneRunClosesDetailAndFallsBack()
     {
@@ -869,7 +869,7 @@ private slots:
         QVERIFY(!h.canFetchMore({}));
     }
 
-    // AP-5 #13: a run saved between two pages shifts the offsets; the boundary
+    // A run saved between two pages shifts the offsets; the boundary
     // row must not show twice, and paging must still end.
     void historyPagingDoesNotDuplicateTheBoundaryRow()
     {
@@ -890,7 +890,7 @@ private slots:
         QCOMPARE(h.rowCount(), 205);         // the new run isn't in this view until a reload
     }
 
-    // AP-5 #13: odd percentages and NaN never reach llround undefined.
+    // Odd percentages and NaN never reach llround undefined.
     void changeTextHandlesHugeAndNonFinite()
     {
         QCOMPARE(CompareController::changeText(1e300, false), QStringLiteral("+99999%"));
@@ -912,7 +912,7 @@ private slots:
         QCOMPARE(h.checkedCount(), 0);
     }
 
-    // Zeb #5: two runs on the same day are told apart by the short header lines.
+    // Two runs on the same day are told apart by the short header lines.
     void compareHeadersTellSameDayRunsApart()
     {
         startRuntime();
@@ -924,7 +924,7 @@ private slots:
         const QVariantMap first = c.runs().at(0).toMap(), second = c.runs().at(1).toMap();
         QCOMPARE(first.value(QStringLiteral("day")), second.value(QStringLiteral("day")));      // same day
         QVERIFY(first.value(QStringLiteral("timeAndHost")) != second.value(QStringLiteral("timeAndHost")));  // different line 2
-        QVERIFY(first.value(QStringLiteral("timeAndHost")).toString().endsWith(QStringLiteral(" · Knowhere")));  // the host, not the whole label
+        QVERIFY(first.value(QStringLiteral("timeAndHost")).toString().endsWith(QStringLiteral(" · Laptop-PC")));  // the host, not the whole label
         QVERIFY(first.value(QStringLiteral("date")).toString().contains(QStringLiteral("2026")));  // the full text stays for the tooltip
     }
 

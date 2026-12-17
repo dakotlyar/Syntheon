@@ -201,7 +201,7 @@ private slots:
         QCOMPARE(t.info().name, QStringLiteral("NPU"));
         QCOMPARE(t.info().colorToken, QStringLiteral("t-npu"));
         QCOMPARE(t.info().testVersion, 1);
-        QCOMPARE(t.info().formulaVersion, 1);   // task-19 calibrated anchors (Nivedellir)
+        QCOMPARE(t.info().formulaVersion, 1);   // task-19 calibrated anchors (NPU anchor machine)
         QStringList subs;
         for (const SubTestInfo &s : t.info().subTests) {
             subs << s.id;
@@ -254,7 +254,7 @@ private slots:
         QVERIFY(r.metric(QStringLiteral("model.classify")));
         QVERIFY(r.metric(QStringLiteral("models.pack_version")));
         // score() gives a total against the task-19 calibrated anchors
-        // (Nivedellir, formulaVersion 1) — the fixture's near-1.0 throughputs
+        // (NPU anchor machine, formulaVersion 1) — the fixture's near-1.0 throughputs
         // land well below 1,000, so only presence is asserted.
         const ScoreBreakdown b = t.score(r);
         QVERIFY(b.total.has_value());
@@ -377,7 +377,7 @@ private slots:
         QVERIFY2(r.statusReason.contains(QLatin1StringView("model pack")), qPrintable(r.statusReason));
     }
 
-    // AP-5 (1): a Stop that lands INSIDE runWindow — the engine breaks early and
+    // A Stop that lands INSIDE runWindow — the engine breaks early and
     // returns true with a truncated but valid span (the OpenVINO contract) — must
     // surface as Cancelled, never an Ok that commits the truncated window as a
     // score (silent-wrong EC-P10).
@@ -417,7 +417,7 @@ private slots:
         QCOMPARE(engine.windows, 3);
     }
 
-    // AP-5 (3): the correctness sentinel must run on EVERY window — a driver that
+    // The correctness sentinel must run on EVERY window — a driver that
     // resets after window 0 (windows 1–2 return valid==0, units==0, seconds==0)
     // is an Error, never an Ok with a median of 0.0 and no total.
     void zeroValidWindowIsError()

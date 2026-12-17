@@ -226,7 +226,7 @@ add_test(NAME third_party_notices
             "-DEXPECT=${_notices_expect_arg}"
             -P "${PROJECT_SOURCE_DIR}/cmake/CheckThirdPartyNotices.cmake")
 # The check must fail on a missing section and on a section without its
-# licence text (AP-5 L2): planted entries that the file doesn't have.
+# licence text: planted entries that the file doesn't have.
 add_test(NAME third_party_notices_rejects_missing_section
     COMMAND "${CMAKE_COMMAND}" "-DNOTICES=${PROJECT_BINARY_DIR}/THIRD-PARTY-NOTICES.txt"
             "-DEXPECT=zlib ${SYNTHEON_ZLIB_VERSION}|This software is provided 'as-is'@@Not a shipped component|anything"
@@ -239,7 +239,7 @@ set_tests_properties(third_party_notices_rejects_missing_section third_party_not
     PROPERTIES WILL_FAIL TRUE)
 
 # The built libcrypto has the hardware AES and SHA-256 code (§11.2), and the
-# check fails without it (AP-5 M1, M2): on a library that isn't libcrypto
+# check fails without it: on a library that isn't libcrypto
 # (both parts missing, and readable: exit 1, not 2) and on planted archives
 # with one part a stub or plain C (x86-64, GCC/Clang).
 if(WIN32)
@@ -272,7 +272,7 @@ if(SYNTHEON_PYTHON3 AND SYNTHEON_NM AND NOT CMAKE_CROSSCOMPILING)
             COMMAND ${_sb_crypto_check} "$<TARGET_FILE:planted_crypto_c_sha>" --expect-missing SHA-256)
     endif()
 endif()
-# The COFF (Windows) path of the check, on planted archives (AP-5 L8): where
+# The COFF (Windows) path of the check, on planted archives: where
 # clang and the LLVM tools are around (next to clang, or versioned on PATH).
 if(NOT WIN32 AND SYNTHEON_PYTHON3)
     find_program(SYNTHEON_CLANG NAMES clang clang-18 clang-17 clang-16 clang-15 clang-14)
@@ -477,7 +477,7 @@ add_test(NAME cpu_crypto_golden_table
             -P "${PROJECT_SOURCE_DIR}/cmake/CheckCommandOutput.cmake")
 
 # The encryption worker's imports load from System32 and its folder only
-# (/DEPENDENTLOADFLAG:0xA00, AP-5 L3), read from its PE header; and the check
+# (/DEPENDENTLOADFLAG:0xA00), read from its PE header; and the check
 # fails on a planted executable linked without the flag (MSVC builds).
 if(MSVC AND SYNTHEON_PYTHON3)
     add_test(NAME pe_loadflags_worker
@@ -507,7 +507,7 @@ set_tests_properties(cmake_scripts_set_policies_rejects_planted PROPERTIES
 # Every tracked path must be checkout-able on Windows.
 add_test(NAME windows_safe_paths
     COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P "${PROJECT_SOURCE_DIR}/cmake/CheckWindowsPaths.cmake")
-# ...and the length limit fails on a planted 201-character path (the Tiamat
+# ...and the length limit fails on a planted 201-character path (the 16-core desktop
 # capture's sysfs device tree broke the Windows checkout that way), but not
 # on one of exactly 200.
 string(REPEAT "a" 194 _sb_long)

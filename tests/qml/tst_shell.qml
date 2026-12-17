@@ -91,7 +91,7 @@ TestCase {
         verify(!shell.useRail)
     }
 
-    // Zeb: at the 760 px minimum the top tabs all fit; Settings isn't cut off.
+    // At the 760 px minimum the top tabs all fit; Settings isn't cut off.
     function test_topTabsFitAt760() {
         const shell = createTemporaryObject(shellComponent, test, { width: 760 })
         shell.layout = "tabs"

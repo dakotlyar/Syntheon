@@ -29,7 +29,7 @@ RunRecord sampleRun()
     r.finishedAt = r.startedAt.addSecs(180);
     r.appVersion = QStringLiteral("0.4.3");
     r.appBuild = QStringLiteral("linux-x64 abc1234");
-    r.system.machineLabel = QStringLiteral("Tiamat");
+    r.system.machineLabel = QStringLiteral("Desktop-PC");
     r.system.data.insert(QStringLiteral("cpu"), QJsonObject{{QStringLiteral("name"), QStringLiteral("Ryzen")}});
     r.overall = 1694.5;
 
@@ -337,7 +337,7 @@ private slots:
         // The machine label is copied out for the History list.
         QSqlQuery q(c.db());
         QVERIFY(q.exec(QStringLiteral("SELECT machine_label, started_at FROM runs")) && q.next());
-        QCOMPARE(q.value(0).toString(), QStringLiteral("Tiamat"));
+        QCOMPARE(q.value(0).toString(), QStringLiteral("Desktop-PC"));
         QCOMPARE(q.value(1).toString(), QStringLiteral("2026-10-15T14:02:03.456Z"));
     }
 
@@ -414,7 +414,7 @@ private slots:
         QCOMPARE(std::get<double>(m[3].value), 1.5);
     }
 
-    // AP5-R2-7: a non-finite score never reaches a REAL column.
+    // A non-finite score never reaches a REAL column.
     void nonFiniteScoresStoredAsNull()
     {
         QTemporaryDir dir;

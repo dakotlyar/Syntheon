@@ -52,7 +52,7 @@ private:
     }
 
 private slots:
-    // Zeb Z3 (48b6f17): the scratch root is copied from the config before the
+    // 48b6f17: the scratch root is copied from the config before the
     // orchestrator's initialiser moves the config; it used to read the
     // moved-from (empty) string.
     void scratchRootIsTheConfigs()
@@ -66,7 +66,7 @@ private slots:
         QVERIFY(!controller.scratchRoot().isEmpty());
     }
 
-    // Zeb #4: the live log shows the test in its own column, so its message
+    // The live log shows the test in its own column, so its message
     // drops a leading "<name>: " (only that; anything else is left alone).
     void logBodyDropsTheTestNamePrefix()
     {
@@ -88,7 +88,7 @@ private slots:
         QCOMPARE(m.data(m.index(0), LogModel::MessageRole).toString(), QStringLiteral("GPU: Vulkan 3D"));  // stored as is
         QCOMPARE(m.data(m.index(0), LogModel::TestColorRole).toString(), QStringLiteral("t-gpu"));
     }
-    // AP-5 #11: a ticked MultiSelect entry that has gone away or been disabled
+    // A ticked MultiSelect entry that has gone away or been disabled
     // is dropped from the value when the schema is refreshed (SingleSelect
     // already was).
     void multiSelectIsPrunedWhenAnItemGoesAway()
@@ -146,7 +146,7 @@ private slots:
         QVERIFY(infoRowSignalled);
     }
 
-    // AP-5 #5: a refused Start says why (and the reason clears on the next edit).
+    // A refused Start says why (and the reason clears on the next edit).
     void refusedStartExposesItsReason()
     {
         startRuntime();
@@ -307,7 +307,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(rc().canStart(), 5000);
     }
 
-    // Zeb: the ETA counts down inside a running test (it used to move only
+    // The ETA counts down inside a running test (it used to move only
     // when a test finished), and durations read "4 min 30 s" like the log.
     void durationWording()
     {
@@ -373,7 +373,7 @@ private slots:
         QCOMPARE(r.currentStage(), QStringLiteral("GPU · stage"));
     }
 
-    // AP-5 M1: a hung test's testFinished arrives before runFinished. The held
+    // A hung test's testFinished arrives before runFinished. The held
     // progress must not be replayed over the row's final "did not respond" text.
     void hungTestKeepsItsReasonAfterAHold()
     {
@@ -401,7 +401,7 @@ private slots:
         QCOMPARE(stage(), reason);
     }
 
-    // AP-5 L3: a long hold keeps the newest lines, up to the log's own capacity.
+    // A long hold keeps the newest lines, up to the log's own capacity.
     void heldLogIsCapped()
     {
         startRuntime();

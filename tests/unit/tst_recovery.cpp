@@ -95,7 +95,7 @@ struct Fixture {
         r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-3600);
         r.appVersion = QStringLiteral("0.4.3");
         r.appBuild = QStringLiteral("linux-x64 test");
-        r.system.machineLabel = QStringLiteral("Knowhere");
+        r.system.machineLabel = QStringLiteral("Laptop-PC");
         r.tests = tests;
         const auto id = repo().saveRun(r);
         [&] { QVERIFY(id); }();
@@ -204,7 +204,7 @@ private slots:
         QVERIFY2(report.errors.isEmpty(), qPrintable(report.errors.join(u'\n')));
         QCOMPARE(seenOptions, options);
         QCOMPARE(seenCharges, (QList<qint64>{100, 99, 98}));
-        QCOMPARE(seenMachine, QStringLiteral("Knowhere"));
+        QCOMPARE(seenMachine, QStringLiteral("Laptop-PC"));
 
         QCOMPARE(report.notices.size(), 1);
         QCOMPARE(report.notices[0].status, RunStatus::Recovered);
@@ -221,7 +221,7 @@ private slots:
         QVERIFY(run.finishedAt.isValid());
     }
 
-    // AP5-R2-3: a recovery cut short must leave the run untouched, and the
+    // A recovery cut short must leave the run untouched, and the
     // retry must end exactly where a single clean pass ends.
     void recoveryCutShortThenRetried()
     {
@@ -415,7 +415,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(path));
     }
 
-    // AP5-R2-2: a registered scratch path that is (or contains) a link must
+    // A registered scratch path that is (or contains) a link must
     // never take the link's target with it.
     void scratchSymlinksNeverFollowed()
     {

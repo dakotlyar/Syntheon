@@ -81,7 +81,7 @@ TestCase {
         compare(RunController.selectedCount, 0)
     }
 
-    // AP-5: an unavailable row's reason (long, with a setup URL) wraps instead of
+    // An unavailable row's reason (long, with a setup URL) wraps instead of
     // eliding so the URL is never cut off; an available row's summary still stays
     // on one line, elided at the right.
     function test_unavailableReasonWrapsNotElides() {

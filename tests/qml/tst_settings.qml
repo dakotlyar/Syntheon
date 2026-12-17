@@ -56,7 +56,7 @@ TestCase {
         mouseClick(findChild(screen, "viewLicences"))
         const dialog = findChild(screen, "licencesDialog")
         tryVerify(function() { return dialog.opened }, 5000)
-        // Sized on the window (Zeb: it was 296 px tall inside Settings' column).
+        // Sized on the window (it was 296 px tall inside Settings' column).
         const win = dialog.parent
         compare(win.width, test.width)
         compare(dialog.height, Math.min(win.height - 48, 560))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The RAM test's sweep (Phase 3 design §5.2, §14.1 "Targets / knees"): the
 // half-octave grid; the scored target sizes for the fixture machines
-// (Tiamat CPU 0 and CPU 9, Knowhere, the intel-hybrid P-core, the ARM
+// (the 16-core desktop CPU 0 and CPU 9, the 12-core laptop, the intel-hybrid P-core, the ARM
 // big.LITTLE board), an Oryon-like L1/L2-only core, a "too close" L3 and no
 // topology at all; and the knee fallback on synthetic curves with 2, 3 and
 // 4 plateaus and a noisy one.
@@ -76,7 +76,7 @@ class TestRamSweep : public QObject
     Q_OBJECT
 
 private slots:
-    // Defect A: Tiamat's idle chase core sits at ~4.38 GHz for ~1.1 s with a
+    // Defect A: the 16-core desktop's idle chase core sits at ~4.38 GHz for ~1.1 s with a
     // steady rate, then climbs to 5.7 GHz: steady windows alone aren't warm
     // while the clock is under 85% of the top; with no clock known, a
     // second of agreeing windows is.
@@ -118,26 +118,26 @@ private slots:
             QCOMPARE(b % 64, std::uint64_t(0));
     }
 
-    // §5.2's table: Tiamat CPU 9 (the frequency CCD's top-ranked core;
+    // §5.2's table: the 16-core desktop CPU 9 (the frequency CCD's top-ranked core;
     // 48 KiB / 1 MiB / 32 MiB) and CPU 0 (the 96 MiB V-cache CCD).
-    void tiamatTargets()
+    void desktop16cTargets()
     {
-        const LatencyTargets f = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("tiamat"), 9));
+        const LatencyTargets f = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("desktop-16c"), 9));
         QVERIFY(!f.fromCurve);
         QCOMPARE(f.level(1).bytes, 24 * KiB);
         QCOMPARE(f.level(2).bytes, 220 * KiB);
         QCOMPARE(f.level(3).bytes, 5792 * KiB);  // "5.7 MiB"
         QCOMPARE(f.level(3).cacheBytes, 32 * MiB);
         QCOMPARE(f.dramBytes, GiB);
-        const LatencyTargets v = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("tiamat"), 0));
+        const LatencyTargets v = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("desktop-16c"), 0));
         QCOMPARE(v.level(2).bytes, 220 * KiB);
         QCOMPARE(v.level(3).bytes, 10032 * KiB);
         QCOMPARE(v.dramBytes, 2 * GiB);  // 16 x 96 MiB -> 2 GiB
     }
 
-    void knowhereIntelArmTargets()
+    void laptop12cIntelArmTargets()
     {
-        const LatencyTargets k = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("knowhere"), 0));
+        const LatencyTargets k = targetsFromTopology(sb::isa::linuxCacheTopology(fixture("laptop-12c"), 0));
         QCOMPARE(k.level(1).bytes, 24 * KiB);
         QCOMPARE(k.level(2).bytes, 220 * KiB);
         QCOMPARE(k.level(3).bytes, 5792 * KiB);

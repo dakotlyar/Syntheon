@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CPU telemetry (Phase 2 design §8): the Linux sysfs readers on Knowhere's
+// CPU telemetry (Phase 2 design §8): the Linux sysfs readers on the 12-core laptop's
 // captured tree and on hand-made trees, the Windows PDH arithmetic, the 1 Hz
 // sampler with a fake source, and the throttling rule.
 #include "tests/cpu/telemetry/sampler.h"
@@ -87,38 +87,38 @@ private slots:
     void initTestCase()
     {
         QVERIFY(m_trees.isValid());
-        QVERIFY(sb::testing::materializeFixture(QStringLiteral(SB_FIXTURES "/linux/knowhere"), m_trees.path()));
-        m_knowhere = (m_trees.path() + QStringLiteral("/sys")).toStdString();
+        QVERIFY(sb::testing::materializeFixture(QStringLiteral(SB_FIXTURES "/linux/laptop-12c"), m_trees.path()));
+        m_laptop12c = (m_trees.path() + QStringLiteral("/sys")).toStdString();
     }
 
-    // Knowhere (captured 2026-10-18): amd-pstate's scaling_cur_freq per CPU.
-    void knowhereClock()
+    // The 12-core laptop (captured 2026-10-18): amd-pstate's scaling_cur_freq per CPU.
+    void laptop12cClock()
     {
-        QCOMPARE(linuxClockMHz(m_knowhere, {0}).value(), 2773.189);
+        QCOMPARE(linuxClockMHz(m_laptop12c, {0}).value(), 2773.189);
         std::vector<int> all;
         for (int c = 0; c < 24; ++c)
             all.push_back(c);
-        QVERIFY(qAbs(linuxClockMHz(m_knowhere, all).value() - 2145.641042) < 1e-6);
+        QVERIFY(qAbs(linuxClockMHz(m_laptop12c, all).value() - 2145.641042) < 1e-6);
         // CPUs without the file are left out; none at all: unknown.
-        QCOMPARE(linuxClockMHz(m_knowhere, {0, 99}).value(), 2773.189);
-        QVERIFY(!linuxClockMHz(m_knowhere, {99}));
-        QVERIFY(!linuxClockMHz(m_knowhere, {}));
-        // The top clock (the RAM test's warm-up, AP-5 L8): cpuinfo_max_freq.
-        QCOMPARE(linuxTopClockMHz(m_knowhere, 0).value(), 5057.467);
-        QVERIFY(!linuxTopClockMHz(m_knowhere, 99));
-        // AP-5 round 4 L4: watchable only with a current clock too.
-        QCOMPARE(linuxWatchableTopClockMHz(m_knowhere, 0).value(), 5057.467);
-        QVERIFY(!linuxWatchableTopClockMHz(m_knowhere, 99));
+        QCOMPARE(linuxClockMHz(m_laptop12c, {0, 99}).value(), 2773.189);
+        QVERIFY(!linuxClockMHz(m_laptop12c, {99}));
+        QVERIFY(!linuxClockMHz(m_laptop12c, {}));
+        // The top clock (the RAM test's warm-up): cpuinfo_max_freq.
+        QCOMPARE(linuxTopClockMHz(m_laptop12c, 0).value(), 5057.467);
+        QVERIFY(!linuxTopClockMHz(m_laptop12c, 99));
+        // Watchable only with a current clock too.
+        QCOMPARE(linuxWatchableTopClockMHz(m_laptop12c, 0).value(), 5057.467);
+        QVERIFY(!linuxWatchableTopClockMHz(m_laptop12c, 99));
     }
 
-    // Knowhere has acpitz, amdgpu, two nvme and k10temp (Tctl): k10temp wins.
-    void knowhereTemperature()
+    // The 12-core laptop has acpitz, amdgpu, two nvme and k10temp (Tctl): k10temp wins.
+    void laptop12cTemperature()
     {
-        const auto t = linuxTempSource(m_knowhere);
+        const auto t = linuxTempSource(m_laptop12c);
         QVERIFY(t);
         QCOMPARE(QString::fromStdString(t->label), QStringLiteral("k10temp Tctl"));
         QCOMPARE(readHwmonCelsius(t->inputPath).value(), 35.5);
-        QVERIFY(!linuxThrottleCount(m_knowhere));  // AMD: no Intel counters
+        QVERIFY(!linuxThrottleCount(m_laptop12c));  // AMD: no Intel counters
     }
 #endif
 
@@ -215,7 +215,7 @@ private slots:
         QCOMPARE(s.samples().size(), v.size());
     }
 
-    // AP-5: a sensor read can take hundreds of milliseconds (ACPI, an
+    // A sensor read can take hundreds of milliseconds (ACPI, an
     // embedded controller). stopWithin() doesn't wait for it, and the
     // callback is never called after it has returned.
     void slowSensorDoesNotHoldStop()
@@ -359,7 +359,7 @@ private slots:
 private:
 #if defined(Q_OS_LINUX)
     QTemporaryDir m_trees;
-    std::string m_knowhere;
+    std::string m_laptop12c;
 #endif
 };
 

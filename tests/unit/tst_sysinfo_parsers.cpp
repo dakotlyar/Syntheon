@@ -50,9 +50,9 @@ private slots:
         QVERIFY(none.name.isEmpty());
     }
 
-    void cpuinfoX86Knowhere()
+    void cpuinfoX86Laptop12c()
     {
-        const CpuInfoText c = parseCpuInfo(fixture(QStringLiteral("linux/knowhere/proc/cpuinfo")));
+        const CpuInfoText c = parseCpuInfo(fixture(QStringLiteral("linux/laptop-12c/proc/cpuinfo")));
         QVERIFY(!c.isArm());
         QCOMPARE(c.logicalCpus, 24);
         QCOMPARE(c.vendorId, QStringLiteral("AuthenticAMD"));
@@ -94,11 +94,11 @@ private slots:
 
     void meminfoAndOsRelease()
     {
-        QCOMPARE(parseMemTotal(fixture(QStringLiteral("linux/knowhere/proc/meminfo"))) > qint64(30) << 30, true);
+        QCOMPARE(parseMemTotal(fixture(QStringLiteral("linux/laptop-12c/proc/meminfo"))) > qint64(30) << 30, true);
         QCOMPARE(parseMemTotal(QStringLiteral("MemFree: 5 kB\nMemTotal:   1024 kB\n")), qint64(1024 * 1024));
         QCOMPARE(parseMemTotal(QString()), 0);
 
-        const auto kv = parseOsRelease(fixture(QStringLiteral("linux/knowhere/etc/os-release")));
+        const auto kv = parseOsRelease(fixture(QStringLiteral("linux/laptop-12c/etc/os-release")));
         QCOMPARE(kv.value(QStringLiteral("PRETTY_NAME")), QStringLiteral("CachyOS"));
         QCOMPARE(kv.value(QStringLiteral("BUILD_ID")), QStringLiteral("rolling"));
         const auto q = parseOsRelease(QStringLiteral("# comment\nNAME='Fedora Linux'\nVERSION=\"42 (Workstation \\\"Edition\\\")\"\nBAD LINE\n"));
@@ -128,7 +128,7 @@ private slots:
         QCOMPARE(s.maker, QStringLiteral("ASUSTeK COMPUTER INC."));
         QCOMPARE(s.product, QStringLiteral("TUF Gaming A14 FA401EA"));
         QCOMPARE(s.family, QStringLiteral("TUF Gaming A14"));
-        // Knowhere's eight devices (dmidecode -t 17); the empty slot is skipped.
+        // The 12-core laptop's eight devices (dmidecode -t 17); the empty slot is skipped.
         QCOMPARE(s.memoryDevices.size(), 8);
         const SmbiosMemoryDevice &d = s.memoryDevices[0];
         QCOMPARE(d.sizeBytes, qint64(4) << 30);
@@ -149,7 +149,7 @@ private slots:
         QCOMPARE(estimateMemoryChannels(s.memoryDevices), 8);
     }
 
-    // AP-5 L4: one reading of the locators for System info's channel
+    // One reading of the locators for System info's channel
     // estimate and the RAM test's bus width (core/memory_channels).
     void memoryChannelKeys()
     {
@@ -174,13 +174,13 @@ private slots:
                                       {QStringLiteral("P0 CHANNEL B"), {}}, {QStringLiteral("P1 CHANNEL B"), {}}}).channels, 4);
         QCOMPARE(countMemoryChannels({{QStringLiteral("BANK 0"), QStringLiteral("ChannelA-DIMM0")},
                                       {QStringLiteral("BANK 1"), QStringLiteral("ChannelB-DIMM0")}}).channels, 2);
-        // Sockets before "DIMM" too (AP-5): 2 sockets x 2 letters -> 4.
+        // Sockets before "DIMM" too: 2 sockets x 2 letters -> 4.
         QCOMPARE(memoryChannelKey(QStringLiteral("BANK 0"), QStringLiteral("CPU1_DIMM_A1")), QStringLiteral("CPU1 A"));
         QCOMPARE(countMemoryChannels({{{}, QStringLiteral("CPU1_DIMM_A1")}, {{}, QStringLiteral("CPU2_DIMM_A1")},
                                       {{}, QStringLiteral("CPU1_DIMM_B1")}, {{}, QStringLiteral("CPU2_DIMM_B1")}}).channels, 4);
         QCOMPARE(countMemoryChannels({{{}, QStringLiteral("P1-DIMMA1")}, {{}, QStringLiteral("P2-DIMMA1")},
                                       {{}, QStringLiteral("P1-DIMMB1")}, {{}, QStringLiteral("P2-DIMMB1")}}).channels, 4);
-        // AP-5 round 3: board jumpers aren't sockets ("J1_DIMMA1" and
+        // Board jumpers aren't sockets ("J1_DIMMA1" and
         // "J2_DIMMA2" are one channel), and EPYC's "DIMM_P0_A0" keys by
         // socket and letter, not by "P".
         QCOMPARE(memoryChannelKey({}, QStringLiteral("J1_DIMMA1")), QStringLiteral("A"));
@@ -189,12 +189,12 @@ private slots:
         QCOMPARE(countMemoryChannels({{{}, QStringLiteral("DIMM_P0_A0")}, {{}, QStringLiteral("DIMM_P0_B0")},
                                       {{}, QStringLiteral("DIMM_P1_A0")}, {{}, QStringLiteral("DIMM_P1_B0")},
                                       {{}, QStringLiteral("DIMM_P0_A1")}}).channels, 4);
-        // AP-5 round 4 L2: in "DIMM_P1" / "DIMM_P2" the P is the slot
+        // In "DIMM_P1" / "DIMM_P2" the P is the slot
         // letter (one channel), not socket P1 and P2.
         QCOMPARE(memoryChannelKey({}, QStringLiteral("DIMM_P1")), QStringLiteral("P"));
         QCOMPARE(countMemoryChannels({{{}, QStringLiteral("DIMM_P1")}, {{}, QStringLiteral("DIMM_P2")}}).channels, 1);
         QCOMPARE(memoryChannelKey({}, QStringLiteral("P1_DIMM_P1")), QStringLiteral("P1 P"));
-        // AP-5 round 4 L1: socket names with a space are kept, and key the
+        // Socket names with a space are kept, and key the
         // same as without one.
         QCOMPARE(memoryChannelKey(QStringLiteral("NODE 0 CHANNEL A"), {}), QStringLiteral("NODE0 A"));
         QCOMPARE(memoryChannelKey(QStringLiteral("NODE 1 CHANNEL A"), {}), QStringLiteral("NODE1 A"));
@@ -317,7 +317,7 @@ private slots:
         QVERIFY(memory.value(QStringLiteral("modules")).toArray().at(1).toObject().value(QStringLiteral("rank")).isNull());
     }
 
-    // The two sources agree (AP-5 L3): the tables' form factor names are
+    // The two sources agree: the tables' form factor names are
     // systemd's dmi_memory_id spellings (systemd 262, /usr/lib/udev), and
     // "Other" / "Unknown" are empty on both paths.
     void formFactorNamesMatchUdev()
@@ -337,13 +337,13 @@ private slots:
                  smbiosMemoryTypeName(0x01));
     }
 
-    // The Linux fallback (D11) on Tiamat's capture (EXPO on: 6,000 MT/s):
+    // The Linux fallback (D11) on the 16-core desktop's capture (EXPO on: 6,000 MT/s):
     // the two populated DIMMs, the empty slots (PRESENT=0) skipped,
     // "Unknown" values empty.
-    void udevMemoryDevicesTiamat()
+    void udevMemoryDevicesDesktop16c()
     {
         const QVector<SmbiosMemoryDevice> d =
-            parseUdevMemoryDevices(fixture(QStringLiteral("linux/tiamat/run/udev/data/+dmi%3Aid")));
+            parseUdevMemoryDevices(fixture(QStringLiteral("linux/desktop-16c/run/udev/data/+dmi%3Aid")));
         QCOMPARE(d.size(), 2);
         QCOMPARE(d[0].locator, QStringLiteral("DIMMA2"));
         QCOMPARE(d[0].bankLocator, QStringLiteral("P0 CHANNEL A"));
@@ -368,12 +368,12 @@ private slots:
         QVERIFY(parseUdevMemoryDevices(QString()).isEmpty());
     }
 
-    // The same on Knowhere (dmidecode -t 17, written as udev's fields): 8
+    // The same on the 12-core laptop (dmidecode -t 17, written as udev's fields): 8
     // soldered LPDDR5 devices, 32-bit each, one per channel A..H.
-    void udevMemoryDevicesKnowhere()
+    void udevMemoryDevicesLaptop12c()
     {
         const QVector<SmbiosMemoryDevice> d =
-            parseUdevMemoryDevices(fixture(QStringLiteral("linux/knowhere/run/udev/data/+dmi%3Aid")));
+            parseUdevMemoryDevices(fixture(QStringLiteral("linux/laptop-12c/run/udev/data/+dmi%3Aid")));
         QCOMPARE(d.size(), 8);
         for (int i = 0; i < 8; ++i) {
             const SmbiosMemoryDevice &m = d[i];
@@ -405,7 +405,7 @@ private slots:
         }
     }
 
-    // Type 17's Module Manufacturer ID (SMBIOS 3.2, 0x2C): Tiamat's
+    // Type 17's Module Manufacturer ID (SMBIOS 3.2, 0x2C): the 16-core desktop's
     // modules say "Unknown" with Bank 5, 0xCD, which is G.Skill.
     void smbiosModuleManufacturerId()
     {
@@ -654,22 +654,22 @@ private slots:
     void snapshotShape()
     {
         SystemInfo info;
-        info.machine.hostname = QStringLiteral("Knowhere");
+        info.machine.hostname = QStringLiteral("Laptop-PC");
         info.cpu.threads = 24;
         const SystemSnapshot s = info.toSnapshot();
-        QCOMPARE(s.machineLabel, QStringLiteral("Knowhere"));
+        QCOMPARE(s.machineLabel, QStringLiteral("Laptop-PC"));
         for (const char *key : {"machine", "cpu", "memory", "gpus", "apis", "storage", "os", "npus", "battery", "app",
                                 "emulated"})
             QVERIFY2(s.data.contains(QLatin1StringView(key)), key);
         QCOMPARE(s.toJson().value(QStringLiteral("sysinfo_version")).toInt(), 1);
         info.machine.maker = QStringLiteral("ASUS");
         info.machine.model = QStringLiteral("TUF Gaming A14 FA401EA");
-        QCOMPARE(info.machineLabel(), QStringLiteral("Knowhere · ASUS TUF Gaming A14 FA401EA"));
+        QCOMPARE(info.machineLabel(), QStringLiteral("Laptop-PC · ASUS TUF Gaming A14 FA401EA"));
         info.machine.family = QStringLiteral("TUF Gaming A14");
-        QCOMPARE(info.machineLabel(), QStringLiteral("Knowhere · ASUS TUF Gaming A14"));
+        QCOMPARE(info.machineLabel(), QStringLiteral("Laptop-PC · ASUS TUF Gaming A14"));
         info.machine.maker = QStringLiteral("LENOVO");
         info.machine.family = QStringLiteral("Lenovo ThinkPad X1");  // family already names the maker
-        QCOMPARE(info.machineLabel(), QStringLiteral("Knowhere · Lenovo ThinkPad X1"));
+        QCOMPARE(info.machineLabel(), QStringLiteral("Laptop-PC · Lenovo ThinkPad X1"));
         info.machine.hostname.clear();
         QCOMPARE(info.machineLabel(), QStringLiteral("Lenovo ThinkPad X1"));
         info.machine = {};

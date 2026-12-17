@@ -120,7 +120,7 @@ double threadCpuSeconds()
 // The CPU time one call of fn() takes on this thread: the average over calls
 // adding up to at least 0.2 s of CPU (Windows counts thread time in 15.6 ms
 // ticks), at least 3 calls. CPU time, not wall time, so a loaded runner that
-// preempts the thread doesn't stretch it (AP-5 L7).
+// preempts the thread doesn't stretch it.
 template <typename Fn>
 Clock::duration cpuPerCall(Fn &&fn)
 {
@@ -475,8 +475,8 @@ private slots:
     }
 
     // §4.1: a unit takes at most 100 ms on the slowest supported CPU, so Stop
-    // returns within 250 ms. Here: its CPU time (about 1-6 ms on Knowhere)
-    // under 25 ms, which leaves a slow runner 4 times Knowhere's margin.
+    // returns within 250 ms. Here: its CPU time (about 1-6 ms on the 12-core laptop)
+    // under 25 ms, which leaves a slow runner 4 times the 12-core laptop's margin.
     void unitsAreShort()
     {
         const std::vector<std::uint32_t> base = primesBase();

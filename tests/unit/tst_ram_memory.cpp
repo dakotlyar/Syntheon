@@ -116,7 +116,7 @@ private slots:
     // §6.1 step 1, for each huge page size (and base page): the start is
     // aligned, a guard page fits below it, at most one huge page is
     // trimmed in front, and the pieces add up. The size needn't be a
-    // multiple of the huge page (only the start is aligned, AP-5 L1).
+    // multiple of the huge page (only the start is aligned).
     void alignment()
     {
         for (const auto [huge, page] : {std::pair{2 * MiB, 4 * KiB}, std::pair{32 * MiB, 16 * KiB},
@@ -157,7 +157,7 @@ private slots:
         QCOMPARE(linuxPageReport(3, 2 * MiB, 4 * KiB, "always").text, std::string("4 KiB pages (THP: no huge pages free)"));
         QCOMPARE(linuxPageReport(100, 32 * MiB, 16 * KiB, "always").text, std::string("32 MiB transparent huge pages"));
         QCOMPARE(linuxPageReport(0, 32 * MiB, 16 * KiB, "never").text, std::string("16 KiB pages (THP is off)"));
-        // smaps unreadable (AP-5 L4): unknown, not "no huge pages free".
+        // smaps unreadable: unknown, not "no huge pages free".
         r = linuxPageReport(std::nullopt, 2 * MiB, 4 * KiB, "always");
         QCOMPARE(r.mode, PageReport::Mode::Unknown);
         QCOMPARE(r.hugePercent, 0.0);
@@ -197,7 +197,7 @@ private slots:
     }
 
 #if defined(Q_OS_LINUX)
-    // The guard pages keep the buffer's mapping its own (AP-5 L5): the page
+    // The guard pages keep the buffer's mapping its own: the page
     // just below and just above it are PROT_NONE mappings, so nothing can be
     // mapped right against it (MAP_FIXED_NOREPLACE there fails); huge-page
     // neighbours mapped just outside the guards don't merge into it, and
@@ -241,7 +241,7 @@ private slots:
         }
     }
 
-    // Only the start is aligned (AP-5 L1): a 48 KiB buffer is a 48 KiB
+    // Only the start is aligned: a 48 KiB buffer is a 48 KiB
     // mapping, not a huge page's worth.
     void smallBufferIsItsOwnSize()
     {
@@ -253,7 +253,7 @@ private slots:
         QCOMPARE(begin % b.hugePageSize(), std::uintptr_t(0));
     }
 
-    // Stop during the one MADV_COLLAPSE (AP-5 L2) is honoured within 250
+    // Stop during the one MADV_COLLAPSE is honoured within 250
     // ms. The buffer is first touched with THP off for it, so it's on small
     // pages and settle() collapses; uncancelled, the collapse raises it.
     void stopDuringCollapseWithin250ms()
@@ -293,7 +293,7 @@ private slots:
     }
 #endif
 
-    // Stop during a long first touch is honoured within 250 ms (AP-5 L2).
+    // Stop during a long first touch is honoured within 250 ms.
     void stopDuringFirstTouchWithin250ms()
     {
         HugeBuffer b = HugeBuffer::allocate(2048 * MiB);
@@ -310,7 +310,7 @@ private slots:
         QVERIFY2(took <= 250, qPrintable(QStringLiteral("Stop took %1 ms").arg(took)));
     }
 
-    // A failed allocation and a moved-from buffer (AP-5 M1): firstTouch()
+    // A failed allocation and a moved-from buffer: firstTouch()
     // and settle() do nothing (no write through a null pointer, no smaps
     // range over the whole address space), and say so.
     void invalidBuffersAreInert()
@@ -333,7 +333,7 @@ private slots:
         QVERIFY(b.firstTouch({}));
     }
 
-    // allocate(0) (AP-5 L8): valid, size() 0, one base page, on both OSes.
+    // allocate(0): valid, size() 0, one base page, on both OSes.
     void zeroBytes()
     {
         HugeBuffer b = HugeBuffer::allocate(0);
