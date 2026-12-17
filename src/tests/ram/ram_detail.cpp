@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The RAM test's Detail page (Phase 3 design §12, task 12): the layout of
-// the approved mockup ([[Phase 3 - RAM Mockup]], Dave 2026-10-19), which wins
+// the approved mockup ([[Phase 3 - RAM Mockup]], 2026-10-19), which wins
 // where it differs from §12 (open dots on the scored targets, the memory
 // configuration split into the SMBIOS readout and the derived peak, the
 // two-line Memory KPI, both bandwidth lines in the Sub-tests row, amber
@@ -468,7 +468,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
         const bool idle = loaded->points.size() == levels + 1;
         LineChartBlock chart;
         chart.seriesKeys = {loaded->key};
-        // Dave, 2026-10-20: drawn by bandwidth, so the line doesn't hook back
+        // Decided 2026-10-20: drawn by bandwidth, so the line doesn't hook back
         // at saturation; the series stays in level order for the table.
         chart.sortByX = true;
         // ...with the filled dot on the scored full-load point (stored last),
@@ -536,7 +536,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
         field(QStringLiteral("Channels (estimate)"), channels ? QString::number(std::lround(*channels)) : QString());
         d.blocks.append({QStringLiteral("Memory configuration (SMBIOS)"), config});
         if (const auto peak = number(r, QStringLiteral("config.peak"))) {
-            // Dave, 2026-10-21 (A2): a measured all-thread read above the
+            // Decided 2026-10-21 (A2): a measured all-thread read above the
             // "theoretical peak" means the firmware's speed or bus width is
             // wrong (the Snapdragon X machine: one 16-bit device for a 128-bit bus). The
             // peak is marked and the efficiency not shown; display only,
@@ -638,7 +638,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
                                        Tone::Warn}});
     if (text(r, QStringLiteral("power.source")) == QLatin1StringView("Battery"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("On battery"), Tone::Warn}});
-    // No background-load note: Dave, 2026-10-20 (the metric stays, for the
+    // No background-load note: decided 2026-10-20 (the metric stays, for the
     // repeatability script).
     return d;
 }

@@ -60,7 +60,7 @@ public:
     virtual void progress(double fraction, const QString &stage) = 0;
     // The part of the test now running ("All-thread bandwidth"), shown in the
     // Progress screen's live-log pill while the stage line under the test
-    // gives the step (Phase 3, Dave 2026-10-20). It applies from the next
+    // gives the step (Phase 3, decided 2026-10-20). It applies from the next
     // progress() on; empty clears it. Optional: a test that never sets one
     // gets its stage in the pill, as before. Safe from helper threads.
     virtual void setPart(const QString &part) { (void)part; }

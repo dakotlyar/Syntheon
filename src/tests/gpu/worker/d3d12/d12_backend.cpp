@@ -294,7 +294,7 @@ std::string D3D12Backend::suspend()
 {
     if (!m_ctx.device)
         return {};
-    // Revised (Dave): wait for the fence, release the back buffers and the swapchain.
+    // Revised: wait for the fence, release the back buffers and the swapchain.
     std::string e = waitAll();
     for (Slot &s : m_slots)
         s.submitted = false;

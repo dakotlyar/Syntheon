@@ -279,7 +279,7 @@ private slots:
 
     // --- the controller ---
 
-    // Phase 3 (Dave, 2026-10-20): sortByX draws a series stored in another
+    // Phase 3 (decided 2026-10-20): sortByX draws a series stored in another
     // order (the RAM test's loaded latency, by load level) by x; off, the
     // stored order is kept.
     void lineChartSortByX()
@@ -770,7 +770,7 @@ private slots:
         QCOMPARE(res.uuid(), otherId.toString(QUuid::WithoutBraces));
     }
 
-    // N2 (Dave): Stopped and Interrupted are partial everywhere, by one rule.
+    // N2: Stopped and Interrupted are partial everywhere, by one rule.
     void stoppedAndInterruptedArePartialEverywhere()
     {
         startRuntime();
@@ -993,7 +993,7 @@ private slots:
         // N2: the Stopped run (index 2, newest first) is marked partial.
         QVERIFY(overall.value(QStringLiteral("cells")).toList().at(2).toMap().value(QStringLiteral("partial")).toBool());
         QVERIFY(!overall.value(QStringLiteral("cells")).toList().at(0).toMap().value(QStringLiteral("partial")).toBool());
-        // Dave's N2 decision: no change % on a partial overall (no scary red delta).
+        // The N2 decision: no change % on a partial overall (no scary red delta).
         QCOMPARE(overall.value(QStringLiteral("cells")).toList().at(2).toMap().value(QStringLiteral("changeText")).toString(), QString());
         QCOMPARE(overall.value(QStringLiteral("cells")).toList().at(2).toMap().value(QStringLiteral("direction")).toString(), QStringLiteral("none"));
         // D6 on the raw rows: against another formula version the % is still

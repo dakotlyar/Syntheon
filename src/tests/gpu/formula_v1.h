@@ -8,7 +8,7 @@
 // calibration on the GPU anchor machine (task 36).
 //
 //   scenes3d   W 0.80   scenes3d.geometry.fps 0.20, .drawcalls.fps 0.20,
-//                       .shading.fps 0.30, .particles.fps 0.30 (Dave, D3)
+//                       .shading.fps 0.30, .particles.fps 0.30 (decided, D3)
 //   native2d   W 0.10   native2d.shapes, .text, .blits, .gradients 0.25 each (Qt raster, D8)
 //   fill2d     W 0.10   fill2d.quads (Gpx/s) 0.50, fill2d.sprites (MOps/s) 0.50 (the best API's)
 //   GPU score  round(1000 x exp(sum W.ln G)); sub-scores round(1000 x G);

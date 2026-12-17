@@ -53,7 +53,7 @@ public:
         QString expectedBuildId;  // empty = don't check (tests only)
         bool requireRoot = true;
         std::chrono::milliseconds requestTimeout{15000};
-        // How long the polkit prompt may stay unanswered (Dave: 2 minutes).
+        // How long the polkit prompt may stay unanswered (decided: 2 minutes).
         // Then pkexec is stopped and the client fails with TimedOut; Retry
         // starts a fresh prompt.
         std::chrono::milliseconds authTimeout{120000};

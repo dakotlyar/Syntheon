@@ -39,7 +39,7 @@ const char *codecKey(Codec c);
 const char *codecLabel(Codec c);
 
 // Whether the codec libraries were compiled optimised: not in a Debug build
-// (they get the build type's flags; Dave, 2026-10-17: Debug numbers are
+// (they get the build type's flags; decided 2026-10-17: Debug numbers are
 // local-only and flagged, nothing is forced).
 bool codecsOptimised();
 

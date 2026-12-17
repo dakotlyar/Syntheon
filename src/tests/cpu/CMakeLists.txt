@@ -49,6 +49,6 @@ target_link_libraries(syntheon_test_cpu PRIVATE Threads::Threads)
 # builds included, compiles them.
 target_link_libraries(syntheon_test_cpu PRIVATE syntheon::zlib syntheon::zstd syntheon::lz4 syntheon::lzma)
 # They get the build type's flags: a Debug build measures unoptimised codecs
-# (Dave, 2026-10-17: Debug CPU numbers are local-only and flagged; nothing is
+# (decided 2026-10-17: Debug CPU numbers are local-only and flagged; nothing is
 # forced). codecsOptimised() tells the CPU test.
 target_compile_definitions(syntheon_test_cpu PRIVATE SYNTHEON_THIRD_PARTY_OPTIMISED=$<IF:$<CONFIG:Debug>,0,1>)

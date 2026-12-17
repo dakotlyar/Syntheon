@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// The compression sub-test's decompression check (Phase 2 design §5.4; Dave,
+// The compression sub-test's decompression check (Phase 2 design §5.4; decided
 // 2026-10-17): each corpus block's hash is made once at prep, and every
 // decompressed block's hash must equal it. In the kernels library, so its
 // code is built with P7's flags like the other kernels.

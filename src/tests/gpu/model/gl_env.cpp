@@ -150,7 +150,7 @@ ApiAvailability verifyGl(const protocol::GlEvent &gl, const GpuEntry &chosen, co
             a.reason = QStringLiteral("Can't tell which GPU OpenGL uses (%1)").arg(gl.vendor);
             return a;
         }
-        // Dave's Wayland rule: KWin can't show EGL buffers a GPU that drives no display rendered.
+        // The Wayland rule: KWin can't show EGL buffers a GPU that drives no display rendered.
         if (waylandSession && chosen.drivesDisplay.has_value() && !*chosen.drivesDisplay) {
             a.reason = QStringLiteral("OpenGL's test window can't be shown from this GPU on this Wayland session (it doesn't drive a display)");
             return a;

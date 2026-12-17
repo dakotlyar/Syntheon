@@ -39,7 +39,7 @@ constexpr int kModelLoadSeconds = 20;        // AMD/Vitis compile or QNN context
 constexpr int kWarmupSeconds = 5;
 
 // §3.3 / D4 guided-setup and N/A-link URLs (stable enough for now; confirm the
-// exact targets with Dave before the first release, like the pack base URL).
+// exact targets before the first release, like the pack base URL).
 const QString kIntelRuntimeUrl = QStringLiteral("https://docs.openvino.ai/latest/get-started.html");
 const QString kAmdRyzenAiUrl = QStringLiteral("https://ryzenai.docs.amd.com/");
 const QString kQualcommUrl = QStringLiteral("https://aihub.qualcomm.com/");

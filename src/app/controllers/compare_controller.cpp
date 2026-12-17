@@ -341,7 +341,7 @@ void CompareController::rebuildRaw()
                              {QStringLiteral("direction"), QStringLiteral("none")},
                              {QStringLiteral("scoringChanged"), false}};
             if (i != m_baseline && m && bm && m->isNumeric() && bm->isNumeric() && std::get<double>(bm->value) != 0) {
-                // D6 (Phase 1; Dave kept it 2026-10-19): raw metrics are still
+                // D6 (Phase 1; kept 2026-10-19): raw metrics are still
                 // compared across a test or formula version change, with the
                 // "scoring changed" marker beside the %. Text rows get neither.
                 if (t && base && (t->testVersion != base->testVersion || t->formulaVersion != base->formulaVersion))

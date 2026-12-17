@@ -7,7 +7,7 @@
 //
 // One unit, for a seed s in 0..63, is 64 records of 16 KiB (one TLS record
 // each), 1 MiB in all:
-//   AES-256-GCM  one message (§5.5; Dave, 2026-10-17): a key and a 12-byte IV
+//   AES-256-GCM  one message (§5.5; decided 2026-10-17): a key and a 12-byte IV
 //                from the seed, then 64 EVP_EncryptUpdate calls of 16 KiB, the
 //                final call and the 16-byte tag
 //   SHA-256      per record a digest of a 16-byte header (seed, record number)

@@ -152,7 +152,7 @@ private slots:
         QVERIFY(!n->frame(0.0).empty());  // nothing loaded
     }
 
-    // Revised (Dave): the overlay is rasterOverlay() drawn unscaled at (layout.x, layout.y), SourceOver, after the
+    // Revised: the overlay is rasterOverlay() drawn unscaled at (layout.x, layout.y), SourceOver, after the
     // scaled content: the box pixels equal the shared overlay over the content, and nothing else changes. The image
     // checked is the one frame() really composes and presents (presentedImage()), at devicePixelRatio 1, 1.25 and 2.
     void overlayIsTheSharedRasterOverlay_data()
@@ -256,7 +256,7 @@ private slots:
 #endif
     }
 
-    // Task 27, Revised (Dave): Direct2D's overlay is the same rasterOverlay pixels, unscaled and nearest at
+    // Task 27, Revised: Direct2D's overlay is the same rasterOverlay pixels, unscaled and nearest at
     // (layout.x, layout.y) over the scaled content. Headless the back buffer's stand-in is render size.
     void direct2DOverlayIsTheSharedRasterOverlay()
     {

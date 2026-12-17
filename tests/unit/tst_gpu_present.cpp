@@ -3,7 +3,7 @@
 // on lavapipe through X11, with validation). The worker always runs inside
 // its own invisible X server (xvfb-run around the worker, not just around
 // ctest): every unit test runs with QT_QPA_PLATFORM=offscreen and the
-// session's DISPLAY, so ctest alone can't tell xvfb from Dave's desktop, and
+// session's DISPLAY, so ctest alone can't tell xvfb from the real desktop, and
 // a test window must never appear there. Skipped without xvfb-run or lavapipe.
 //
 // Windows (task 18): d3d12Present runs the DX12 worker on WARP in a real window

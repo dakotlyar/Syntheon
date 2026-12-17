@@ -422,7 +422,7 @@ private slots:
         QCOMPARE(hold.at(1).at(1).toBool(), false);
     }
 
-    // Dave, 2026-10-20: RunContext::setPart reaches the progress updates
+    // Decided 2026-10-20: RunContext::setPart reaches the progress updates
     // from the next progress() on; it is cleared when the next test starts,
     // and a test that sets none sends an empty part (the pill then shows its
     // stage, as before).

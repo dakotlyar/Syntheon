@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The CPU test's Detail page (Phase 2 design §10, task 16): the layout of
-// the approved mockup ([[Phase 2 - CPU Mockup]], 2026-10-16, with Dave's
+// the approved mockup ([[Phase 2 - CPU Mockup]], 2026-10-16, with the owner's
 // single-thread core wording of 2026-10-18), built only from the existing
 // blocks, for a completed, a Partial and a Stopped result. Pure over the
 // stored result.
@@ -181,7 +181,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
     d.subtitle = parts.join(QStringLiteral(" · "));
 
     // 1. KPIs.
-    // Dave, 2026-10-18 (validation): CPU score, single-thread mark, threads,
+    // Decided 2026-10-18 (validation): CPU score, single-thread mark, threads,
     // then the two paths, so the page says at once that the test ran on every
     // thread. Five boxes, one row at 1100 px; the peak temperature is on the
     // temperature chart, not here.
@@ -288,7 +288,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
     if (r.metric(QStringLiteral("single.int")) || r.metric(QStringLiteral("single.fp"))
         || r.metric(QStringLiteral("single.compress"))) {
         const QStringList cores = coresUsed(text(r, QStringLiteral("single.cores")));
-        // Dave, 2026-10-18 (validation): the title says the single core is on
+        // Decided 2026-10-18 (validation): the title says the single core is on
         // purpose, so nobody reads the whole test as one-core.
         const QString prefix = QStringLiteral("Single-thread part (one core on purpose)");
         const QString where = text(r, QStringLiteral("single.cpu"));

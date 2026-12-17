@@ -43,7 +43,7 @@ AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}
 DefaultDirName={autopf}\{#AppName}
-; Locked to Program Files (Dave): the app runs elevated, so it must live where a
+; Locked to Program Files: the app runs elevated, so it must live where a
 ; normal user can't write. No folder page, no remembered custom folder, and a
 ; /DIR= on the command line is refused in [Code].
 DisableDirPage=yes

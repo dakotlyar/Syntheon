@@ -50,7 +50,7 @@ StubSpec makeSpec()
     i.exclusivity = Exclusivity::RunsAlone;
     i.recovery = RecoveryMode::FromCheckpoints;
     // Whether Battery counts toward the overall score is decided in Phase 8
-    // (placeholder, confirmed by Dave 2026-10-15).
+    // (placeholder, confirmed 2026-10-15).
     i.countsTowardOverall = false;
     s.estimate = std::chrono::seconds(30);
     s.targetScore = 900;

@@ -42,7 +42,7 @@ public:
     std::string drain(std::vector<double> *gpuMs) override;
     std::string readback(double t, std::vector<std::uint8_t> *rgba8) override;
     void unload() override;
-    // Revised (Dave): glFinish; the glue hides the window and keeps the context.
+    // Revised: glFinish; the glue hides the window and keeps the context.
     std::string suspend() override;
     // The re-shown window: the glue made the context current on it; its swap, default
     // framebuffer and swap interval come in the target.

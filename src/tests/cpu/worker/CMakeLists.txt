@@ -6,7 +6,7 @@
 # of linking syntheon_test_cpu / syntheon_isa, so that on Windows it can use
 # the release C runtime in every build type: OpenSSL is always built with
 # /MD, and a Debug build's /MDd libraries can't share a program with it
-# (Dave, 2026-10-17: release-CRT OpenSSL in the worker only; Debug CPU
+# (decided 2026-10-17: release-CRT OpenSSL in the worker only; Debug CPU
 # numbers are local-only and flagged).
 add_executable(syntheon-cpucrypto
     main.cpp

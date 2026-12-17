@@ -25,7 +25,7 @@
             Message="Syntheon was installed with the setup program. Uninstall it first (Settings &gt; Apps), then run this MSI." />
 
     <!-- The old Python SynBench (Inno, the shared AppId) is installed: this MSI would
-         end up beside it, in the same folder (Dave: refuse). The setup program is the
+         end up beside it, in the same folder (decided: refuse). The setup program is the
          one that upgrades it. A v2 setup install also has this key, but is refused
          above with its own message. -->
     <Property Id="OLDPYTHONINNO">

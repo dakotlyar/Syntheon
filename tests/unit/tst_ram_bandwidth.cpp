@@ -343,7 +343,7 @@ private slots:
         }
     }
 
-    // P9 as Dave set it (2026-10-19): max(1 GiB, 8 x total LLC), every slice
+    // P9 as set (2026-10-19): max(1 GiB, 8 x total LLC), every slice
     // at least the largest LLC instance (rounded up to 16 MiB), at most 25%
     // of physical memory; below the floor at the cap: a warn note.
     void bufferPlan()

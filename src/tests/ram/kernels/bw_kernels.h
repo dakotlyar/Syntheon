@@ -182,7 +182,7 @@ struct LastLevelCaches {
 };
 LastLevelCaches lastLevelCaches(const std::vector<isa::CacheTopology> &perCpu);
 
-// P9, as Dave set it on 2026-10-19 (checkpoint 2: a 32 MiB slice per
+// P9, as set on 2026-10-19 (checkpoint 2: a 32 MiB slice per
 // thread was smaller than the 16-core desktop's 96 MiB V-cache L3, and an SMT pair's
 // slices settled in it, reading above the DRAM peak):
 //   - total wanted = max(1 GiB, 8 x the total last-level cache), split into

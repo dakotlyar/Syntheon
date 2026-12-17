@@ -5,7 +5,7 @@ import QtTest
 import Syntheon
 import SyntheonTest
 
-// The Detail page's table: columns sized to their content (Dave, 2026-10-18).
+// The Detail page's table: columns sized to their content (decided 2026-10-18).
 // Wide: nothing wraps and the first column takes the spare room. Narrow (the
 // tabs layout on a small window): the columns still fit the table and the
 // cells wrap instead of overlapping.

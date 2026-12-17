@@ -639,7 +639,7 @@ bool RamRun::warmUpCore(const isa::CoreChoice &core, const QString &what)
     if (warm) {
         m_ctx.log(LogLevel::Info, QStringLiteral("%1: the chase core warmed up in %2 s at %3 GHz").arg(what).arg(secs, 0, 'f', 1).arg(ghz(*clock)));
     } else if (!top) {
-        // Dave, 2026-10-20: no honest top clock, so always the full cap.
+        // Decided 2026-10-20: no honest top clock, so always the full cap.
         m_ctx.log(LogLevel::Info, QStringLiteral("%1: warmed the chase core for %2 s (no top clock to watch)").arg(what).arg(secs, 0, 'f', 1));
     } else if (!clock) {
         // A clock that stopped reading during the warm-up.
@@ -946,7 +946,7 @@ bool RamRun::prepareBandwidth()
                             qs(ram::bandwidthPathLabel(m_path))));
     m_r.metrics.append(text(QStringLiteral("bandwidth.buffer"), kBandwidthId, QStringLiteral("Bandwidth buffer"), qs(m_plan.describe())));
     if (m_plan.limited) {
-        // P9 as revised (Dave, 2026-10-19): the cap was hit; the Detail page
+        // P9 as revised (decided 2026-10-19): the cap was hit; the Detail page
         // shows this as a warn note.
         m_r.metrics.append(text(QStringLiteral("bandwidth.limited"), kBandwidthId, QStringLiteral("Bandwidth buffers limited"),
                                 qs(m_plan.note)));

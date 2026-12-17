@@ -864,7 +864,7 @@ private slots:
         QVERIFY(!isSoftwareGl(QStringLiteral("NVIDIA GeForce RTX 5070 Ti")));
     }
 
-    // Dave's Wayland OpenGL rule: a GPU that drives no enabled display output is N/A on a Wayland session.
+    // The Wayland OpenGL rule: a GPU that drives no enabled display output is N/A on a Wayland session.
     void waylandGlNeedsADisplayOutput()
     {
         namespace pr = sb::gpu::protocol;

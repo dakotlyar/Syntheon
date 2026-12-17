@@ -111,7 +111,7 @@ struct CycleUnit {
 std::optional<double> cycleCounterRate(const std::vector<CycleUnit> &units);
 // A window's own counter rate under borrowBelow x the carried one is taken
 // as preempted throughout, and borrows the carried rate
-// (Dave's call):
+// (deliberate):
 //   - x86-64: QueryThreadCycleTime counts invariant-TSC ticks, so its rate
 //     never really drops; any shortfall is preemption. Borrow below 99%
 //     (1% for noise).

@@ -15,7 +15,7 @@
 //           word, where the comparator takes 8 bytes at a time
 //
 // One unit = make the seed's input in the thread's own buffer from the
-// seeded PRNG (Dave, 2026-10-17: generated in the unit, no shared pool of
+// seeded PRNG (decided 2026-10-17: generated in the unit, no shared pool of
 // per-seed inputs, no copy), then sort it; the generation is timed too (about
 // 3-5% of the unit). u64: 65,536 draws. Strings: 32,768 picks from the
 // arena, which is the one thing shared read-only by every thread (the

@@ -831,7 +831,7 @@ private slots:
         QCOMPARE(points->boldRows, QVector<int>{5});
         const LineChartBlock *loadedChart = chartTitled(d, QStringLiteral("Loaded latency (latency"));
         QVERIFY(loadedChart);
-        QVERIFY(loadedChart->sortByX);  // drawn by bandwidth (Dave, 2026-10-20)
+        QVERIFY(loadedChart->sortByX);  // drawn by bandwidth (decided 2026-10-20)
         QCOMPARE(*loadedChart->filledAt, 68.6);  // the filled dot on full load
         QCOMPARE(loadedChart->xAxis.tickLabels, (QStringList{QStringLiteral("0 GB/s"), QStringLiteral("20 GB/s"), QStringLiteral("40 GB/s"),
                                                              QStringLiteral("60 GB/s"), QStringLiteral("80 GB/s")}));
@@ -873,7 +873,7 @@ private slots:
 
     // The mockup's variants: no L3 (Snapdragon X), ARM64 bandwidth, 4 KiB
     // and mixed pages, no SMBIOS readout, emulation, P9's cap hit.
-    // Dave, 2026-10-21 (A2): firmware that understates the bus (the Snapdragon X machine:
+    // Decided 2026-10-21 (A2): firmware that understates the bus (the Snapdragon X machine:
     // one 16-bit device, 16.9 GB/s "peak", 637.7% "efficiency"). A measured
     // read above the peak marks the peak and hides the efficiency; the
     // stored metrics are untouched, so old results render the same way.
@@ -1139,7 +1139,7 @@ private slots:
         QCOMPARE(ctx.progressCalls().last().first, 1.0);
         if (kX64)
             QVERIFY(ctx.stages().contains(QStringLiteral("Write, plain stores · rep 2 of 5")));
-        // The parts, for the progress pill (Dave, 2026-10-20; the mockup's
+        // The parts, for the progress pill (decided 2026-10-20; the mockup's
         // "RAM · All-thread bandwidth").
         QCOMPARE(ctx.parts(), (QStringList{QStringLiteral("Preparing"), QStringLiteral("Latency"), QStringLiteral("Single-thread bandwidth"),
                                            QStringLiteral("All-thread bandwidth"), QStringLiteral("Loaded latency")}));

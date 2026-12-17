@@ -14,7 +14,7 @@ For every ELF file under the tree:
      newest GLIBCXX_/CXXABI_ symbols are within that distro's libstdc++:
        x86_64   glibc 2.35, GLIBCXX_3.4.30, CXXABI_1.3.13  (Ubuntu 22.04, D11)
        aarch64  glibc 2.39, GLIBCXX_3.4.33, CXXABI_1.3.15  (Ubuntu 24.04; the
-                official Qt arm64 build needs 2.38 / 3.4.32, Dave 2026-10-16)
+                official Qt arm64 build needs 2.38 / 3.4.32, decided 2026-10-16)
      (--glibc/--glibcxx/--cxxabi override)
 A newer symbol means the AppImage would not start on the baseline distros.
 Exit status 1 and a list of findings if anything fails.

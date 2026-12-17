@@ -1068,7 +1068,7 @@ private slots:
         QVERIFY(n && n->tone == Tone::Warn);
     }
 
-    // §9 on native 2D (Dave): an implausible frame rate is that path's Error in that workload. Qt raster's is the native2d
+    // §9 on native 2D: an implausible frame rate is that path's Error in that workload. Qt raster's is the native2d
     // sub-test's Error (Partial, no score), like any Qt raster error.
     void implausibleNativeRateIsQtRastersError()
     {
@@ -1442,7 +1442,7 @@ private slots:
         }
         const NoteBlock *rendered = noteContaining(t.detail(r), QStringLiteral("Rendered at 150%"));
         QVERIFY(rendered && rendered->tone == Tone::Warn);
-        // Scaled to fit at 100% (Dave): the render size is the full one, so the FPS is comparable: no note at all;
+        // Scaled to fit at 100%: the render size is the full one, so the FPS is comparable: no note at all;
         // the Render KPI still says "scaled to fit".
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("render.size"))

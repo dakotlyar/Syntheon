@@ -257,7 +257,7 @@ private slots:
         QCOMPARE(used, f);
         QVERIFY(qAbs(*cycleTimedRate(clean, k, 0.5 * f, &used) - truth) < 1e-9 * truth);
         QCOMPARE(used, f);
-        // Dave: the borrow threshold per architecture; both
+        // Decided: the borrow threshold per architecture; both
         // paths are pure, so both are tested on every OS.
         // x86-64, an invariant-TSC count: a window whose every unit lost 5%
         // of its time to preemption (0.95 f) borrows the carried rate and

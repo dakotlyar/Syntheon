@@ -20,16 +20,16 @@
 // Whether the L3 counts is read from the stored cache.levels (scoresL3), so
 // score() stays a pure function of the result.
 //
-// The anchors (calibration, task 14; Dave, 2026-10-20: the 16-core desktop = 1,000, not
+// The anchors (calibration, task 14; decided 2026-10-20: the 16-core desktop = 1,000, not
 // the 12-core laptop): the median of 5 RAM runs on the desktop (AMD Ryzen 9 9950X3D,
 // CachyOS, DDR5-6000 EXPO 2 x 16 GB 2R, 128-bit), rounded to 3 significant
 // figures. Release build of 8c95648 (the app, through the screenshot tour,
-// which Dave approved; no measurement hook), 2026-10-20 23:43-00:09 UTC, 2
+// which was approved; no measurement hook), 2026-10-20 23:43-00:09 UTC, 2
 // minutes apart; AC, powersave / EPP balance_performance, chase on CPU 9,
 // 2 MiB THP pages on 100% of the buffers, background load 0.5-0.6%; Steam,
 // the browser and the Nextcloud client closed. The PipeWire filter-chain
 // daemon (~9% of one core: Sonar EQ, HeSuVi surround) ran during all 5,
-// exempted from the 5% quiet check by Dave. Every scored metric's CV <= 0.26%,
+// exempted from the 5% quiet check by decision. Every scored metric's CV <= 0.26%,
 // the RAM score's 0.04%; re-scored, the runs give 999-1,000. testVersion =
 // formulaVersion = 1. Never change an anchor, a weight or the formula
 // without bumping formulaVersion.

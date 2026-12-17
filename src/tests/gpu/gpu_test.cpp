@@ -148,7 +148,7 @@ std::optional<int> chooseDefault(const QVector<GpuEntry> &gpus)
 // the offload variables of D17) verified against the machine's list; the default GPU first, within
 // the time left until `deadline` (D22). A GPU whose entry already has an opengl answer is left as it
 // is; one the time didn't reach has none, and its OpenGL worker checks it when the test starts.
-// A Wayland session: WAYLAND_DISPLAY is set and Qt runs on the wayland platform (Dave's OpenGL rule).
+// A Wayland session: WAYLAND_DISPLAY is set and Qt runs on the wayland platform (the OpenGL rule).
 bool waylandSession()
 {
 #if defined(Q_OS_LINUX)
@@ -773,7 +773,7 @@ void GpuRun::runNatives(double *done, bool *stopped)
         });
         n.ready = o.ready;
         n.notes += o.warnings;
-        // §9's implausible-frame-rate rule applies here too (Dave): FPS > 100,000 or a frame < 0.005 ms. Not the 20-frame floor
+        // §9's implausible-frame-rate rule applies here too: FPS > 100,000 or a frame < 0.005 ms. Not the 20-frame floor
         // (native windows are short and the ops heavy) and not the GPU-time rule (no timestamps). The first implausible
         // result and everything after it is dropped, and the path fails in that workload like any other native failure.
         QString badWorkload, badReason;

@@ -289,7 +289,7 @@ private slots:
         QCOMPARE(v.window, std::string("xz compression"));
         QCOMPARE(throttleDetail(v), std::string("xz compression: clock 4.9 → 4.1 GHz (−16%)"));
 
-        // The approved note wording (Dave, 2026-10-16).
+        // The approved note wording (decided 2026-10-16).
         v = detectThrottle({window("xz compression", {50, 49}, {4600.0, 3900.0}, true, 95.0)}, std::nullopt, std::nullopt);
         QCOMPARE(throttleNote(v), std::string("Throttling detected in xz compression: clock speed fell from 4.6 to 3.9 GHz "
                                               "(−15%) at 95 °C. The score is not adjusted."));

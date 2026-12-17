@@ -53,7 +53,7 @@ ThrottleVerdict detectThrottle(const std::vector<WindowTrace> &windows, std::opt
 // throttle counters rose by 12" (added after a window's detail, "; Intel …",
 // when the counters rose too); "" when not detected.
 std::string throttleDetail(const ThrottleVerdict &v);
-// The Detail page's note (wording approved by Dave 2026-10-16): "Throttling
+// The Detail page's note (wording approved 2026-10-16): "Throttling
 // detected in xz compression: clock speed fell from 4.6 to 3.9 GHz (−15%) at
 // 95 °C. The score is not adjusted." (no " at …" without a temperature).
 std::string throttleNote(const ThrottleVerdict &v);

@@ -163,7 +163,7 @@ TestCase {
         Fixtures.setStubScale(0.02)
     }
 
-    // Dave 2026-10-17 (Z4): an N/A test's Detail page is the N/A block with
+    // Decided 2026-10-17 (Z4): an N/A test's Detail page is the N/A block with
     // the reason, not its normal layout full of dashes; any test, not just NPU.
     function test_3c_notAvailableDetailShowsTheReason() {
         Fixtures.setStubScale(0.02)

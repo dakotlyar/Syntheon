@@ -278,7 +278,7 @@ private slots:
         QVERIFY(!ctx.wentBackwards());
         QCOMPARE(ctx.progressCalls().last().first, 1.0);
         QVERIFY(ctx.logged(QStringLiteral("Starting CPU:")));
-        // The parts, for the progress pill (Dave, 2026-10-20).
+        // The parts, for the progress pill (decided 2026-10-20).
         QCOMPARE(ctx.parts(), (QStringList{QStringLiteral("Preparing"), QStringLiteral("Single-thread mark"), QStringLiteral("Integer"),
                                            QStringLiteral("Floating point + primes"), QStringLiteral("SIMD"), QStringLiteral("Compression"),
                                            QStringLiteral("Encryption"), QStringLiteral("Sorting"), QStringLiteral("Physics")}));
@@ -438,7 +438,7 @@ private slots:
                                      QStringLiteral("chart:Clock (CPUs running the test, MHz)"),
                                      QStringLiteral("chart:Temperature (k10temp Tctl, °C)")}));
         const auto &kpis = std::get<KpisBlock>(d.blocks[0].content).items;
-        // Dave, 2026-10-18 (validation): CPU score, single-thread mark,
+        // Decided 2026-10-18 (validation): CPU score, single-thread mark,
         // threads, then the two paths; no peak temperature (it's on the chart).
         QStringList kpiLabels;
         for (const KpiItem &k : kpis)
@@ -530,7 +530,7 @@ private slots:
         d = t.detail(r);
         QVERIFY(d.subtitle.startsWith(QStringLiteral("Stopped · ")));
         const auto &g2 = std::get<TableBlock>(d.blocks[1].content);
-        // No Sub-score column, and no CPU score row (Dave, M2).
+        // No Sub-score column, and no CPU score row (decided, M2).
         QCOMPARE(g2.columns, (QStringList{QStringLiteral("Group"), QStringLiteral("Weight"), QStringLiteral("Result")}));
         QCOMPARE(g2.rows.size(), 7);
         QCOMPARE(g2.rows[5][2].text, QStringLiteral("Not run"));  // sorting
@@ -637,7 +637,7 @@ private slots:
                                       QStringLiteral("Encryption"), QStringLiteral("Physics")}));
     }
 
-    // Dave: cores are listed in CPU order.
+    // Decided: cores are listed in CPU order.
     void coreOrder()
     {
         QCOMPARE(tests::cpuListText({QStringLiteral("0")}), QStringLiteral("0"));
@@ -711,7 +711,7 @@ private slots:
                 const auto *table = std::get_if<TableBlock>(&b.content);
                 if (!table)
                     continue;
-                // Dave, 2026-10-18: nothing pairs on the CPU page.
+                // Decided 2026-10-18: nothing pairs on the CPU page.
                 QVERIFY2(table->fullWidth, qPrintable(QStringLiteral("%1: %2").arg(QLatin1StringView(what), b.title)));
             }
         };

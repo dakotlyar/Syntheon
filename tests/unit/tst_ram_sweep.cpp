@@ -90,7 +90,7 @@ private slots:
         QVERIFY(!chaseCoreWarm({1.09e9, 1.26e9}, 5300, 5756));  // fast clock, rate still moving
         QVERIFY(chaseCoreWarm(ramped, 5700, 5756));
         // No clock or no top (Windows, no cpufreq): never warm early, however
-        // steady (Dave, 2026-10-20: the caller spins its full cap).
+        // steady (decided 2026-10-20: the caller spins its full cap).
         QVERIFY(!chaseCoreWarm(std::vector<double>(100, 1.42e9), std::nullopt, std::nullopt));
         QVERIFY(!chaseCoreWarm(std::vector<double>(100, 1.42e9), 5700, std::nullopt));
         QVERIFY(!chaseCoreWarm(std::vector<double>(100, 1.42e9), std::nullopt, 5756));

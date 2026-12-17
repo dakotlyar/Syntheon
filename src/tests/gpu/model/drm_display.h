@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Does a GPU drive an enabled display output? (Phase 4a, Dave's Wayland OpenGL rule.) Reads
+// Does a GPU drive an enabled display output? (Phase 4a, the Wayland OpenGL rule.) Reads
 // <root>/sys/class/drm: a card drives a display when one of its connectors, /sys/class/drm/card<N>-*,
 // has status "connected" AND enabled "enabled". Header-only and std only, so the Qt model and the Qt-free
 // GL backend share it. A card is matched to a GPU by its PCI slot (device/uevent PCI_SLOT_NAME).

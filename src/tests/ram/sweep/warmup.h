@@ -13,7 +13,7 @@
 //     of the top or more and the last two windows agree within 1%;
 //   - where it doesn't (Windows, whose "max MHz" is the base clock; Linux
 //     without cpufreq), the core is never declared warm early: the caller
-//     always spins its full cap (2 s; Dave, 2026-10-20).
+//     always spins its full cap (2 s; decided 2026-10-20).
 // Pure.
 
 #include <optional>

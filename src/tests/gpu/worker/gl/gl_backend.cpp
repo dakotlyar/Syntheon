@@ -326,7 +326,7 @@ std::string GlBackend::init(const BackendInit &init, const PresentTarget &target
         if (hardwareGpusOfVendor(pci) > 1)
             return "N/A: Can't tell which GPU OpenGL uses (" + vendor + ")";
 #if !defined(_WIN32)
-        // Dave's Wayland rule (also decided by the GUI's probe): a GPU that drives no enabled display output
+        // The Wayland rule (also decided by the GUI's probe): a GPU that drives no enabled display output
         // can't show its window on this session, so a worker started without a probe entry answers N/A too.
         if (init.waylandSession) {
             const std::optional<bool> drives = drmGpuDrivesDisplay("/", init.pciSlot);
@@ -350,7 +350,7 @@ std::string GlBackend::init(const BackendInit &init, const PresentTarget &target
     if (alignment > GLint(sc::kBlock))
         return "uniform alignment > 256";
 
-    // Revised (Dave, 2026-10-21): anisotropic filtering is required, so that the images match the other APIs (D20).
+    // Revised (decided 2026-10-21): anisotropic filtering is required, so that the images match the other APIs (D20).
     if (!GLAD_GL_ARB_texture_filter_anisotropic && !GLAD_GL_EXT_texture_filter_anisotropic)
         return "N/A: OpenGL needs anisotropic filtering (GL_ARB/EXT_texture_filter_anisotropic)";
 
@@ -515,7 +515,7 @@ std::string GlBackend::resume(const PresentTarget &target)
     } else {
         if (!target.glSwapBuffers)
             return "the test window has no OpenGL surface";
-        // Revised (Dave): the glue made the context current on the re-shown window,
+        // Revised: the glue made the context current on the re-shown window,
         // re-applied swap interval 0 and re-read the default framebuffer.
         m_swap = target.glSwapBuffers;
         m_defaultFramebuffer = target.glDefaultFramebuffer;

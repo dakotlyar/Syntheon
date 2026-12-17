@@ -388,7 +388,7 @@ private slots:
         QCOMPARE(int(c.failure()), failure);
     }
 
-    // The unanswered prompt times out (Dave: 2 minutes; short here), pkexec
+    // The unanswered prompt times out (decided: 2 minutes; short here), pkexec
     // is stopped, and Retry starts a fresh prompt.
     void authorisationTimesOut()
     {

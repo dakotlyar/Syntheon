@@ -710,7 +710,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                                            : QStringLiteral("Rendered at %1 (%2 per frame), so FPS isn't comparable with 100%.").arg(at, renderSize),
                                        Tone::Warn}});
     }
-    // Scaled to fit at 100% (Dave): no note. The render size is unchanged (only the present pass scales down), so
+    // Scaled to fit at 100%: no note. The render size is unchanged (only the present pass scales down), so
     // the FPS is comparable; the Render KPI already says "scaled to fit".
     if (r.status == Status::Partial) {
         QString note;

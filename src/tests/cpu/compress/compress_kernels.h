@@ -19,7 +19,7 @@
 //                        parallel, for the decompress units and the ratio
 //   DecompressKernel     a unit decompresses block b of that set; the output's
 //                        blockHash() must be the original block's (an Error
-//                        if not; Dave, 2026-10-17: a 4-lane hash, not a
+//                        if not; decided 2026-10-17: a 4-lane hash, not a
 //                        CRC-32, which cost as much as LZ4's decompression,
 //                        nor a byte compare with the shared corpus)
 //   SingleCompressKernel one unit compresses block b with each codec in turn

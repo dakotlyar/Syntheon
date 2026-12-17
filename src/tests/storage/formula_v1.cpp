@@ -20,7 +20,7 @@ constexpr double kLatP999 = 916.907;   // µs, latency.p999
 
 const QVector<GeometricGroup> &groups()
 {
-    // D8 (Dave, 2026-11-11): six groups, one per sub-test, so every sub-test
+    // D8 (decided 2026-11-11): six groups, one per sub-test, so every sub-test
     // row scores (matching RAM/GPU's 1 group = 1 sub-test). The total is
     // mathematically identical to the earlier four-group reading — 0.25 x
     // (0.5·ln q8 + 0.5·ln q1) ≡ 0.125·ln q8 + 0.125·ln q1 — only the

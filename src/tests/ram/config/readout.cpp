@@ -98,7 +98,7 @@ MemoryReadout memoryReadout(const SystemSnapshot &system, bool windows)
     double total = 0;
     int width = 0;
     bool widthKnown = true;
-    // Decision 4 (Dave, 2026-10-20): socketed modules (DIMM,
+    // Decision 4 (decided 2026-10-20): socketed modules (DIMM,
     // SODIMM) share their channel, so the bus is as wide as the channels
     // that hold one, each as wide as its widest module. Soldered memory
     // (LPDDR, "Row Of Chips") is listed per device or sub-channel, so its

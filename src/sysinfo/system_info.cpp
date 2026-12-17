@@ -31,7 +31,7 @@ QString hex4(quint32 v)
 
 QString SystemInfo::machineLabel() const
 {
-    // "my-pc · ASUS TUF Gaming A14" (Dave): host name + maker and the
+    // "my-pc · ASUS TUF Gaming A14": host name + maker and the
     // marketing family when the firmware has one (else the model). Either
     // half alone if the other is unknown.
     QString hardware = machine.family.isEmpty() ? machine.model : machine.family;
