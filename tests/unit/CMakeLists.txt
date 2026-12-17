@@ -139,3 +139,7 @@ foreach(t tst_gpu_model tst_gpu_scene tst_gpu_loaders tst_gpu_worker tst_gpu_cli
         set_property(TEST ${t} APPEND PROPERTY LABELS gpu)
     endif()
 endforeach()
+
+# These three read and remove Qt test mode's default settings and history
+# folders, which every test shares: never two at once under ctest -j.
+set_tests_properties(tst_controllers tst_storage tst_legacy_migration PROPERTIES RESOURCE_LOCK qt_test_folders)
