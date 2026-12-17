@@ -181,9 +181,11 @@ void RunController::connectOrchestrator()
             m_estimateByTest.insert(id, double(test->estimate(values).count()));
             // The sub-tests that will run: the fixed ones and the ticked ones.
             const QStringList ticked = values.value(kSubTestsOptionKey).toStringList();
-            int steps = 0;
-            for (const SubTestInfo &sub : test->info().subTests)
-                steps += !sub.userSelectable || ticked.contains(sub.id);
+            QVector<std::pair<QString, QString>> steps;
+            for (const SubTestInfo &sub : test->info().subTests) {
+                if (!sub.userSelectable || ticked.contains(sub.id))
+                    steps.append({sub.id, sub.name});
+            }
             m_stepsByTest.insert(id, steps);
         }
         m_queue->setPlan(plan);
@@ -192,6 +194,8 @@ void RunController::connectOrchestrator()
         m_pendingLog.clear();
         m_pendingLive.clear();
         m_pendingSteps = m_step = m_stepCount = m_testNumber = 0;
+        m_pendingBegun.clear();
+        m_begun.clear();
         m_currentName.clear();
         m_stageText.clear();
         m_live->clear();
@@ -209,7 +213,9 @@ void RunController::connectOrchestrator()
     connect(&m_orchestrator, &Orchestrator::testStarted, this, [this](int index, const QString &id) {
         flushLive();
         m_pendingSteps = m_step = 0;
-        m_stepCount = m_stepsByTest.value(id);
+        m_pendingBegun.clear();
+        m_begun.clear();
+        m_stepCount = int(m_stepsByTest.value(id).size());
         m_testNumber = index + 1;
         m_currentName = testName(id);
         m_stageText.clear();
@@ -228,9 +234,11 @@ void RunController::connectOrchestrator()
         }
         setHeld(hold);
     });
-    connect(&m_orchestrator, &Orchestrator::subTestChanged, this, [this](int, const QString &, bool finished) {
-        if (!finished)
+    connect(&m_orchestrator, &Orchestrator::subTestChanged, this, [this](int, const QString &subId, bool finished) {
+        if (!finished) {
             ++m_pendingSteps;
+            m_pendingBegun.append(subId);
+        }
     });
     connect(&m_orchestrator, &Orchestrator::liveValue, this,
             [this](int, const LiveValue &v) { m_pendingLive.append(v); });
@@ -318,6 +326,7 @@ bool RunController::flushLive()
     const QString stage = m_stage, stageText = m_stageText;
     const int step = m_step;
     m_step = m_pendingSteps;
+    m_begun = m_pendingBegun;
     const std::optional<ProgressUpdate> progress = std::exchange(m_pendingProgress, std::nullopt);
     if (progress)
         applyProgress(*progress);
@@ -405,6 +414,39 @@ QString RunController::runSubtitle() const
     if (!m_etaText.isEmpty())
         s += QStringLiteral(" · ") + m_etaText;
     return s;
+}
+
+QVariantList RunController::steps() const
+{
+    QVariantList out;
+    for (const auto &[id, name] : m_stepsByTest.value(m_currentId)) {
+        const QString state = !m_begun.contains(id) ? QStringLiteral("waiting")
+                              : m_begun.last() == id ? QStringLiteral("now")
+                                                     : QStringLiteral("done");
+        out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("state"), state}});
+    }
+    return out;
+}
+
+QString RunController::runStatus() const
+{
+    return hasRun() ? toKey(m_orchestrator.currentRun().status) : QString();
+}
+
+int RunController::testsDone() const
+{
+    const auto &tests = m_orchestrator.currentRun().tests;
+    return int(std::count_if(tests.begin(), tests.end(), [](const TestResult &t) {
+        return t.status == Status::Ok || t.status == Status::Partial;
+    }));
+}
+
+QString RunController::runTimeText() const
+{
+    const RunRecord &run = m_orchestrator.currentRun();
+    if (!run.startedAt.isValid() || !run.finishedAt.isValid())
+        return {};
+    return durationText(run.startedAt.secsTo(run.finishedAt));
 }
 
 QAbstractItemModel *RunController::queue()

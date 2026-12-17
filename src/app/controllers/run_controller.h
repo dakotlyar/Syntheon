@@ -83,6 +83,15 @@ class RunController : public QObject
     // "15 min left", "45 s left", "Almost done"; empty when nothing runs.
     Q_PROPERTY(QString timeLeftText READ timeLeftText NOTIFY etaChanged)
     Q_PROPERTY(sb::LiveModel *live READ live CONSTANT)
+    // The running test's id, for its tile.
+    Q_PROPERTY(QString currentTestId READ currentTestId NOTIFY currentChanged)
+    // The running test's sub-tests, [{name, state: done|now|waiting}].
+    Q_PROPERTY(QVariantList steps READ steps NOTIFY currentChanged)
+    // The run's status key ("completed", "stopped", "interrupted"), how many
+    // of its tests finished and how long it took.
+    Q_PROPERTY(QString runStatus READ runStatus NOTIFY runChanged)
+    Q_PROPERTY(int testsDone READ testsDone NOTIFY runChanged)
+    Q_PROPERTY(QString runTimeText READ runTimeText NOTIFY runChanged)
     // --- the held interface (Phase 4a P10): while a test draws in its own
     // window (the GPU test) the main window holds still ---
     Q_PROPERTY(bool interfaceHeld READ interfaceHeld NOTIFY interfaceHeldChanged)
@@ -138,6 +147,11 @@ public:
     // The words for `secs` seconds of estimate left.
     static QString timeLeftWords(double secs);
     LiveModel *live() { return m_live.get(); }
+    QString currentTestId() const { return m_currentId; }
+    QVariantList steps() const;
+    QString runStatus() const;
+    int testsDone() const;
+    QString runTimeText() const;
     // Puts what arrived since the last tick on the screen (progress, live
     // values, log lines, the step). The 1 s tick calls it; tests call it too.
     // Does nothing while the interface is held. True if the queue row moved.
@@ -264,7 +278,8 @@ private:
     std::unique_ptr<LiveModel> m_live;
     QString m_currentName, m_stageText;
     int m_testNumber = 0, m_step = 0, m_stepCount = 0;
-    QHash<QString, int> m_stepsByTest;  // as planned at the start
+    QHash<QString, QVector<std::pair<QString, QString>>> m_stepsByTest;  // id and name, as planned at the start
+    QStringList m_pendingBegun, m_begun;  // the current test's sub-tests begun so far
     bool m_held = false;
     QString m_heldPart, m_heldTestName;
     int m_heldIndex = -1;
