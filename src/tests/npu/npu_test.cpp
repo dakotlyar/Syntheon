@@ -387,6 +387,7 @@ TestResult NpuRun::run()
             const sb::npu::Field hf = headlineField(w);
             metric(sb::npu::key(w, hf), id, sb::npu::label(w, hf), wr.median, sb::npu::unit(w, hf),
                    Direction::HigherIsBetter, true);
+            m_ctx.live({sb::npu::key(w, hf), sb::npu::label(w, hf), wr.median, sb::npu::unit(w, hf), {}, {}});
             const auto wf = windowFields(w);
             for (int i = 0; i < 3; ++i)
                 metric(sb::npu::key(w, wf[i]), id, sb::npu::label(w, wf[i]), wr.windows[i], sb::npu::unit(w, wf[i]),

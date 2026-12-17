@@ -56,6 +56,16 @@ public:
         std::lock_guard lock(m_mutex);
         return m_parts;
     }
+    void live(const LiveValue &v) override
+    {
+        std::lock_guard lock(m_mutex);
+        m_live.append(v);
+    }
+    QVector<LiveValue> liveValues() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_live;
+    }
     bool cancelled() const override { return m_cancel.load(); }
     void subTestBegin(const QString &id) override
     {
@@ -114,6 +124,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
+    QVector<LiveValue> m_live;
     QList<QPair<LogLevel, QString>> m_logs;
     QList<QPair<double, QString>> m_progress;
     QStringList m_subTests;
@@ -125,6 +136,27 @@ private:
     SystemSnapshot m_system;
     UnavailablePrivilegedOps m_priv;
 };
+
+// Every telemetry point sent live is the stored one, in order, and none is
+// left out.
+void compareLiveTelemetry(const FakeRunContext &ctx, const TestResult &r)
+{
+    for (const char *name : {"telemetry.clock", "telemetry.temp"}) {
+        const QString key = QLatin1StringView(name);
+        QVector<QPointF> sent, stored;
+        for (const LiveValue &v : ctx.liveValues()) {
+            if (v.key != key)
+                continue;
+            QVERIFY2(v.x, name);
+            sent.append({*v.x, v.value});
+        }
+        for (const Series &s : r.series) {
+            if (s.key == key)
+                stored = s.points;
+        }
+        QCOMPARE(sent, stored);
+    }
+}
 
 // The mockup's completed run (all numbers illustrative, as drawn).
 TestResult mockupResult()
@@ -293,6 +325,7 @@ private slots:
         const ScoreBreakdown b = t.score(r);
         QVERIFY(b.total && *b.total > 0);
         QCOMPARE(b.subScores.size(), 7);
+        compareLiveTelemetry(ctx, r);
     }
 
     // formula v1 (§7): at the anchors everything is 1,000; the weights act
@@ -364,6 +397,8 @@ private slots:
         QVERIFY(ctx.logged(QStringLiteral("Throttling detected in xz compression")));
         QVERIFY(ctx.logged(QStringLiteral("at 95 °C")));
         QVERIFY(t.score(r).total);
+        compareLiveTelemetry(ctx, r);
+        QVERIFY(!ctx.liveValues().isEmpty());
     }
 
     // Stop in each phase: the run returns within 250 ms as Cancelled, with

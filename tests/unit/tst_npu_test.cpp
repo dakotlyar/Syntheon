@@ -60,6 +60,16 @@ public:
         std::lock_guard lock(m_mutex);
         m_parts.append(part);
     }
+    void live(const LiveValue &v) override
+    {
+        std::lock_guard lock(m_mutex);
+        m_live.append(v);
+    }
+    QVector<LiveValue> liveValues() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_live;
+    }
     bool cancelled() const override { return m_cancel.load(); }
     void subTestBegin(const QString &id) override
     {
@@ -89,6 +99,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
+    QVector<LiveValue> m_live;
     QList<QPair<double, QString>> m_progress;
     QStringList m_logs;
     QStringList m_subTests;
@@ -260,6 +271,15 @@ private slots:
         QVERIFY(b.total.has_value());
         QVERIFY(b.subScores.size() == 3);
         QVERIFY(!ctx.wentBackwards());
+        // Live: the three headline medians, each the stored one.
+        QStringList sent;
+        for (const LiveValue &v : ctx.liveValues()) {
+            QCOMPARE(v.value, num(r, v.key.toLatin1().constData()));
+            QCOMPARE(v.unit, r.metric(v.key)->unit);
+            QVERIFY(!v.x);
+            sent << v.key;
+        }
+        QCOMPARE(sent, (QStringList{QStringLiteral("classify.imgs"), QStringLiteral("detect.imgs"), QStringLiteral("llm.tps")}));
     }
 
     // Production path (§15): a real RunContext leaves npuManifestPin() empty,

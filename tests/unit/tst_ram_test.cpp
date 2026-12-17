@@ -79,6 +79,16 @@ public:
         std::lock_guard lock(m_mutex);
         return m_parts;
     }
+    void live(const LiveValue &v) override
+    {
+        std::lock_guard lock(m_mutex);
+        m_live.append(v);
+    }
+    QVector<LiveValue> liveValues() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_live;
+    }
     bool cancelled() const override { return m_cancel.load(); }
     void subTestBegin(const QString &id) override
     {
@@ -146,6 +156,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
+    QVector<LiveValue> m_live;
     QList<QPair<LogLevel, QString>> m_logs;
     QList<QPair<double, QString>> m_progress;
     QStringList m_subTests;
@@ -1058,6 +1069,33 @@ private slots:
         const TestResult r = t.run(ctx, {});
         qInfo("whole run at 1%%: %.1f s", std::chrono::duration<double>(Clock::now() - start).count());
         QVERIFY2(r.status == Status::Ok, qPrintable(r.statusReason + QStringLiteral("\n") + ctx.allLogs()));
+        // Every live value is the stored one. A curve point sent again (a
+        // target on the grid) replaces the earlier one.
+        QMap<double, double> sentCurve, storedCurve;
+        QStringList readings;
+        for (const LiveValue &v : ctx.liveValues()) {
+            if (v.x) {
+                QCOMPARE(v.key, QStringLiteral("latency_curve"));
+                QVERIFY(v.xMax && *v.x <= *v.xMax);
+                sentCurve.insert(*v.x, v.value);
+                continue;
+            }
+            const Metric *m = r.metric(v.key);
+            QVERIFY2(m, qPrintable(v.key));
+            QCOMPARE(v.value, std::get<double>(m->value));
+            QCOMPARE(v.unit, m->unit);
+            readings << v.key;
+        }
+        for (const Series &s : r.series) {
+            if (s.key == QLatin1StringView("latency_curve")) {
+                for (const QPointF &p : s.points)
+                    storedCurve.insert(p.x(), p.y());
+            }
+        }
+        QVERIFY(!storedCurve.isEmpty());
+        QCOMPARE(sentCurve, storedCurve);
+        for (const char *k : {"latency.l1", "latency.l2", "latency.dram", "bandwidth.read", "bandwidth.write", "bandwidth.copy"})
+            QVERIFY2(readings.contains(QLatin1StringView(k)), k);
         // The scored metrics (§2), with their units and directions.
         QStringList scored = {QStringLiteral("latency.l1"), QStringLiteral("latency.l2"), QStringLiteral("latency.dram"),
                               QStringLiteral("loaded.latency")};

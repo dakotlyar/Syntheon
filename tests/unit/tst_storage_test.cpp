@@ -98,6 +98,16 @@ public:
         std::lock_guard lock(m_mutex);
         m_parts.append(part);
     }
+    void live(const LiveValue &v) override
+    {
+        std::lock_guard lock(m_mutex);
+        m_live.append(v);
+    }
+    QVector<LiveValue> liveValues() const
+    {
+        std::lock_guard lock(m_mutex);
+        return m_live;
+    }
     bool cancelled() const override { return m_cancel.load(); }
     void subTestBegin(const QString &id) override
     {
@@ -121,6 +131,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
+    QVector<LiveValue> m_live;
     QList<QPair<double, QString>> m_progress;
     QStringList m_logs;
     QStringList m_subTests;
@@ -238,6 +249,21 @@ private slots:
         QVERIFY(r.metric(QStringLiteral("latency.p50")));
         QVERIFY(r.metric(QStringLiteral("model.io")));
         QVERIFY(!ctx.wentBackwards());
+        // Live: read and write for the four patterns, then mixed, each the
+        // stored median.
+        QStringList sent;
+        for (const LiveValue &v : ctx.liveValues()) {
+            const Metric *m = r.metric(v.key);
+            QVERIFY2(m, qPrintable(v.key));
+            QCOMPARE(v.value, std::get<double>(m->value));
+            QCOMPARE(v.unit, m->unit);
+            QCOMPARE(v.label, m->label);
+            QVERIFY(!v.x);
+            sent << v.key;
+        }
+        QCOMPARE(sent.size(), 9);
+        QCOMPARE(sent.first(), QStringLiteral("seq1m_q8t1.read"));
+        QCOMPARE(sent.last(), QStringLiteral("mixed.throughput"));
         // The target folder + file are gone (no hidden .syntheon-storage-* left).
         const QStringList dirs = QDir(dir.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QVERIFY2(dirs.isEmpty(), qPrintable(QStringLiteral("leftover dirs: ") + dirs.join(QStringLiteral(", "))));

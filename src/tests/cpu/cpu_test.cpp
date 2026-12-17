@@ -234,6 +234,9 @@ private:
     }
     void planBudget();
     void report();
+    // The samples taken since the last call, to the running screen. Call only
+    // between timed windows.
+    void sendTelemetry();
     void enterWindow(const QString &stage, int window, int reps, double budgetAt, double length);
     // A stage outside the measurement windows ("Preparing", "zlib prepare").
     void enterStage(const QString &stage, double budgetAt);
@@ -279,6 +282,7 @@ private:
     // emission is serialised and never goes back (batch D CI, Windows).
     std::mutex m_emitMutex;
     double m_lastFraction = 0;
+    std::vector<tel::Sample> m_unsent;  // under m_progressMutex
     double m_budgetTotal = 1, m_budgetDone = 0;
     double m_windowBudgetAt = 0, m_windowLength = 0, m_windowStartedAt = 0;
     QString m_stage = QStringLiteral("Preparing");
@@ -342,6 +346,25 @@ void CpuRun::report()
     m_ctx.progress(fraction, stage);
 }
 
+void CpuRun::sendTelemetry()
+{
+    std::vector<tel::Sample> fresh;
+    {
+        std::lock_guard lock(m_progressMutex);
+        fresh.swap(m_unsent);
+    }
+    const QString sensor = qs(m_sensor);
+    for (const tel::Sample &s : fresh) {
+        if (s.clockMHz)
+            m_ctx.live({QStringLiteral("telemetry.clock"), QStringLiteral("Clock (CPUs running the test)"), *s.clockMHz,
+                        QStringLiteral("MHz"), s.t, {}});
+        if (s.temperatureC)
+            m_ctx.live({QStringLiteral("telemetry.temp"),
+                        sensor.isEmpty() ? QStringLiteral("Temperature") : QStringLiteral("Temperature (%1)").arg(sensor),
+                        *s.temperatureC, QStringLiteral("°C"), s.t, {}});
+    }
+}
+
 void CpuRun::enterStage(const QString &stage, double budgetAt)
 {
     {
@@ -398,6 +421,8 @@ CpuRun::Step CpuRun::measure(WorkerPool &pool, const cpu::Kernel &kernel, const 
                 m_sampler.setScope({false, pool.currentCore()});
             const double at = base + sample * (w + 1) + (w == 0 ? 0 : seconds(spec.warmup) + seconds(spec.rep) * (w - 1));
             enterWindow(stage, w, spec.reps, at, w == 0 ? seconds(spec.warmup) : seconds(spec.rep));
+            // The workers are idle here: window w starts when this returns.
+            sendTelemetry();
         });
     s.end = m_sampler.now();
     m_budgetDone = base + budget(specIn, single);
@@ -437,6 +462,7 @@ CpuRun::Step CpuRun::crypto(cpu::CryptoAlg alg, bool software, const WindowSpec 
         enterWindow(stage, w, spec.reps, at, w == 0 ? seconds(spec.warmup) : seconds(spec.rep));
     });
     s.end = m_sampler.now();
+    sendTelemetry();  // the worker process has exited: no window is running
     m_budgetDone = base + budget(specIn, false);
 #if defined(SYNTHEON_DEV_HOOKS)
     if (out.ok() && qEnvironmentVariable("SYNTHEON_CPU_FAIL") == stage) {
@@ -1036,6 +1062,7 @@ void CpuRun::finish(TestResult &r)
         throttleAfter = m_source->throttleCount();
     }
     const std::vector<tel::Sample> samples = m_sampler.samples();
+    sendTelemetry();  // the rest: no window runs any more
 
     // Telemetry: the series and their summaries.
     Series clock{QStringLiteral("telemetry.clock"), QStringLiteral("Clock (CPUs running the test)"), QStringLiteral("Time"),
@@ -1105,7 +1132,15 @@ TestResult CpuRun::run()
     planBudget();
     tel::Sampler::joinAbandoned();
     m_throttleBefore = m_source->throttleCount();
-    m_sampler.setOnSample([this](const tel::Sample &) { report(); });
+    // The sampler runs during timed windows, so it only keeps the sample;
+    // sendTelemetry() passes it on between windows.
+    m_sampler.setOnSample([this](const tel::Sample &s) {
+        {
+            std::lock_guard lock(m_progressMutex);
+            m_unsent.push_back(s);
+        }
+        report();
+    });
     m_sampler.start();
     m_ctx.log(LogLevel::Info, QStringLiteral("Starting CPU: %1 threads, about %2")
                                   .arg(m_threads)

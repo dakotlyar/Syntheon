@@ -357,6 +357,11 @@ private:
     {
         m_result.metrics.append({key, sub, label, value, unit, direction, headline});
     }
+    // A stored median, for the running screen (between windows only).
+    void sendLive(sb::storage::Pattern p, sb::storage::Field f, double mbps)
+    {
+        m_ctx.live({sb::storage::key(p, f), sb::storage::label(p, f), mbps, QStringLiteral("MB/s"), {}, {}});
+    }
     void text(const QString &key, const QString &label, const QString &value)
     {
         m_result.metrics.append({key, QString(), label, value, QString(), Direction::Neutral, false});
@@ -616,6 +621,7 @@ void StorageRun::runPattern(sb::storage::Pattern p)
         if (m_status[id] == Status::Ok && mbps.size() == kRuns) {
             metric(sb::storage::key(p, sb::storage::Field::Throughput), id, sb::storage::label(p, sb::storage::Field::Throughput),
                    medianOf(mbps), QStringLiteral("MB/s"), Direction::HigherIsBetter, true);
+            sendLive(p, sb::storage::Field::Throughput, medianOf(mbps));
             metric(sb::storage::key(p, sb::storage::Field::Iops), id, sb::storage::label(p, sb::storage::Field::Iops),
                    medianOf(iops), QStringLiteral("IOPS"));
         } else if (m_stopped) {
@@ -662,6 +668,8 @@ void StorageRun::runPattern(sb::storage::Pattern p)
                medianOf(readMbps), QStringLiteral("MB/s"), Direction::HigherIsBetter, p == sb::storage::Pattern::Seq1mQ8T1);
         metric(sb::storage::key(p, sb::storage::Field::Write), id, sb::storage::label(p, sb::storage::Field::Write),
                medianOf(writeMbps), QStringLiteral("MB/s"));
+        sendLive(p, sb::storage::Field::Read, medianOf(readMbps));
+        sendLive(p, sb::storage::Field::Write, medianOf(writeMbps));
         if (!isSequential(p)) {
             metric(sb::storage::key(p, sb::storage::Field::ReadIops), id, sb::storage::label(p, sb::storage::Field::ReadIops),
                    medianOf(readIops), QStringLiteral("IOPS"), Direction::HigherIsBetter,

@@ -377,6 +377,8 @@ private:
     void prepare();
     void latency();
     bool latencyGrid();
+    // A point of latency_curve for the running screen (between windows only).
+    void sendCurvePoint(std::uint64_t bytes, double ns);
     void latencyTargets();
     bool prepareBandwidth();
     void bandwidth();
@@ -804,6 +806,12 @@ void RamRun::latency()
     groupEnd(kLatency);
 }
 
+void RamRun::sendCurvePoint(std::uint64_t bytes, double ns)
+{
+    m_ctx.live({QStringLiteral("latency_curve"), QStringLiteral("Latency by buffer size"), ns, QStringLiteral("ns"),
+                double(bytes) / double(KiB), double(m_dramBytes) / double(KiB)});
+}
+
 bool RamRun::latencyGrid()
 {
     std::unique_ptr<WorkerPool> pool = chasePool(m_core.core);
@@ -831,6 +839,7 @@ bool RamRun::latencyGrid()
         if (!ns)
             return false;
         m_curve.push_back({bytes, *ns});
+        sendCurvePoint(bytes, *ns);
         estimate = *ns;
     }
     m_budgetDone += gridPointBudget() * double(m_grid.size());
@@ -892,6 +901,9 @@ void RamRun::latencyTargets()
         m_r.metrics.append(number(key, kLatency, QStringLiteral("%1 latency").arg(l.name), *ns, QStringLiteral("ns"),
                                   Direction::LowerIsBetter, l.key == 4));
         m_r.metrics.append(text(key + QStringLiteral(".at"), kLatency, QStringLiteral("%1 measured at").arg(l.name), sizeText(l.bytes)));
+        // The reading first: the point after it keeps the chart on screen.
+        m_ctx.live({key, QStringLiteral("%1 latency").arg(l.name), *ns, QStringLiteral("ns"), {}, {}});
+        sendCurvePoint(l.bytes, *ns);
         // The target replaces the grid point of the same size (the DRAM
         // target always is one), else joins the curve (§2: sorted by x).
         const auto at = std::find_if(m_curve.begin(), m_curve.end(), [&](const ram::CurvePoint &p) { return p.bytes == l.bytes; });
@@ -1038,6 +1050,7 @@ void RamRun::bandwidthStep(WorkerPool &pool, bool single)
         how << QStringLiteral("spread %1%").arg(m.spread * 100, 0, 'f', 1);
         m_ctx.log(m.unstable() ? LogLevel::Warning : LogLevel::Info,
                   QStringLiteral("%1 %2 GB/s (%3)").arg(opName(v), gbsText(gbs), how.join(QStringLiteral(", "))));
+        m_ctx.live({key, variantLabel(v, single), gbs, QStringLiteral("GB/s"), {}, {}});
     }
 }
 
