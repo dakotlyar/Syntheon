@@ -34,6 +34,9 @@ Item {
     property var filled: null
     property color color: Theme.accent
     property string description
+    // Off: no hover or touch readout (the live chart, which must not repaint
+    // when the pointer moves over it).
+    property bool interactive: true
 
     // The points drawn: all of them, or on a log axis the positive ones.
     readonly property var shown: logY ? points.filter(p => p.y > 0) : points
@@ -210,11 +213,13 @@ Item {
     }
 
     HoverHandler {
+        enabled: root.interactive
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
         onPointChanged: if (hovered) root.hoverAt(point.position.x)
         onHoveredChanged: if (!hovered) root.hoverIndex = -1
     }
     TapHandler {
+        enabled: root.interactive
         acceptedDevices: PointerDevice.TouchScreen
         onTapped: (eventPoint) => {
             // The same +-8 px zone as the mouse; a tap outside it clears.

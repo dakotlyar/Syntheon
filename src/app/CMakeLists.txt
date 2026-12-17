@@ -89,6 +89,10 @@ qt_add_qml_module(syntheon_ui
         qml/components/FocusRing.qml
         qml/components/Notice.qml
         qml/components/TestTile.qml
+        qml/running/RunSegments.qml
+        qml/running/RunQueue.qml
+        qml/running/LiveCard.qml
+        qml/running/RunLog.qml
         qml/options/OptionEditor.qml
         qml/options/OptionTab.qml
         qml/shell/AppShell.qml

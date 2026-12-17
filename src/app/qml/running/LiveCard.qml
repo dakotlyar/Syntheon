@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import Syntheon
+
+// The test now running: a live chart, a list of readings, or (with neither)
+// its stage and steps. While a test holds the interface, one static card.
+// Nothing here animates.
+Box {
+    id: root
+
+    readonly property var live: RunController.live
+    readonly property bool held: RunController.interfaceHeld
+    readonly property var chartData: live.chart
+    readonly property bool charted: live.kind === "chart" && chartData.points !== undefined && chartData.points.length > 0
+    readonly property var readings: live.readings
+    readonly property bool listed: live.kind === "readings" && readings.length > 0
+    readonly property string body: held ? "held" : charted ? "chart" : listed ? "readings" : "text"
+
+    implicitHeight: held ? heldColumn.implicitHeight + 44 : col.implicitHeight + 44
+
+    // --- held: the test draws in its own window ---
+    ColumnLayout {
+        id: heldColumn
+        objectName: "heldCard"
+        visible: root.held
+        anchors.centerIn: parent
+        width: parent.width - 44
+        spacing: 16
+
+        TestTile {
+            testId: RunController.currentTestId
+            colorToken: RunController.currentTestColor
+            size: 64
+            Layout.alignment: Qt.AlignHCenter
+        }
+        SbText {
+            objectName: "heldTitle"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            kind: "number"
+            text: RunController.heldTestName.length > 0 ? qsTr("%1 test running").arg(RunController.heldTestName) : qsTr("Test running")
+        }
+        SbText {
+            objectName: "heldBody"
+            Layout.fillWidth: true
+            Layout.maximumWidth: 560
+            Layout.alignment: Qt.AlignHCenter
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            kind: "muted"
+            text: qsTr("This test draws in its own window. This window is paused so it doesn't use the GPU, and catches up when the test finishes. Keep the test window in front. Press Esc in it, or Stop here, to stop.")
+        }
+        Rectangle {
+            visible: RunController.heldPart.length > 0
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: partText.implicitWidth + 36
+            implicitHeight: partText.implicitHeight + 18
+            radius: height / 2
+            color: Theme.raised
+            SbText {
+                id: partText
+                objectName: "heldPart"
+                visible: RunController.heldPart.length > 0
+                anchors.centerIn: parent
+                text: qsTr("Now: ") + RunController.heldPart
+                font.weight: Font.DemiBold
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: col
+        visible: !root.held
+        x: 22
+        y: 22
+        width: root.width - 44
+        height: root.height - 44
+        spacing: 16
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            TestTile {
+                testId: RunController.currentTestId
+                colorToken: RunController.currentTestColor
+                size: 40
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                SbText {
+                    objectName: "liveName"
+                    Layout.fillWidth: true
+                    text: RunController.currentTestName
+                    kind: "cardTitle"
+                    elide: Text.ElideRight
+                }
+                SbText {
+                    objectName: "liveCaption"
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    kind: "small"
+                    wrapMode: Text.WordWrap
+                    text: {
+                        const step = RunController.stepNumber, count = RunController.stepCount
+                        if (root.body === "chart")
+                            return step > 0 ? qsTr("%1, step %2 of %3").arg(root.chartData.title).arg(step).arg(count) : root.chartData.title
+                        return step > 0 ? qsTr("Step %1 of %2").arg(step).arg(count) : ""
+                    }
+                }
+            }
+            RowLayout {
+                id: big
+                visible: root.body === "chart"
+                spacing: 6
+                readonly property string full: root.live.valueText
+                readonly property int cut: full.lastIndexOf(" ")
+                SbText {
+                    objectName: "liveValue"
+                    text: big.cut > 0 ? big.full.slice(0, big.cut) : big.full
+                    kind: "number"
+                    font.pixelSize: Theme.liveNumberSize
+                }
+                SbText {
+                    objectName: "liveUnit"
+                    Layout.alignment: Qt.AlignBaseline
+                    text: big.cut > 0 ? big.full.slice(big.cut + 1) : ""
+                    kind: "muted"
+                }
+            }
+        }
+
+        // --- chart (never an empty one) ---
+        Loader {
+            objectName: "liveChartLoader"
+            active: root.body === "chart"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 180
+            sourceComponent: LineChart {
+                objectName: "liveChart"
+                interactive: false
+                activeFocusOnTab: false
+                points: root.chartData.points ?? []
+                logX: root.chartData.logX ?? false
+                logY: root.chartData.logY ?? false
+                xTicks: root.chartData.xTicks ?? []
+                yTicks: root.chartData.yTicks ?? []
+                yUnit: root.chartData.yUnit ?? ""
+                markers: root.chartData.markers ?? []
+                annotations: root.chartData.annotations ?? []
+                color: Theme.testColor(RunController.currentTestColor)
+                description: qsTr("%1: %2").arg(root.live.valueLabel).arg(root.live.valueText)
+            }
+        }
+        // Values measured so far, under the chart.
+        Flow {
+            objectName: "levels"
+            visible: root.body === "chart" && root.readings.length > 0
+            Layout.fillWidth: true
+            spacing: 24
+            Repeater {
+                model: root.body === "chart" ? root.readings : []
+                delegate: Column {
+                    id: level
+                    required property var modelData
+                    SbText { text: level.modelData.label; kind: "caption" }
+                    SbText { text: level.modelData.valueText; kind: "cardTitle" }
+                }
+            }
+        }
+
+        // --- readings ---
+        ColumnLayout {
+            objectName: "readings"
+            visible: root.body === "readings"
+            Layout.fillWidth: true
+            spacing: 0
+            Repeater {
+                model: root.body === "readings" ? root.readings : []
+                delegate: ColumnLayout {
+                    id: reading
+                    required property var modelData
+                    required property int index
+                    readonly property int cut: modelData.valueText.lastIndexOf(" ")
+                    objectName: "reading-" + modelData.key
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: modelData.label + ", " + modelData.valueText
+                    Rectangle { visible: reading.index > 0; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 36
+                        spacing: 8
+                        SbText {
+                            Layout.fillWidth: true
+                            text: reading.modelData.label
+                            wrapMode: Text.WordWrap
+                            Accessible.ignored: true
+                        }
+                        SbText {
+                            objectName: "readingValue"
+                            text: reading.cut > 0 ? reading.modelData.valueText.slice(0, reading.cut) : reading.modelData.valueText
+                            kind: "number"
+                            font.pixelSize: 22
+                            Accessible.ignored: true
+                        }
+                        SbText {
+                            Layout.preferredWidth: 46
+                            text: reading.cut > 0 ? reading.modelData.valueText.slice(reading.cut + 1) : ""
+                            kind: "small"
+                            Accessible.ignored: true
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- nothing measured yet: the stage and the steps ---
+        ColumnLayout {
+            objectName: "stageSteps"
+            visible: root.body === "text"
+            Layout.fillWidth: true
+            spacing: 10
+            SbText {
+                objectName: "liveStage"
+                Layout.fillWidth: true
+                text: RunController.stageText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                kind: "cardTitle"
+            }
+            Repeater {
+                model: root.body === "text" ? RunController.steps : []
+                delegate: RowLayout {
+                    id: stepRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: modelData.name + ", " + (modelData.state === "done" ? qsTr("Done")
+                                     : modelData.state === "now" ? qsTr("Running") : qsTr("Waiting"))
+                    Icon {
+                        Layout.preferredWidth: 12
+                        Layout.preferredHeight: 12
+                        strokeWidth: 1.8
+                        color: stepRow.modelData.state === "waiting" ? Theme.na : Theme.ink
+                        path: stepRow.modelData.state === "done" ? "M3 8.5 L6.5 12 L13 4.5"
+                              : stepRow.modelData.state === "now" ? "M5.5 3.5 L12 8 L5.5 12.5 Z"
+                              : "M2 8 A6 6 0 1 0 14 8 A6 6 0 1 0 2 8 Z"
+                    }
+                    SbText {
+                        objectName: "stepName"
+                        Layout.fillWidth: true
+                        text: stepRow.modelData.name
+                        wrapMode: Text.WordWrap
+                        font.weight: stepRow.modelData.state === "now" ? Font.DemiBold : Font.Normal
+                        color: stepRow.modelData.state === "waiting" ? Theme.muted : Theme.ink
+                        Accessible.ignored: true
+                    }
+                }
+            }
+        }
+        Item { Layout.fillHeight: true; visible: root.body !== "chart" }
+    }
+}

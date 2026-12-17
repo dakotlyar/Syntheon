@@ -15,6 +15,8 @@ Item {
     default property alias content: body.data
     property alias headerExtra: extra.data
     property alias footer: footerColumn.data
+    property string titleKind: "title"
+    readonly property real viewportHeight: flick.height
 
     // Anchors, not an outer layout: the scrolling area has its size at once.
     RowLayout {
@@ -34,8 +36,11 @@ Item {
             SbText {
                 Layout.fillWidth: true
                 text: root.title
-                kind: "title"
-                elide: Text.ElideRight
+                objectName: "screenTitle"
+                kind: root.titleKind
+                // The large headline wraps; an ordinary title is cut.
+                wrapMode: root.titleKind === "title" ? Text.NoWrap : Text.WordWrap
+                elide: root.titleKind === "title" ? Text.ElideRight : Text.ElideNone
                 Accessible.role: Accessible.Heading
             }
             SbText {

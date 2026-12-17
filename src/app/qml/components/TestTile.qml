@@ -10,6 +10,7 @@ Rectangle {
     property string testId
     property string colorToken
     property int size: 36
+    property bool dim: false  // not started: a grey icon
     readonly property color testColor: Theme.testColor(colorToken)
     readonly property string iconPath: {
         switch (testId) {
@@ -27,7 +28,7 @@ Rectangle {
     implicitWidth: size
     implicitHeight: size
     radius: Theme.radiusInner
-    color: Theme.panel
+    color: dim ? Theme.raised : Theme.panel
     Accessible.ignored: true
 
     Rectangle {
@@ -36,6 +37,7 @@ Rectangle {
         radius: root.radius
         color: root.testColor
         opacity: Theme.tintOpacity
+        visible: !root.dim
     }
     Icon {
         objectName: "tileIcon"
@@ -43,6 +45,6 @@ Rectangle {
         width: Math.round(root.size * 0.5)
         height: width
         path: root.iconPath
-        color: root.testColor
+        color: root.dim ? Theme.na : root.testColor
     }
 }

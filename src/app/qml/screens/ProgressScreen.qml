@@ -1,39 +1,82 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Syntheon
 
-// The live run: one row per planned test, the log, Stop and "View results so
-// far" (§3, D3). After the run it stays as a summary until the next one.
+// The running screen (inside Test): time left, a bar per test, the live card
+// or the log, this run's queue, Stop. After the run it stays as a summary
+// until the next one. During a run it changes once a second and never
+// animates, so it can't get in the way of a measurement.
 ScreenFrame {
     id: root
 
-    title: RunController.hasRun ? RunController.runTitle : qsTr("Progress")
-    subtitle: RunController.hasRun ? RunController.runSubtitle : qsTr("Nothing is running.")
+    property bool logOpen: false
+    readonly property bool running: RunController.running
+    readonly property bool held: RunController.interfaceHeld
+    // The held card takes the left side over the log: the log can't change then.
+    readonly property bool showLog: logOpen && !held && RunController.hasRun
+    readonly property bool wide: width >= 900
+    readonly property real cardHeight: Math.max(320, Math.min(440, viewportHeight - 116))
+
+    titleKind: RunController.hasRun ? "hero" : "title"
+    title: {
+        if (!RunController.hasRun)
+            return qsTr("Progress")
+        if (running)
+            return RunController.timeLeftText
+        if (RunController.runStatus === "stopped")
+            return qsTr("Stopped")
+        if (RunController.runStatus === "interrupted")
+            return qsTr("Interrupted")
+        return RunController.testsDone === RunController.testCount ? qsTr("All done") : qsTr("Finished")
+    }
+    subtitle: {
+        if (!RunController.hasRun)
+            return qsTr("Nothing is running.")
+        const count = RunController.testCount
+        if (running) {
+            const keep = qsTr("leave the PC alone for the best score")
+            return RunController.testNumber > 0
+                    ? qsTr("Test %1 of %2 · %3").arg(RunController.testNumber).arg(count).arg(keep) : keep
+        }
+        const done = RunController.testsDone
+        if (RunController.runStatus === "completed" && done === count)
+            return count === 1 ? qsTr("1 test in %1").arg(RunController.runTimeText)
+                               : qsTr("%1 tests in %2").arg(count).arg(RunController.runTimeText)
+        if (done === 0)
+            return qsTr("No test finished")
+        return qsTr("%1 of %2 tests finished · their results are saved").arg(done).arg(count)
+    }
 
     actions: [
         SbButton {
-            objectName: "stopRun"
-            visible: RunController.running
-            text: RunController.stopping ? qsTr("Stopping…") : qsTr("Stop run")
-            danger: true
-            enabled: !RunController.stopping
-            onClicked: RunController.stop()
+            objectName: "toggleLog"
+            visible: RunController.hasRun
+            enabled: !root.held
+            text: root.showLog ? qsTr("Hide log") : qsTr("Show log")
+            onClicked: root.logOpen = !root.logOpen
         },
         SbButton {
             objectName: "backToTests"
-            visible: RunController.hasRun && !RunController.running && !RunController.needsRestart
+            visible: RunController.hasRun && !root.running && !RunController.needsRestart
             text: qsTr("Back to tests")
             onClicked: AppController.section = "run"
         },
         SbButton {
             objectName: "viewResults"
             visible: RunController.hasRun
-            primary: !RunController.running
-            text: RunController.running ? qsTr("View results so far") : qsTr("See results")
+            primary: !root.running
+            text: root.running ? qsTr("View results so far") : qsTr("See results")
             onClicked: { Results.openCurrent(); AppController.section = "results" }
+        },
+        SbButton {
+            objectName: "stopRun"
+            visible: root.running
+            text: RunController.stopping ? qsTr("Stopping…") : qsTr("Stop run")
+            danger: true
+            enabled: !RunController.stopping
+            onClicked: RunController.stop()
         }
     ]
 
@@ -48,9 +91,10 @@ ScreenFrame {
               : ""
     }
 
-    // Dev hook SYNTHEON_GPU_MINIMIZE_MAIN=1: minimise the main window while held.
+    // Dev hook SYNTHEON_GPU_MINIMIZE_MAIN=1: minimize the main window while held.
     Connections {
         target: RunController
+        function onRunStarted() { root.logOpen = false }
         function onInterfaceHeldChanged() {
             if (!RunController.minimizeOnHold())
                 return
@@ -89,258 +133,72 @@ ScreenFrame {
         }
     }
 
-    // --- the queue ---
-    Box {
-        objectName: "queueBox"
+    RunSegments {
+        objectName: "segments"
         visible: RunController.hasRun
         Layout.fillWidth: true
-        implicitHeight: queueColumn.implicitHeight
+    }
 
-        ColumnLayout {
-            id: queueColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: 0
+    GridLayout {
+        visible: RunController.hasRun
+        Layout.fillWidth: true
+        columns: root.wide ? 2 : 1
+        columnSpacing: 16
+        rowSpacing: 16
 
-            Repeater {
-                model: RunController.queue
-                delegate: Item {
-                    id: qrow
-                    required property int index
-                    required property string testId
-                    required property string name
-                    required property string colorToken
-                    required property string runState
-                    required property real fraction
-                    required property string stage
-                    required property string stateText
-
-                    objectName: "queue-" + testId
-                    Layout.fillWidth: true
-                    implicitHeight: 52
-                    Accessible.role: Accessible.ListItem
-                    Accessible.name: name + ", " + stateText
-
-                    Rectangle {
-                        visible: qrow.index < RunController.queue.rowCount() - 1
-                        anchors.bottom: parent.bottom
-                        width: parent.width; height: 1; color: Theme.line
-                    }
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 14
-                        spacing: 12
-                        Swatch {
-                            implicitHeight: 26
-                            color: qrow.runState === "na" || qrow.runState === "not_run" ? Theme.na : Theme.testColor(qrow.colorToken)
-                        }
-                        ColumnLayout {
-                            Layout.preferredWidth: 170
-                            Layout.maximumWidth: 220
-                            spacing: 0
-                            SbText { text: qrow.name; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                            // The stage's name elides at its end; the "· rep N of
-                            // 5 · 1:38" or "· warming up · 1:38" tail (else the
-                            // last "· …" part) always shows.
-                            // Plain positioning inside the column's width: a
-                            // nested RowLayout fed its text's width back into
-                            // the column (C2).
-                            Item {
-                                id: stageRow
-                                readonly property string full: qrow.stage
-                                readonly property int cut: {
-                                    for (const mark of [" · rep ", " · warming up"]) {
-                                        const at = full.indexOf(mark)
-                                        if (at >= 0)
-                                            return at
-                                    }
-                                    return full.lastIndexOf(" · ")
-                                }
-                                readonly property color tone: qrow.runState === "error" || qrow.runState === "timed_out"
-                                                              || qrow.runState === "interrupted" ? Theme.bad : Theme.muted
-                                Layout.fillWidth: true
-                                implicitWidth: 0
-                                implicitHeight: stageHead.implicitHeight
-                                clip: true  // never past the column
-                                FontMetrics { id: stageMetrics; font: stageHead.font }
-                                SbText {
-                                    id: stageHead
-                                    objectName: "stage"
-                                    text: stageRow.cut > 0 ? stageRow.full.slice(0, stageRow.cut) : stageRow.full
-                                    kind: "small"
-                                    elide: Text.ElideRight
-                                    width: Math.max(0, Math.min(implicitWidth, stageRow.width - (stageTail.visible ? stageTail.width : 0)))
-                                    // Too narrow for a letter and "…": nothing, not a
-                                    // lone "…" (the tail alone fills the row).
-                                    visible: text.length > 0 && width >= Math.min(implicitWidth, stageMetrics.advanceWidth("W…"))
-                                    color: stageRow.tone
-                                }
-                                SbText {
-                                    id: stageTail
-                                    objectName: "stageTail"
-                                    visible: stageRow.cut > 0
-                                    x: stageHead.visible ? Math.min(stageHead.width, stageHead.paintedWidth) : 0
-                                    text: stageRow.cut > 0 ? stageRow.full.slice(stageRow.cut) : ""
-                                    // Wider than the whole column: it elides too.
-                                    width: Math.min(implicitWidth, stageRow.width)
-                                    elide: Text.ElideRight
-                                    kind: "small"
-                                    color: stageRow.tone
-                                }
-                            }
-                        }
-                        ProgressTrack {
-                            Layout.fillWidth: true
-                            value: qrow.runState === "done" ? 1 : qrow.fraction
-                            fill: qrow.runState === "error" || qrow.runState === "timed_out" || qrow.runState === "interrupted"
-                                  ? Theme.bad : qrow.runState === "cancelled" || qrow.runState === "not_run" || qrow.runState === "na"
-                                  ? Theme.na : Theme.testColor(qrow.colorToken)
-                        }
-                        SbText {
-                            objectName: "state"
-                            Layout.preferredWidth: 72
-                            horizontalAlignment: Text.AlignRight
-                            text: qrow.stateText
-                            kind: "data"
-                            font.pixelSize: 12
-                            color: qrow.runState === "done" ? Theme.good
-                                   : qrow.runState === "error" || qrow.runState === "timed_out" ? Theme.bad : Theme.ink
-                        }
-                    }
-                }
-            }
+        Loader {
+            id: liveLoader
+            objectName: "liveLoader"
+            active: root.running && !root.showLog
+            visible: active
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredHeight: Math.max(root.cardHeight, item ? (item as Item).implicitHeight : 0)
+            sourceComponent: LiveCard { objectName: "liveCard" }
+        }
+        Loader {
+            objectName: "logLoader"
+            active: root.showLog
+            visible: active
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredHeight: root.cardHeight
+            sourceComponent: RunLog {}
+        }
+        RunQueue {
+            objectName: "queueBox"
+            readonly property bool beside: root.wide && (root.running || root.showLog)
+            Layout.fillWidth: !beside
+            Layout.preferredWidth: beside ? Math.round(Math.max(300, Math.min(472, (root.width - 48) * 0.38))) : -1
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredHeight: beside ? Math.max(root.cardHeight, implicitHeight, liveLoader.height) : implicitHeight
         }
     }
 
-    // The interface is held while a test draws in its own window (P10, the GPU
-    // test): one static card under the queue, changed only by the "Now:" line,
-    // once per part (M8).
-    Box {
-        objectName: "heldCard"
-        visible: RunController.interfaceHeld
+    // The test's own stage text.
+    Rectangle {
+        objectName: "nowLine"
+        visible: root.running && !root.held && RunController.stageText.length > 0
         Layout.fillWidth: true
-        implicitHeight: heldColumn.implicitHeight + 36
-        Rectangle { y: Theme.radiusCard; width: 3; height: parent.height - 2 * y; color: Theme.accent }
-        ColumnLayout {
-            id: heldColumn
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 10
+        implicitHeight: nowRow.implicitHeight + 24
+        radius: 14
+        color: Theme.sunk
+        border.color: Theme.line
+        RowLayout {
+            id: nowRow
+            x: 18
+            y: 12
+            width: parent.width - 36
+            spacing: 12
+            SbText { text: qsTr("Now"); kind: "small"; font.weight: Font.DemiBold; Layout.alignment: Qt.AlignTop }
             SbText {
-                objectName: "heldTitle"
-                text: RunController.heldTestName.length > 0 ? qsTr("%1 test running").arg(RunController.heldTestName) : qsTr("Test running")
-                font.weight: Font.DemiBold
-            }
-            SbText {
-                objectName: "heldBody"
+                objectName: "nowText"
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: qsTr("This test draws in its own window. This window is paused so it doesn't use the GPU, and catches up when the test finishes. Keep the test window in front. Press Esc in it, or Stop here, to stop.")
-            }
-            SbText {
-                objectName: "heldPart"
-                visible: RunController.heldPart.length > 0
-                text: qsTr("Now: ") + RunController.heldPart
-                font.weight: Font.DemiBold
-            }
-        }
-    }
-
-    // --- the live log ---
-    Box {
-        visible: RunController.hasRun
-        Layout.fillWidth: true
-        implicitHeight: logColumn.implicitHeight
-
-        ColumnLayout {
-            id: logColumn
-            anchors.left: parent.left
-            anchors.right: parent.right
-            spacing: 0
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: 12
-                SbText { text: qsTr("Live log"); font.weight: Font.DemiBold; Layout.fillWidth: true }
-                Pill {
-                    objectName: "currentStage"
-                    visible: RunController.running && RunController.currentStage.length > 0
-                    text: RunController.currentStage
-                    tone: "acc"
-                }
-            }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 220
-                color: Theme.sunk
-                radius: Theme.radiusInner
-                // Square off the top corners under the header.
-                Rectangle { width: parent.width; height: 8; color: parent.color }
-
-                ListView {
-                    id: logView
-                    objectName: "logView"
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    clip: true
-                    model: RunController.log
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    // Follow the newest line unless the user scrolled up.
-                    property bool atEnd: true
-                    onMovementEnded: atEnd = atYEnd
-                    onCountChanged: if (atEnd) Qt.callLater(positionViewAtEnd)
-                    // Three real columns: time, the test (colour dot + name, elided to a
-                    // fixed width), then the message without the test name it would
-                    // otherwise repeat ("GPU  GPU: Native 2D" -> "GPU  Native 2D").
-                    delegate: Item {
-                        id: logLine
-                        required property string time
-                        required property string testName
-                        required property string testColor
-                        required property string body
-                        required property string level
-                        readonly property color tint: level === "error" ? Theme.bad : level === "warning" ? Theme.warn : Theme.ink
-                        width: logView.width - 12
-                        height: Math.max(lineBody.implicitHeight, lineTime.implicitHeight) + 3
-                        SbText {
-                            id: lineTime
-                            objectName: "logTime"
-                            width: 62
-                            text: logLine.time
-                            kind: "data"; font.pixelSize: 12
-                            color: Theme.muted
-                        }
-                        Rectangle {
-                            x: 66; y: 5
-                            width: 6; height: 6; radius: 3
-                            visible: logLine.testName.length > 0
-                            color: Theme.testColor(logLine.testColor)
-                        }
-                        SbText {
-                            objectName: "logTest"
-                            x: 76; width: 104
-                            text: logLine.testName
-                            elide: Text.ElideRight
-                            kind: "data"; font.pixelSize: 12
-                            color: logLine.tint
-                        }
-                        SbText {
-                            id: lineBody
-                            objectName: "logBody"
-                            x: 184; width: parent.width - x
-                            text: logLine.body
-                            textFormat: Text.PlainText
-                            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                            kind: "data"; font.pixelSize: 12
-                            lineHeight: 1.3
-                            color: logLine.tint
-                        }
-                    }
-                }
+                text: RunController.stageText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                kind: "small"
+                color: Theme.ink
             }
         }
     }
