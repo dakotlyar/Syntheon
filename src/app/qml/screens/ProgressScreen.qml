@@ -187,7 +187,7 @@ ScreenFrame {
                             value: qrow.runState === "done" ? 1 : qrow.fraction
                             fill: qrow.runState === "error" || qrow.runState === "timed_out" || qrow.runState === "interrupted"
                                   ? Theme.bad : qrow.runState === "cancelled" || qrow.runState === "not_run" || qrow.runState === "na"
-                                  ? Theme.na : Theme.accent
+                                  ? Theme.na : Theme.testColor(qrow.colorToken)
                         }
                         SbText {
                             objectName: "state"
@@ -213,7 +213,7 @@ ScreenFrame {
         visible: RunController.interfaceHeld
         Layout.fillWidth: true
         implicitHeight: heldColumn.implicitHeight + 36
-        Rectangle { width: 3; height: parent.height; color: Theme.accent }
+        Rectangle { y: Theme.radiusCard; width: 3; height: parent.height - 2 * y; color: Theme.accent }
         ColumnLayout {
             id: heldColumn
             anchors.fill: parent
@@ -268,7 +268,7 @@ ScreenFrame {
                 Layout.fillWidth: true
                 implicitHeight: 220
                 color: Theme.sunk
-                radius: 8
+                radius: Theme.radiusInner
                 // Square off the top corners under the header.
                 Rectangle { width: parent.width; height: 8; color: parent.color }
 

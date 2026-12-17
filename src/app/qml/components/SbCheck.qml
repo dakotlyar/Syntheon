@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Syntheon
 
-// A checkbox in the mockup's look (accent when on). Keeps its reason when
+// A checkbox (accent when on). Keeps its reason when
 // disabled ("OpenVINO (no Intel device)").
 CheckBox {
     id: root
@@ -14,15 +14,17 @@ CheckBox {
     Accessible.name: text
 
     indicator: Rectangle {
-        implicitWidth: 16
-        implicitHeight: 16
+        implicitWidth: 18
+        implicitHeight: 18
         x: root.leftPadding
         y: root.topPadding + (root.availableHeight - height) / 2
-        radius: 3
-        color: root.checked ? Theme.accent : Theme.sunk
-        border.color: root.visualFocus ? Theme.accent : (root.checked ? Theme.accent : Theme.line)
-        border.width: root.visualFocus ? 2 : 1
+        radius: 5
+        color: root.checked ? Theme.accent : Theme.panel
+        border.color: root.checked ? Theme.accent : Theme.outline
+        border.width: 1.5
         opacity: root.enabled ? 1 : 0.5
+
+        FocusRing { active: root.visualFocus; controlRadius: 5 }
 
         Icon {
             anchors.centerIn: parent
@@ -39,7 +41,7 @@ CheckBox {
         text: root.text
         font.family: Theme.bodyFamily
         font.pixelSize: 13
-        color: root.enabled ? Theme.ink : Theme.na
+        color: root.enabled ? Theme.ink : Theme.muted
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

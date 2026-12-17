@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Syntheon
 
-// A single-line text field in the mockup's look.
+// A single-line text field.
 TextField {
     id: root
 
@@ -18,9 +18,11 @@ TextField {
     selectedTextColor: Theme.accentInk
     Accessible.name: placeholderText
     background: Rectangle {
-        radius: Theme.radius
-        color: Theme.sunk
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.accent : Theme.line
+        radius: Theme.radiusInner
+        color: Theme.raised
+        border.width: 1
+        border.color: Theme.outline
+
+        FocusRing { active: root.activeFocus; controlRadius: Theme.radiusInner }
     }
 }

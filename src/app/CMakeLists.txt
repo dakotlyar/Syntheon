@@ -85,6 +85,7 @@ qt_add_qml_module(syntheon_ui
         qml/components/SbCombo.qml
         qml/components/SbSpin.qml
         qml/components/SbField.qml
+        qml/components/FocusRing.qml
         qml/options/OptionEditor.qml
         qml/options/OptionTab.qml
         qml/shell/AppShell.qml

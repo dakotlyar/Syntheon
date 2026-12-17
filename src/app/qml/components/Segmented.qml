@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Syntheon
 
-// The mockup's segmented button. `items` = [{value, label, enabled?}].
+// A segmented button: a round track, the chosen segment raised out of it. `items` = [{value, label, enabled?}].
 Rectangle {
     id: root
 
@@ -14,27 +14,24 @@ Rectangle {
     property string accessibleName
     signal activated(string value)
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: 30
-    radius: Theme.radius
-    color: "transparent"
-    border.color: Theme.line
-    border.width: 1
-    clip: true
+    implicitWidth: row.implicitWidth + 6
+    implicitHeight: 36
+    radius: height / 2
+    color: Theme.raised
     Accessible.role: Accessible.RadioButton
     Accessible.name: accessibleName
 
     RowLayout {
         id: row
         anchors.fill: parent
-        spacing: 0
+        anchors.margins: 3
+        spacing: 2
 
         Repeater {
             model: root.items
             delegate: AbstractButton {
                 id: seg
                 required property var modelData
-                required property int index
                 readonly property bool on: modelData.value === root.current
                 Layout.fillHeight: true
                 implicitWidth: label.implicitWidth + 24
@@ -49,33 +46,24 @@ Rectangle {
                 Keys.onReturnPressed: root.activated(modelData.value)
                 Keys.onSpacePressed: root.activated(modelData.value)
 
+                // Above its neighbors, so none of them paints over the ring.
+                z: visualFocus ? 1 : 0
+
                 background: Rectangle {
-                    color: seg.on ? Theme.accent : "transparent"
+                    radius: height / 2
+                    color: seg.on ? Theme.panel : "transparent"
                     opacity: seg.enabled ? 1 : 0.5
-                    Rectangle {
-                        visible: seg.index < root.items.length - 1
-                        anchors.right: parent.right
-                        width: 1
-                        height: parent.height
-                        color: Theme.line
-                    }
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        visible: seg.visualFocus
-                        color: "transparent"
-                        border.color: seg.on ? Theme.accentInk : Theme.accent
-                        border.width: 2
-                        radius: 3
-                    }
+
+                    FocusRing { active: seg.visualFocus; controlRadius: parent.height / 2 }
                 }
                 contentItem: Text {
                     id: label
                     text: seg.text
                     font.family: Theme.bodyFamily
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                    color: seg.on ? Theme.accentInk : Theme.muted
+                    font.pixelSize: Theme.smallSize
+                    font.weight: seg.on ? Font.DemiBold : Font.Medium
+                    color: seg.on ? Theme.ink : Theme.muted
+                    opacity: seg.enabled ? 1 : 0.5
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

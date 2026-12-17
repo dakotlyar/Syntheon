@@ -32,10 +32,12 @@ RowLayout {
         valueFromText: function(t) { return Math.round(parseFloat(t) * 100) }
         Accessible.name: root.unit
         background: Rectangle {
-            radius: Theme.radius
-            color: Theme.sunk
-            border.width: spin.visualFocus || spin.activeFocus ? 2 : 1
-            border.color: spin.visualFocus || spin.activeFocus ? Theme.accent : Theme.line
+            radius: Theme.radiusInner
+            color: Theme.raised
+            border.width: 1
+            border.color: Theme.outline
+
+            FocusRing { active: spin.visualFocus || spin.activeFocus; controlRadius: Theme.radiusInner }
         }
         contentItem: TextInput {
             text: spin.textFromValue(spin.value, spin.locale)
@@ -53,7 +55,7 @@ RowLayout {
             x: spin.width - width
             height: spin.height / 2
             width: 26
-            color: spin.up.pressed ? Theme.accentSoft : "transparent"
+            color: spin.up.pressed ? Theme.line : "transparent"
             Icon { anchors.centerIn: parent; width: 9; height: 9; path: "M3 10l5-5 5 5"; color: Theme.muted }
         }
         down.indicator: Rectangle {
@@ -61,7 +63,7 @@ RowLayout {
             y: spin.height / 2
             height: spin.height / 2
             width: 26
-            color: spin.down.pressed ? Theme.accentSoft : "transparent"
+            color: spin.down.pressed ? Theme.line : "transparent"
             Icon { anchors.centerIn: parent; width: 9; height: 9; path: "M3 6l5 5 5-5"; color: Theme.muted }
         }
     }

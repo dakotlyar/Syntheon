@@ -151,8 +151,13 @@ Item {
                                 Rectangle {
                                     anchors.fill: parent
                                     color: hover.hovered ? Theme.sunk : "transparent"
-                                    border.color: Theme.accent
+                                    border.color: Theme.brand
                                     border.width: srow.activeFocus ? 2 : 0
+                                    // The first and last row follow the card's corners.
+                                    topLeftRadius: srow.index === 0 ? Theme.radiusCard : 0
+                                    topRightRadius: topLeftRadius
+                                    bottomLeftRadius: srow.index === Results.rows.length - 1 ? Theme.radiusCard : 0
+                                    bottomRightRadius: bottomLeftRadius
                                 }
                                 Rectangle {
                                     visible: srow.index < Results.rows.length - 1
@@ -176,7 +181,7 @@ Item {
                                         text: srow.modelData.name
                                         font.weight: Font.DemiBold
                                         elide: Text.ElideRight
-                                        color: srow.modelData.na ? Theme.na : Theme.ink
+                                        color: srow.modelData.na ? Theme.muted : Theme.ink
                                     }
                                     SbText {
                                         objectName: "score"
@@ -185,7 +190,7 @@ Item {
                                         text: srow.modelData.score
                                         kind: "data"
                                         font.pixelSize: 18
-                                        color: srow.modelData.na ? Theme.na : Theme.ink
+                                        color: srow.modelData.na ? Theme.muted : Theme.ink
                                     }
                                     SbText {
                                         Layout.fillWidth: true

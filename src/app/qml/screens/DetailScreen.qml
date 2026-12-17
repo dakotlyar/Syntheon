@@ -45,20 +45,10 @@ ScreenFrame {
                 Accessible.selected: active
                 onClicked: Results.selectDetail(modelData.id)
                 background: Rectangle {
-                    radius: 15
+                    radius: height / 2
                     color: tab.active ? Theme.accentSoft : "transparent"
                     border.color: tab.active ? Theme.accent : Theme.line
-                    // The keyboard focus ring, just outside the chip so an active chip's own border still reads.
-                    Rectangle {
-                        objectName: "focusRing"
-                        anchors.fill: parent
-                        anchors.margins: -3
-                        radius: 18
-                        visible: tab.visualFocus
-                        color: "transparent"
-                        border.color: Theme.accent
-                        border.width: 2
-                    }
+                    FocusRing { active: tab.visualFocus; controlRadius: parent.height / 2 }
                 }
                 contentItem: RowLayout {
                     spacing: 7

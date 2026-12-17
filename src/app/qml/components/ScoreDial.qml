@@ -21,7 +21,7 @@ Item {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            strokeColor: Theme.sunk
+            strokeColor: Theme.raised
             strokeWidth: 12
             fillColor: "transparent"
             capStyle: ShapePath.RoundCap

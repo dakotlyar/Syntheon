@@ -72,7 +72,7 @@ TestCase {
             const title = findChild(d.header, "dialogTitle")
             verify(title !== null, "no shared title in " + d)
             verify(title.text.length > 0, "empty title in " + d)
-            compare(title.font.pixelSize, 19)  // SbText kind "title"
+            compare(title.font.pixelSize, 20)  // SbText kind "title"
             compare(String(d.background.color), String(Theme.panel))
         }
     }

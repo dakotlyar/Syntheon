@@ -164,7 +164,7 @@ ScreenFrame {
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: 34
-                            radius: Theme.radius
+                            radius: Theme.radiusInner
                             color: Theme.sunk
                             border.color: Theme.line
                             SbText {
@@ -210,7 +210,7 @@ ScreenFrame {
                         visible: root.pendingFolder.length > 0
                         Layout.fillWidth: true
                         implicitHeight: openCol.implicitHeight + 20
-                        radius: Theme.radius
+                        radius: Theme.radiusInner
                         color: "transparent"
                         border.color: Theme.accent
                         ColumnLayout {
@@ -265,7 +265,7 @@ ScreenFrame {
                         visible: root.confirmingClear
                         Layout.fillWidth: true
                         implicitHeight: clearCol.implicitHeight + 20
-                        radius: Theme.radius
+                        radius: Theme.radiusInner
                         color: "transparent"
                         border.color: Theme.bad
                         ColumnLayout {

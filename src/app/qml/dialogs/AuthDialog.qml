@@ -41,7 +41,7 @@ SbDialog {
         implicitHeight: 52
         RowLayout {
             anchors.right: parent.right
-            anchors.rightMargin: 18
+            anchors.rightMargin: 22
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
             SbButton {

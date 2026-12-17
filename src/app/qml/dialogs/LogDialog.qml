@@ -72,7 +72,7 @@ SbDialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: Theme.sunk
-            radius: 6
+            radius: Theme.radiusInner
             ListView {
                 id: view
                 objectName: "storedLogView"
@@ -107,7 +107,7 @@ SbDialog {
         implicitHeight: 52
         SbButton {
             anchors.right: parent.right
-            anchors.rightMargin: 16
+            anchors.rightMargin: 22
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("Close")
             onClicked: dialog.close()

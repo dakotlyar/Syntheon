@@ -155,8 +155,8 @@ ColumnLayout {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: infoRow.implicitHeight + 12
-            radius: Theme.radius
-            color: Theme.sunk
+            radius: Theme.radiusInner
+            color: Theme.win  // a pill's good text needs more contrast than sunk gives
             RowLayout {
                 id: infoRow
                 anchors.fill: parent

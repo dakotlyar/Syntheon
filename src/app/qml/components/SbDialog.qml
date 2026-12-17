@@ -17,8 +17,8 @@ Dialog {
     modal: true
     closePolicy: Popup.NoAutoClose
     anchors.centerIn: parent
-    padding: 18
-    background: Rectangle { color: Theme.panel; border.color: Theme.line; radius: 8 }
+    padding: 22
+    background: Rectangle { color: Theme.panel; border.color: Theme.line; radius: Theme.radiusDialog }
     header: ColumnLayout {
         objectName: "dialogHeader"
         spacing: 2
@@ -27,7 +27,7 @@ Dialog {
             Layout.fillWidth: true
             text: root.title
             kind: "title"
-            leftPadding: 18; topPadding: 16; rightPadding: 18
+            leftPadding: 22; topPadding: 20; rightPadding: 22
             wrapMode: Text.WordWrap
         }
         SbText {
@@ -36,7 +36,7 @@ Dialog {
             visible: root.subtitle.length > 0
             text: root.subtitle
             kind: "small"
-            leftPadding: 18; rightPadding: 18
+            leftPadding: 22; rightPadding: 22
             wrapMode: Text.WordWrap
         }
     }

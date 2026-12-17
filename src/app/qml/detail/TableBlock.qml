@@ -319,10 +319,10 @@ Box {
             // Inside the Box's 1 px border, which the hover fill and the focus ring must not cover.
             topInset: 1; bottomInset: 1; leftInset: 1; rightInset: 1
             background: Rectangle {
-                radius: 6
+                radius: Theme.radiusCard - 1
                 color: header.hovered ? Theme.sunk : "transparent"
-                border.color: header.visualFocus ? Theme.accent : "transparent"
-                border.width: 1.5
+                border.color: header.visualFocus ? Theme.brand : "transparent"
+                border.width: 2
             }
             // The summary elides first: the title keeps its width up to what is left after the chevron and the two gaps, the
             // summary takes the rest (down to nothing), and the chevron never shrinks.

@@ -4,6 +4,7 @@ import Syntheon
 
 // A small status pill. Colour is never the only signal: the text always says it.
 //   tone: "" | "good" | "warn" | "bad" | "na" | "acc"
+// "na" colors the border only; its text is muted.
 // A pill never draws outside the width it is given: give it a width (or a
 // Layout.maximumWidth) and long text wraps onto more lines inside it.
 Rectangle {
@@ -16,7 +17,7 @@ Rectangle {
     implicitWidth: naturalWidth
     implicitHeight: label.implicitHeight + 6
     // Round ends for one line; a softer rectangle when the text wraps.
-    radius: label.lineCount > 1 ? Theme.radius : height / 2
+    radius: label.lineCount > 1 ? Theme.radiusInner : height / 2
     color: "transparent"
     border.width: 1
     border.color: tone === "" ? Theme.line : Theme.toneColor(tone)
@@ -29,8 +30,8 @@ Rectangle {
         id: measure
         visible: false
         text: root.text
-        kind: "data"
-        font.pixelSize: 11
+        kind: "caption"
+        font.weight: Font.Medium
     }
     SbText {
         id: label
@@ -39,10 +40,10 @@ Rectangle {
         y: 3
         width: Math.max(0, root.width - 14)
         text: root.text
-        kind: "data"
-        font.pixelSize: 11
+        kind: "caption"
+        font.weight: Font.Medium
         wrapMode: Text.WordWrap
         horizontalAlignment: Text.AlignHCenter
-        color: root.tone === "" ? Theme.muted : Theme.toneColor(root.tone)
+        color: root.tone === "" || root.tone === "na" ? Theme.muted : Theme.toneColor(root.tone)
     }
 }

@@ -62,10 +62,10 @@ Rectangle {
                         onClicked: root.navigate(entry.modelData.id)
                         Keys.onReturnPressed: root.navigate(entry.modelData.id)
                         background: Rectangle {
-                            radius: Theme.radius
+                            radius: height / 2
                             color: entry.modelData.id === root.current ? Theme.accentSoft : (btn.hovered ? Theme.sunk : "transparent")
                             border.width: btn.visualFocus ? 2 : 0
-                            border.color: Theme.accent
+                            border.color: Theme.brand
                         }
                         contentItem: RowLayout {
                             spacing: root.compact ? 5 : 8

@@ -3,34 +3,43 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Syntheon
 
-// Mockup buttons: plain, primary (accent) and danger.
+// Buttons: plain, primary (accent), warn and danger; `large` for Start and
+// other main actions.
 Button {
     id: root
 
     property bool primary: false
     property bool danger: false
+    property bool warn: false
+    property bool large: false
 
-    implicitHeight: 32
-    leftPadding: 12
-    rightPadding: 12
+    implicitHeight: large ? 44 : 34
+    leftPadding: large ? 20 : 14
+    rightPadding: large ? 20 : 14
     hoverEnabled: true
     Accessible.name: text
 
     contentItem: Text {
         text: root.text
         font.family: Theme.bodyFamily
-        font.pixelSize: 13
-        font.weight: root.primary ? Font.DemiBold : Font.Medium
-        color: root.primary ? Theme.accentInk : root.danger ? Theme.bad : Theme.ink
+        font.pixelSize: root.large ? Theme.bodySize : Theme.smallSize
+        font.weight: Font.DemiBold
+        color: root.primary ? Theme.accentInk
+               : root.warn ? Theme.pick("#ffffff", "#1a1204")
+               : root.danger ? Theme.bad : Theme.ink
+        // A disabled primary button dims its fill only, so its label stays readable.
+        opacity: root.enabled || root.primary ? 1 : 0.5
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: Theme.radius
-        color: root.primary ? Theme.accent : Theme.panel
+        radius: height / 2
+        color: root.primary ? Theme.accent : root.warn ? Theme.warn : Theme.raised
         opacity: root.enabled ? 1 : 0.5
-        border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus || root.hovered ? Theme.accent : (root.primary ? Theme.accent : Theme.line)
+        border.width: root.hovered && root.enabled ? 1 : 0
+        border.color: Theme.outline
     }
+
+    FocusRing { active: root.visualFocus; controlRadius: root.height / 2 }
 }

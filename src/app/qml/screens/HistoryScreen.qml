@@ -62,7 +62,7 @@ ScreenFrame {
                 Layout.fillWidth: true
                 implicitHeight: 34
                 color: Theme.sunk
-                radius: 8
+                radius: Theme.radiusCard
                 Rectangle { width: parent.width; height: 8; anchors.bottom: parent.bottom; color: parent.color }
                 RowLayout {
                     anchors.fill: parent
@@ -117,10 +117,11 @@ ScreenFrame {
                         spacing: 12
                         Rectangle {
                             objectName: "check"
-                            Layout.preferredWidth: 16; Layout.preferredHeight: 16
-                            radius: 3
-                            color: hrow.checked ? Theme.accent : Theme.sunk
-                            border.color: hrow.checked ? Theme.accent : Theme.line
+                            Layout.preferredWidth: 18; Layout.preferredHeight: 18
+                            radius: 5
+                            color: hrow.checked ? Theme.accent : Theme.panel
+                            border.color: hrow.checked ? Theme.accent : Theme.outline
+                            border.width: 1.5
                             activeFocusOnTab: true
                             Accessible.role: Accessible.CheckBox
                             Accessible.name: qsTr("Pick %1 for compare").arg(hrow.date)
@@ -132,6 +133,7 @@ ScreenFrame {
                                 path: "M3 8.5l3 3 7-7"; color: Theme.accentInk; strokeWidth: 2
                             }
                             TapHandler { onTapped: History.toggleChecked(hrow.uuid) }
+                            FocusRing { active: parent.activeFocus; controlRadius: 5 }
                         }
                         SbText { Layout.preferredWidth: 140; text: hrow.date; elide: Text.ElideRight }
                         SbText {

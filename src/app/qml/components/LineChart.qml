@@ -395,7 +395,7 @@ Item {
         color: Theme.panel
         border.color: Theme.line
         border.width: 1
-        radius: 4
+        radius: Theme.radiusInner
         width: label.implicitWidth + 12
         height: label.implicitHeight + 6
         readonly property point at: root.readoutPos(hoverDot.x + 5, hoverDot.y + 5, width, height)
@@ -414,9 +414,9 @@ Item {
         objectName: "focusRing"
         anchors.fill: parent
         color: "transparent"
-        border.color: Theme.accent
-        border.width: 1
-        radius: 4
+        border.color: Theme.brand
+        border.width: 2
+        radius: Theme.radiusInner
         visible: root.activeFocus
     }
 }

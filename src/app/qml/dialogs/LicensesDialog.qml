@@ -16,7 +16,7 @@ SbDialog {
 
     width: Math.min(parent ? parent.width - 48 : 760, 760)
     height: Math.min(parent ? parent.height - 48 : 560, 560)
-    padding: 16
+    padding: 22
 
     title: qsTr("Licenses")
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -34,7 +34,7 @@ SbDialog {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: Theme.sunk
-            radius: 6
+            radius: Theme.radiusInner
             Flickable {
                 id: flick
                 anchors.fill: parent
@@ -66,7 +66,7 @@ SbDialog {
         SbButton {
             objectName: "closeLicenses"
             anchors.right: parent.right
-            anchors.rightMargin: 16
+            anchors.rightMargin: 22
             anchors.verticalCenter: parent.verticalCenter
             text: qsTr("Close")
             onClicked: dialog.close()

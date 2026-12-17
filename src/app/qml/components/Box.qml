@@ -2,10 +2,10 @@
 import QtQuick
 import Syntheon
 
-// A panel with the mockup's border and radius.
+// A card: panel color, a thin border and round corners.
 Rectangle {
     color: Theme.panel
     border.color: Theme.line
     border.width: 1
-    radius: 8
+    radius: Theme.radiusCard
 }

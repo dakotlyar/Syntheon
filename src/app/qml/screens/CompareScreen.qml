@@ -184,7 +184,7 @@ ScreenFrame {
                                 text: cell.modelData.kind === "score" ? cell.modelData.cell.text : ""
                                 kind: "data"
                                 font.pixelSize: 15
-                                color: cell.modelData.kind === "score" && cell.modelData.cell.na ? Theme.na : Theme.ink
+                                color: cell.modelData.kind === "score" && cell.modelData.cell.na ? Theme.muted : Theme.ink
                             }
                         }
                         SbText {
@@ -223,7 +223,7 @@ ScreenFrame {
                                 Rectangle {
                                     objectName: "bar"
                                     visible: barSlot.modelData > 0
-                                    height: parent.height; radius: 3
+                                    height: parent.height; radius: height / 2
                                     width: Math.max(2, barColumn.width * barSlot.modelData)
                                     color: root.runs[barSlot.index] && root.runs[barSlot.index].baseline ? Theme.accent : Theme.muted
                                     opacity: root.runs[barSlot.index] && root.runs[barSlot.index].baseline ? 1 : 0.55

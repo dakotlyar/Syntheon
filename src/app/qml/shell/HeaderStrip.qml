@@ -37,14 +37,14 @@ Rectangle {
                 anchors.fill: parent
                 box: 24
                 strokeWidth: 2.2
-                color: Theme.accent
+                color: Theme.brand
                 path: "M12 16l4.5-5"
             }
             Rectangle {
                 x: parent.width * 12 / 24 - 2
                 y: parent.height * 16 / 24 - 2
                 width: 4; height: 4; radius: 2
-                color: Theme.accent
+                color: Theme.brand
             }
         }
         SbText { text: qsTr("Syntheon"); kind: "display"; font.pixelSize: 15 }

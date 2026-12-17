@@ -45,8 +45,8 @@ ColumnLayout {
                 objectName: "precondition-" + precondition.modelData.id
                 Layout.fillWidth: true
                 implicitHeight: row.implicitHeight + 12
-                radius: Theme.radius
-                color: Theme.sunk
+                radius: Theme.radiusInner
+                color: Theme.win  // a pill's good text needs more contrast than sunk gives
                 RowLayout {
                     id: row
                     anchors.fill: parent

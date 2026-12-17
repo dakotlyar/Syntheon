@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Syntheon
 
-// The mockup's select. `items` = [{value, label, enabled?, disabledReason?, detail?}];
+// The select. `items` = [{value, label, enabled?, disabledReason?, detail?}];
 // the chosen item's value is `current`.
 ComboBox {
     id: root
@@ -29,10 +29,12 @@ ComboBox {
     Accessible.name: displayText
 
     background: Rectangle {
-        radius: Theme.radius
-        color: Theme.sunk
-        border.width: root.visualFocus ? 2 : 1
-        border.color: root.visualFocus || root.hovered ? Theme.accent : Theme.line
+        radius: Theme.radiusInner
+        color: Theme.raised
+        border.width: 1
+        border.color: root.hovered ? Theme.ink : Theme.outline
+
+        FocusRing { active: root.visualFocus; controlRadius: Theme.radiusInner }
     }
     contentItem: SbText {
         leftPadding: 9
@@ -64,7 +66,7 @@ ComboBox {
                 width: row.width - 20
                 elide: Text.ElideRight
                 font.pixelSize: 13
-                color: row.enabled ? Theme.ink : Theme.na
+                color: row.enabled ? Theme.ink : Theme.muted
             }
             SbText {
                 visible: text.length > 0
@@ -89,6 +91,6 @@ ComboBox {
             currentIndex: root.highlightedIndex
             ScrollIndicator.vertical: ScrollIndicator {}
         }
-        background: Rectangle { color: Theme.panel; border.color: Theme.line; radius: Theme.radius }
+        background: Rectangle { color: Theme.panel; border.color: Theme.line; radius: Theme.radiusInner }
     }
 }

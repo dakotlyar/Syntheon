@@ -20,16 +20,16 @@ Item {
         objectName: "screenScroll"
         anchors.fill: parent
         contentWidth: width
-        contentHeight: column.implicitHeight + 40
+        contentHeight: column.implicitHeight + 48
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         ColumnLayout {
             id: column
-            x: 20
-            y: 18
-            width: flick.width - 40
+            x: 24
+            y: 24
+            width: flick.width - 48
             spacing: 16
 
             RowLayout {

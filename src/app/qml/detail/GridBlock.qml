@@ -44,7 +44,7 @@ Box {
                 Layout.preferredWidth: 1
                 Layout.fillHeight: modelData.kind !== "head"
                 implicitHeight: modelData.kind === "head" ? headText.implicitHeight + 8 : body.implicitHeight + 20
-                radius: 6
+                radius: Theme.radiusInner
                 color: modelData.kind === "label" ? Theme.accentSoft : modelData.kind === "cell" ? Theme.sunk : "transparent"
 
                 SbText {

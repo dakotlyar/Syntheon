@@ -52,7 +52,7 @@ SbDialog {
                             wrapMode: Text.WordWrap
                             kind: "small"
                             text: check.modelData.detail.length > 0 ? check.modelData.detail : (check.modelData.state === "na" ? qsTr("Not available") : qsTr("Ready"))
-                            color: check.modelData.state === "na" ? Theme.na : Theme.ink
+                            color: check.modelData.state === "na" ? Theme.muted : Theme.ink
                         }
                     }
                 }

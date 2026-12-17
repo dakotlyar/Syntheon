@@ -67,6 +67,11 @@ ScreenFrame {
                         // URL), so grow to what its content needs.
                         implicitHeight: Math.max(52, rowContent.implicitHeight)
                         color: selected ? Theme.accentSoft : (hover.hovered && available ? Theme.sunk : "transparent")
+                        // The first and last row follow the card's corners.
+                        topLeftRadius: index === 0 ? Theme.radiusCard : 0
+                        topRightRadius: topLeftRadius
+                        bottomLeftRadius: index === RunController.catalog.rowCount() - 1 ? Theme.radiusCard : 0
+                        bottomRightRadius: bottomLeftRadius
                         Accessible.role: Accessible.CheckBox
                         Accessible.name: name
                         Accessible.checked: selected
@@ -89,7 +94,12 @@ ScreenFrame {
                             anchors.fill: parent
                             anchors.margins: 2
                             visible: row.activeFocus
-                            color: "transparent"; border.color: Theme.accent; border.width: 2; radius: 4
+                            color: "transparent"; border.color: Theme.brand; border.width: 2
+                            radius: Theme.radiusInner
+                            topLeftRadius: row.topLeftRadius > 0 ? Theme.radiusCard - 2 : radius
+                            topRightRadius: topLeftRadius
+                            bottomLeftRadius: row.bottomLeftRadius > 0 ? Theme.radiusCard - 2 : radius
+                            bottomRightRadius: bottomLeftRadius
                         }
 
                         RowLayout {
@@ -101,9 +111,10 @@ ScreenFrame {
                             // The checkbox is drawn, the row handles the tap.
                             Rectangle {
                                 objectName: "check"
-                                implicitWidth: 16; implicitHeight: 16; radius: 3
-                                color: row.selected ? Theme.accent : Theme.sunk
-                                border.color: row.selected ? Theme.accent : Theme.line
+                                implicitWidth: 18; implicitHeight: 18; radius: 5
+                                color: row.selected ? Theme.accent : Theme.panel
+                                border.color: row.selected ? Theme.accent : Theme.outline
+                                border.width: 1.5
                                 opacity: row.available ? 1 : 0.5
                                 Icon {
                                     anchors.centerIn: parent; width: 12; height: 12
@@ -121,7 +132,7 @@ ScreenFrame {
                                 SbText {
                                     text: row.name
                                     font.weight: Font.DemiBold
-                                    color: row.available ? Theme.ink : Theme.na
+                                    color: row.available ? Theme.ink : Theme.muted
                                 }
                                 SbText {
                                     objectName: "rowReason"
@@ -134,7 +145,7 @@ ScreenFrame {
                                     // wraps instead, so its setup URL is never elided away.
                                     wrapMode: row.available ? Text.NoWrap : Text.Wrap
                                     elide: row.available ? Text.ElideRight : Text.ElideNone
-                                    color: row.available ? Theme.muted : Theme.na
+                                    color: Theme.muted
                                 }
                             }
                             Pill {
@@ -198,8 +209,9 @@ ScreenFrame {
                             background: Rectangle {
                                 color: tab.active ? Theme.panel : "transparent"
                                 border.color: tab.active ? Theme.line : "transparent"
-                                radius: 6
+                                radius: Theme.radiusInner
                                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: tab.active ? 2 : 0; color: Theme.panel }
+                                FocusRing { active: tab.visualFocus; controlRadius: Theme.radiusInner }
                             }
                             contentItem: RowLayout {
                                 spacing: 6
