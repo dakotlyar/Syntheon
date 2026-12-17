@@ -18,7 +18,7 @@
 //               of its complete groups); a failed sub-test drops only its own
 //               sub-score (its siblings keep theirs — the point of D8).
 //
-// The anchors are FROZEN at Tiamat's NVMe = 1,000 (task 13, 5 re-runs of build
+// The anchors are FROZEN at the storage anchor machine's NVMe = 1,000 (task 13, 5 re-runs of build
 // 3b95234, 2026-11-13); formulaVersion is 1. Never change an anchor or a
 // weight without bumping formulaVersion.
 //

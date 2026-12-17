@@ -15,9 +15,9 @@
 //               ln(compress/A))), its own three anchors (§7.4)
 //
 // THE ANCHORS ARE FROZEN (task 18, D17): the median of 5 back-to-back full
-// runs on Knowhere (AMD Ryzen AI Max+ 392, CachyOS, AC, balanced platform
+// runs on the CPU anchor machine (AMD Ryzen AI Max+ 392, CachyOS, AC, balanced platform
 // profile, Steam and the Nextcloud client closed, 2-minute gaps) on
-// 2026-10-18 at 3dd5ffe, rounded to 3 significant figures; Knowhere scores
+// 2026-10-18 at 3dd5ffe, rounded to 3 significant figures; that machine scores
 // 1,000 (the 5 runs: 1,002 / 1,000 / 1,000 / 1,000 / 1,000, CV 0.09%). Every
 // scored metric's CV over the 5 runs is at most 0.67% (SIMD). The record is in
 // [[Phase 2 - CPU]]. Never change an anchor, a weight or the formula without

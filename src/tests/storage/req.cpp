@@ -57,7 +57,7 @@ bool isNetworkMount(const QString &rootPath, const QString &fileSystem)
         if (dehyphen == QLatin1StringView(name))
             return true;
     }
-    // A UNC share ("//nas/mjolnir", or "\\nas\mjolnir" normalised) is a
+    // A UNC share ("//nas/share", or "\\nas\share" normalised) is a
     // network mount whatever the filesystem string claims (e.g. NTFS). Both
     // separator styles are folded to "/" (fromNativeSeparators only converts
     // the host's native one, so a Windows-style path wouldn't normalise here).

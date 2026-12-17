@@ -5,7 +5,7 @@ namespace sb::ram::formula_v1 {
 
 namespace {
 
-// The anchors (see the header): the median of 5 quiet runs on Tiamat,
+// The anchors (see the header): the median of 5 quiet runs on the RAM anchor machine,
 // 2026-10-20, 3 significant figures. Frozen: never change one without
 // bumping formulaVersion.
 constexpr double kL1 = 0.701;     // ns
@@ -82,7 +82,7 @@ ScoreBreakdown score(const TestResult &result)
     ScoreBreakdown b;
     b.subScores = s.groups;
     // A group whose part ended in an Error (or N/A, Stop) gets no sub-score
-    // even if its scored metrics are all there (AP-5 M2: a plain-store
+    // even if its scored metrics are all there (a plain-store
     // check failing after the scored bandwidth measurements).
     for (const SubResult &sub : result.subResults) {
         if (sub.status != Status::Ok)

@@ -101,7 +101,7 @@ jobs:
           python3 packaging/checks/qmllint-gate.py \
             build/linux-x64-release/syntheon_ui_qmllint.json build/linux-x64-release/tests_qml_qmllint.json
 
-      # AP5-R2-4: test-only binaries never ship. Install rules arrive with
+      # Test-only binaries never ship. Install rules arrive with
       # packaging (task 19); until then the install tree is empty.
       - name: Check shipping trees for test binaries
         shell: bash
@@ -115,7 +115,7 @@ jobs:
       # Synchronisation validation is gated on the validation layer's version (>= 1.3.250 here:
       # tests/unit and vk_context.cpp). This runner's Ubuntu 22.04 layer is 1.3.204, which misreports
       # a sampled-image read as a storage read; there only core validation runs, with one log line.
-      # Tiamat's newer layers keep the full check, so run the GPU tests there before a checkpoint.
+      # Newer layers (on the 16-core desktop) keep the full check, so run the GPU tests there before a checkpoint.
       - name: Unit tests
         env:
           SYNTHEON_REQUIRE_SOFTWARE_GPU: "1"
@@ -269,7 +269,7 @@ jobs:
         shell: pwsh
         run: ./packaging/checks/manifest-check.ps1 -Exe build/windows-x64-release/bin/Syntheon.exe
 
-      # AP5-R2-4: test-only binaries never ship. Install rules arrive with
+      # Test-only binaries never ship. Install rules arrive with
       # packaging (task 19); until then the install tree is empty.
       - name: Check shipping trees for test binaries
         shell: bash
@@ -734,7 +734,7 @@ jobs:
         shell: pwsh
         run: ./packaging/checks/test-windows-static-checks.ps1 -Tree stage -Arch x64
 
-      # AP-5 L3: the elevated executables load their imports from System32 and
+      # The elevated executables load their imports from System32 and
       # their own folder only (/DEPENDENTLOADFLAG:0xA00: Syntheon.exe's since
       # Phase 1, packaged builds only). The check's negative control is the
       # pe_loadflags_rejects_planted CTest (windows-x64 job): a planted exe
@@ -941,7 +941,7 @@ jobs:
         shell: pwsh
         run: ./packaging/checks/test-windows-static-checks.ps1 -Tree stage -Arch arm64
 
-      # AP-5 L3: the elevated executables load their imports from System32 and
+      # The elevated executables load their imports from System32 and
       # their own folder only (/DEPENDENTLOADFLAG:0xA00: Syntheon.exe's since
       # Phase 1, packaged builds only). The check's negative control is the
       # pe_loadflags_rejects_planted CTest (windows-x64 job): a planted exe

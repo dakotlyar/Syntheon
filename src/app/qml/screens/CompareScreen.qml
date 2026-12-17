@@ -287,7 +287,7 @@ ScreenFrame {
                         Layout.preferredWidth: rcell.modelData.kind === "label" || rcell.modelData.text === qsTr("Metric") ? 2 : 1
                         implicitHeight: rcell.modelData.kind === "head" ? 44 : 46
                         // A value too long for its column ends in "…" and shows
-                        // whole in a tooltip (Zeb D3: "CPU 9 (top-ranked c").
+                        // whole in a tooltip ("CPU 9 (top-ranked c").
                         readonly property bool valueCut: rcell.modelData.kind === "value" && rawValueText.truncated
                         HoverHandler { id: rawHover; enabled: rcell.modelData.tip !== undefined || rcell.valueCut }
                         ToolTip.visible: rawHover.hovered && (rcell.modelData.tip !== undefined || rcell.valueCut)

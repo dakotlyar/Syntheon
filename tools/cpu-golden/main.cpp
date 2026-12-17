@@ -6,7 +6,7 @@
 //   syntheon-cpu-golden --check <dir>   compare with the tables in <dir>;
 //                                       exit 1 and name each one that differs
 //
-// Run by hand (Kanan) when a kernel's definition changes, then commit the
+// Run by hand when a kernel's definition changes, then commit the
 // tables with a CPU testVersion bump. CI runs --check on every platform.
 #include "tests/cpu/compress/compress_kernels.h"
 #include "tests/cpu/compress/corpus.h"

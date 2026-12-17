@@ -19,7 +19,7 @@ constexpr int kSha256Len = 64;
 constexpr double kMaxFileSize = 1.0e15;   // 1 PB: safely below 2^53 and qint64 max
 
 // The calibration pin (§6.1 "The calibration SHA-pin"): the SHA-256 of the
-// frozen pack_version "2" manifest (Nivedellir-calibrated, 2026-11-22). This
+// frozen pack_version "2" manifest (anchor-machine calibrated, 2026-11-22). This
 // is baked into the app at calibration so a tampered index can't redirect a
 // verified download; the pack tooling records the same digest in
 // npu-models/manifest.sha256.

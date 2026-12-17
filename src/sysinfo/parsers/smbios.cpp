@@ -194,7 +194,7 @@ QVector<SmbiosMemoryDevice> parseUdevMemoryDevices(const QString &text)
         const QString field = m.captured(2);
         QString value = cleanFirmwareString(m.captured(3));
         // "Other" means as little as "Unknown" (cleaned above), and the
-        // tables' path drops both: the two sources agree (AP-5 L3).
+        // tables' path drops both: the two sources agree.
         if ((m.captured(2) == QLatin1StringView("TYPE") || m.captured(2) == QLatin1StringView("FORM_FACTOR"))
             && value == QLatin1StringView("Other"))
             value.clear();
@@ -305,8 +305,8 @@ std::optional<SmbiosInfo> parseWindowsRawSmbios(const QByteArray &raw)
 
 int estimateMemoryChannels(const QVector<SmbiosMemoryDevice> &modules)
 {
-    // core/memory_channels: the same reading as the RAM test's bus width
-    // (AP-5 L4).
+    // core/memory_channels: the same reading as
+    // the RAM test's bus width.
     QList<QPair<QString, QString>> devices;
     for (const SmbiosMemoryDevice &m : modules)
         devices.append({m.bankLocator, m.locator});

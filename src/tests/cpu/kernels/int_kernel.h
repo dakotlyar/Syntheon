@@ -17,8 +17,8 @@
 //      exercised.
 //
 // The sizes are the design's (§5.1) times 32, all three parts together, so a
-// unit takes about 2 ms on Knowhere, not 0.06 ms: §4.5 needs units of at
-// least 1 ms for the per-unit timing to cost under 0.01% (AP-5 M1).
+// unit takes about 2 ms on the 12-core laptop, not 0.06 ms: §4.5 needs units of at
+// least 1 ms for the per-unit timing to cost under 0.01%.
 //
 // Counted operations (kIntOpsPerUnit): every 64-bit integer operator in parts
 // 1 and 2 as written (ALU step: shift, xor, rotate, multiply, add = 5; division

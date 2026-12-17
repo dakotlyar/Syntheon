@@ -67,7 +67,7 @@ public:
         Command primary;
         std::optional<Command> fallback;
     };
-    // What the launch decision looks at. AP5-R2-1: $APPIMAGE alone is never
+    // What the launch decision looks at. $APPIMAGE alone is never
     // trusted; the AppImage branch needs the running binary to really be
     // inside the mounted image ($APPDIR).
     struct Environment {

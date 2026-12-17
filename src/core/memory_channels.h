@@ -3,7 +3,7 @@
 
 // Which memory channel an SMBIOS type 17 device sits on, from its bank
 // locator and locator, shared by System info's channel estimate and the RAM
-// test's bus width (Phase 3, AP-5 L4), so the two always agree. Pure.
+// test's bus width (Phase 3), so the two always agree. Pure.
 //
 //   "P0 CHANNEL A"                  -> "P0 A"   (P1 CHANNEL A is another one)
 //   "Controller0-ChannelA-DIMM0"    -> "CONTROLLER0 A"

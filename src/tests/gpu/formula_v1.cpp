@@ -6,7 +6,7 @@
 namespace sb::gpu::formula_v1 {
 
 namespace {
-// Anchors (frozen, formula v1): the median of each scored metric over 3 runs on Knowhere (Knowhere = 1,000), rounded to
+// Anchors (frozen, formula v1): the median of each scored metric over 3 runs on the GPU anchor machine (= 1,000), rounded to
 // 3 significant figures. Radeon 8060S (Strix Halo), CachyOS, RADV (Mesa 26.2.4), Wayland, the display at 125% (D21) so the
 // render size is 2400x1350 in a 1920x1080 window. Build linux-x64 5570135, GPU results 20-22 (runs 9-11), 2026-10-23, AC,
 // balanced profile, background load 0.3-0.8%, no driver settings or overlays, other apps closed. Never change one

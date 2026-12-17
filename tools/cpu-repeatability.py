@@ -175,7 +175,7 @@ GPU_ANCHOR_NAMES = [("kGeometryFps", "scenes3d.geometry.fps", "fps"), ("kDrawcal
                     ("kShapes", "native2d.shapes", "Qt raster, MOps/s"), ("kText", "native2d.text", ""),
                     ("kBlits", "native2d.blits", ""), ("kGradients", "native2d.gradients", ""),
                     ("kQuadsGpx", "fill2d.quads", "Gpx/s, the best API's"), ("kSpritesMops", "fill2d.sprites", "MOps/s, the best API's")]
-# The constants formula_v1.cpp has now (frozen: Knowhere, results 20-22, task 36).
+# The constants formula_v1.cpp has now (frozen: the 12-core laptop, results 20-22, task 36).
 # tests/tools/test_cpu_repeatability.py compares this table with that file, so an edit of one without the other fails.
 GPU_CURRENT_ANCHORS = {"scenes3d.geometry.fps": 673.0, "scenes3d.drawcalls.fps": 273.0, "scenes3d.shading.fps": 122.0,
                        "scenes3d.particles.fps": 98.4, "native2d.shapes": 0.0194, "native2d.text": 1.8,
@@ -447,7 +447,7 @@ def main(argv=None):
         used = sum(isinstance(v, (int, float)) for v in values)
         if optional and used == 0:
             # latency.l3, which no run has: a core without an L3. Any other
-            # metric missing everywhere fails the set (AP-5 L4).
+            # metric missing everywhere fails the set.
             print(f"  {label:<{width}} —      (not measured on these runs)")
             continue
         cv = cv_percent([v if isinstance(v, (int, float)) else None for v in values])

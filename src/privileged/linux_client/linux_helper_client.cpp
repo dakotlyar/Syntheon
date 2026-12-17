@@ -132,7 +132,7 @@ LinuxHelperClient::LaunchPlan LinuxHelperClient::planLaunch(const Environment &e
     const QString binary = QFileInfo(env.applicationFilePath).canonicalFilePath();
 
     // AppImage: only if this binary really runs from inside the mounted image
-    // ($APPIMAGE alone proves nothing, AP5-R2-1). Root then re-executes the
+    // ($APPIMAGE alone proves nothing). Root then re-executes the
     // AppImage file itself (root normally can't enter the user's FUSE mount).
     if (!env.appImage.isEmpty() && !env.appDir.isEmpty()) {
         const QString appDir = QFileInfo(env.appDir).canonicalFilePath();
@@ -412,7 +412,7 @@ void LinuxHelperClient::fail(Failure failure, const QString &message)
     m_authTimer.stop();
     State previous;
     {
-        // AP5-R2-5: Failed is set under the same lock request() checks, so no
+        // Failed is set under the same lock request() checks, so no
         // request can register after failAllPending() and wait out its
         // timeout.
         QMutexLocker lock(&m_mutex);

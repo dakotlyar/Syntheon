@@ -24,7 +24,7 @@ COMDAT function shows as T); MSVC's own constant pools (__real@..., __xmm@,
 __ymm@, __zmm@, ??_C@ string literals) are named after their content, so
 copies are identical and pass.
 
-Dynamic initialisers are refused too (AP-5 L1): a wide TU's static
+Dynamic initialisers are refused too: a wide TU's static
 constructor runs before main(), before any dispatch, on every CPU. ELF:
 .init_array / .ctors / .preinit_array sections or _GLOBAL__sub_I_ symbols;
 COFF: .CRT$XC* sections or ??__E (MSVC dynamic initialiser) symbols. The

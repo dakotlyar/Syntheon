@@ -50,7 +50,7 @@ void recoverRun(RunRepository &repo, const Registry &registry, const QUuid &uuid
         return;
     }
 
-    // AP5-R2-3: the last sign of life is read before anything is written,
+    // The last sign of life is read before anything is written,
     // and every write for this run happens in one transaction at the end, so
     // a recovery cut short (crash, power loss) leaves the run 'running' and
     // untouched, and the next start produces the same final state.

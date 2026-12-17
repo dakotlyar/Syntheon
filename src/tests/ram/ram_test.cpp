@@ -115,7 +115,7 @@ QString coreName(const isa::CoreChoice &c)
 QString keyName(int key)
 {
     // isa::cpuKey: windowsKey(group, index) on Windows; the CPU number on
-    // Linux, whatever its size (AP-5 L3).
+    // Linux, whatever its size.
     if (kWindows && key >= 64)
         return QStringLiteral("%1:%2").arg(key / 64).arg(key % 64);
     return QString::number(key);
@@ -366,7 +366,7 @@ private:
     // What a warm-up on `core` is budgeted (progress).
     double warmBudget(const isa::CoreChoice &core) const;
     // The warm-up on `core` (picked after the plan, which counted the
-    // latency core's): the total follows its own budget (AP-5 round 4 L3).
+    // latency core's): the total follows its own budget.
     double rebudgetWarm(const isa::CoreChoice &core);
     std::unique_ptr<WorkerPool> chasePool(const isa::CoreChoice &core) const;
     // Builds the cycle over the latency buffer's first `bytes` on `core` and
@@ -452,7 +452,7 @@ void RamRun::planBudget()
     // §3 at the time scale; the first touches and cycle builds don't scale
     // (a few seconds), so they are counted at real time.
     const double sample = seconds(m_sampleFor);
-    double total = 2.5 + 3 * warmBudget(m_core.core);  // + the three warm-ups (AP-5 L3)
+    double total = 2.5 + 3 * warmBudget(m_core.core);  // + the three warm-ups
     total += double(m_grid.size()) * gridPointBudget() + 4 * targetBudget();
     const double bw = budget(cpu::scaled(kBandwidth));
     total += sample + 1.5 + double(m_variants.size()) * bw;  // single thread (+ the slices' first touch)
@@ -501,7 +501,7 @@ void RamRun::forcedFailure(Measurement &m, const QString &stage) const
 #if defined(SYNTHEON_DEV_HOOKS)
     // Tests: SYNTHEON_RAM_FAIL=<prefix> makes the first measurement whose
     // stage, or "<part>: <stage>", starts with it a wrong result
-    // ("Copy", "All-thread bandwidth: Copy"; AP-5 L2).
+    // ("Copy", "All-thread bandwidth: Copy").
     const QString fail = qEnvironmentVariable("SYNTHEON_RAM_FAIL");
     if (m.ok() && !fail.isEmpty() && (stage.startsWith(fail) || (m_part + QStringLiteral(": ") + stage).startsWith(fail))) {
         m.outcome = Measurement::Outcome::WrongResult;
@@ -571,8 +571,8 @@ CorePick RamRun::pickCore()
 std::optional<double> topClockMHz(const isa::CoreChoice &core)
 {
 #if defined(__linux__)
-    // A top clock without a readable current one is no use (AP-5 round 4
-    // L4): the warm-up then runs its cap, budgeted so.
+    // A top clock without a readable current one is no use:
+    // the warm-up then runs its cap, budgeted so.
     if (core.ranked)
         return cpu::telemetry::linuxWatchableTopClockMHz("/sys", core.cpu);
 #else
@@ -584,7 +584,7 @@ std::optional<double> topClockMHz(const isa::CoreChoice &core)
 double RamRun::warmBudget(const isa::CoreChoice &core) const
 {
     // What a warm-up typically costs: ~1.5 s with a top clock to watch
-    // (Tiamat: 0.7-1.4 s), the full cap without one.
+    // (the 16-core desktop: 0.7-1.4 s), the full cap without one.
     return topClockMHz(core) ? seconds(cpu::scaledWindow(1500ms)) : seconds(cpu::scaledWindow(kWarmCap));
 }
 
@@ -822,7 +822,7 @@ bool RamRun::latencyGrid()
     for (const std::uint64_t bytes : m_grid) {
         // The first point's warm-up is at least a target's (100 ms), not one
         // lap of 4 KiB: the core has just been idle and its clock is still
-        // ramping (Tiamat: 0.92 ns at 4 KiB against 0.71 ns from 6 KiB on).
+        // ramping (the 16-core desktop: 0.92 ns at 4 KiB against 0.71 ns from 6 KiB on).
         const auto warmMin = index == 0 ? kTargetWarmMin : kGridWarmMin;
         const WindowSpec spec =
             cpu::scaled({ram::chaseWarmup(bytes, m_line, estimate, warmMin, kGridWarmMax), kGridRep, kReps});
@@ -981,7 +981,7 @@ bool RamRun::prepareBandwidth()
                 });
             }
         } catch (const std::exception &e) {
-            // A thread that couldn't be created (AP-5 L7): the ones running
+            // A thread that couldn't be created: the ones running
             // finish their slice and are joined before the part fails.
             for (std::thread &t : fill)
                 t.join();
@@ -1219,7 +1219,7 @@ void RamRun::loaded()
     const WindowSpec spec = cpu::scaled(kLoaded);
     const double warmShare = rebudgetWarm(pick.core);
     const double base = m_budgetDone + warmShare;
-    // AP-5 M3: the warm-up comes after everything that isn't a measurement
+    // The warm-up comes after everything that isn't a measurement
     // (the load threads started and pinned, the chase pool, the spin
     // calibration), just before the first level; the load is still parked.
     const auto warmUp = [&] {
@@ -1260,7 +1260,7 @@ void RamRun::loaded()
                  QStringLiteral("GB/s"), QStringLiteral("ns"), {}};
     // In level order, lightest load first: the idle point (D7), then 6,000 ns
     // ... full load. Not sorted by x: near saturation the levels' loads are
-    // within noise of each other (Tiamat: 0, 250 and 750 ns all saturate),
+    // within noise of each other (the 16-core desktop: 0, 250 and 750 ns all saturate),
     // and the Detail page's table names each point by its place (§5.4).
     if (m_dramNs)
         curve.points.append({0.0, *m_dramNs});
@@ -1290,7 +1290,7 @@ void RamRun::finish(TestResult &r)
         // is never in it (no zero on the log axis).
         Series curve{QStringLiteral("latency_curve"), QStringLiteral("Latency by buffer size"), QStringLiteral("Buffer size"),
                      QStringLiteral("KiB"), QStringLiteral("ns"), {}};
-        // Sorted by size whichever way the latency part ended (AP-5 M1: a
+        // Sorted by size whichever way the latency part ended (a
         // target that failed left the ones before it at the end).
         std::sort(m_curve.begin(), m_curve.end(), [](const ram::CurvePoint &a, const ram::CurvePoint &b) { return a.bytes < b.bytes; });
         for (const ram::CurvePoint &p : m_curve)
@@ -1360,7 +1360,7 @@ RamTest::RamTest()
     m_info.name = QStringLiteral("RAM");
     m_info.summary = QStringLiteral("Latency curve, bandwidth, loaded latency");
     m_info.colorToken = QStringLiteral("t-ram");
-    // 1 since calibration froze the anchors (task 14, Tiamat, 2026-10-20).
+    // 1 since calibration froze the anchors (task 14, the 16-core desktop, 2026-10-20).
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
     // D15: every run runs all three; none is selectable.

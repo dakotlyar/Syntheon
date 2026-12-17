@@ -17,7 +17,7 @@
 // The rankers are pure functions over a sysfs tree / CPU-set records, so the
 // tests feed them fixtures and mocked data.
 //
-// Several cores often tie at the top (Knowhere: CPUs 0, 5, 12 and 17 at
+// Several cores often tie at the top (the 12-core laptop: CPUs 0, 5, 12 and 17 at
 // highest_perf 216). Decision D (2026-10-17): before each single-thread
 // repetition the engine samples idle time for 250 ms and pins to the tied
 // core whose physical core (both SMT threads, or the core itself without SMT)

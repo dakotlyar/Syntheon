@@ -15,7 +15,7 @@
 // The rate of a window leaves out the time the chase didn't have its core
 // (KernelThread::windowRate). A pinned chase shares its core with
 // whatever the OS also runs there until the load balancer moves it away:
-// on Tiamat a background process's thread (about a third of CPU 13) stayed
+// on the 16-core desktop a background process's thread (about a third of CPU 13) stayed
 // on the chase core for the first second of the grid, and 4-12 KiB read
 // 0.915 ns instead of 0.70.
 //   Linux (POSIX)  hops over the thread's own CPU time
@@ -50,7 +50,7 @@
 //                  The calibration doesn't care what the counter counts,
 //                  only that it runs at a steady rate while the thread
 //                  runs; on Windows ARM64 that is not documented, and this
-//                  is to be checked on Dragonfire (validation).
+//                  is to be checked on the Snapdragon X machine (validation).
 // Both stay a mean over the units (not a median: under load the units'
 // times are skewed by queueing, and loaded latency is an average, as
 // MLC's is). Hops per unit are constant.
@@ -89,7 +89,7 @@ const void *chaseHops(const void *start, std::uint64_t hops);
 // (the previous grid point's; a target's nearest grid point's): 2 ms worth,
 // rounded to a multiple of 16, within [16 Ki, 64 Mi]. A non-positive or
 // non-finite estimate (none known) gives the smallest K, 16 Ki: whatever
-// the real latency, a unit then stays within Stop's 100 ms (AP-5 M3).
+// the real latency, a unit then stays within Stop's 100 ms.
 std::uint64_t hopsPerUnit(double estimateNs);
 
 // Whether `p` is a line start inside [base, base + bytes).
@@ -110,8 +110,8 @@ struct CycleUnit {
 // fast outlier can't set it. Nullopt without a usable unit.
 std::optional<double> cycleCounterRate(const std::vector<CycleUnit> &units);
 // A window's own counter rate under borrowBelow x the carried one is taken
-// as preempted throughout, and borrows the carried rate (Dave's call,
-// AP-5 round 4 M3):
+// as preempted throughout, and borrows the carried rate
+// (Dave's call):
 //   - x86-64: QueryThreadCycleTime counts invariant-TSC ticks, so its rate
 //     never really drops; any shortfall is preemption. Borrow below 99%
 //     (1% for noise).

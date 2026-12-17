@@ -23,7 +23,7 @@ QString formatMetric(const TestResult &result, const QString &key, bool withUnit
 namespace {
 
 // The decimals hoverNumber prints v with: 4 significant figures, at most 3 decimals; but a value that would round to "0"
-// at 3 decimals (|v| < 0.0005) keeps its 4 significant figures (AP-5 nit), up to 15 decimals.
+// at 3 decimals (|v| < 0.0005) keeps its 4 significant figures, up to 15 decimals.
 int hoverDecimals(double v)
 {
     const int sig = 3 - int(std::floor(std::log10(std::abs(v))));
@@ -65,8 +65,8 @@ QString hoverNumber(double v)
 QString hoverValue(double v, const QString &unit)
 {
     if (unit == QLatin1String("KiB")) {
-        // The unit follows the rounded value, so 1023.9996 KiB reads "1 MiB", not "1,024 KiB" (AP-5 nit).
-        // GiB on the MiB value as it would print (AP-5 L2): 1048064 KiB is 1023.5 MiB, which prints "1,024", so "1 GiB".
+        // The unit follows the rounded value, so 1023.9996 KiB reads "1 MiB", not "1,024 KiB".
+        // GiB on the MiB value as it would print: 1048064 KiB is 1023.5 MiB, which prints "1,024", so "1 GiB".
         const double rounded = hoverRounded(v);
         if (hoverRounded(v / 1024) >= 1024)
             return hoverNumber(v / 1048576) + QStringLiteral(" GiB");
@@ -144,7 +144,7 @@ QVariantMap table(const TableBlock &b, const DetailBlock &block, const TestResul
     out.insert(QStringLiteral("boldRows"), bold);
     QVariantList boldCells;
     for (const QPoint &p : b.boldCells)
-        boldCells.append(QVariant(QVariantList{p.x(), p.y()}));  // one [column, row] pair each: append(QVariantList) would concatenate (Zeb D1)
+        boldCells.append(QVariant(QVariantList{p.x(), p.y()}));  // one [column, row] pair each: append(QVariantList) would concatenate
     out.insert(QStringLiteral("boldCells"), boldCells);
     out.insert(QStringLiteral("summary"), b.summary);
     QVariantList left, wrap;
@@ -210,7 +210,7 @@ QVariantList yTicks(const ChartAxis &axis, const QVariantList &points)
             hi = std::max(hi, y);
         }
     }
-    // Non-finite or denormal data (AP-5 L7): no ticks rather than a loop
+    // Non-finite or denormal data: no ticks rather than a loop
     // that never reaches hi (an infinite hi) or never moves (a start of 0).
     if (!std::isfinite(lo) || !std::isfinite(hi) || lo < 1e-300 || hi > 1e300)
         return out;

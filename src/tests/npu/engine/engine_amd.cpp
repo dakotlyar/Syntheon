@@ -8,7 +8,7 @@
 // null-checks. No vendor header or .lib is compiled in (P-VENDOR); any
 // load/resolve failure is a clean init() == false + a clear error, never a throw.
 //
-// HONEST SCOPE NOTE (Antilles / AP-5 / §16): the stable, hand-pinnable part of
+// HONEST SCOPE NOTE (§16): the stable, hand-pinnable part of
 // ONNX Runtime's C ABI is OrtGetApiBase() + the 2-member OrtApiBase table
 // (GetApi → GetVersionString), reproduced below verbatim from
 // onnxruntime_c_api.h. Driving a real session — CreateSessionOptions,

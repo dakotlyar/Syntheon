@@ -3,7 +3,7 @@
 // kernel driver + XRT at /opt/xilinx/xrt (N2), and Intel via OpenVINO — the same
 // engine compiled for `.so`, so the probe checks the exact lib names the engine
 // dlopens (engine_openvino.cpp coreName/cApiName/pluginName). Intel-on-Linux is
-// BUILD-ONLY and unvalidated: Nivedellir, the only Intel validation machine, is
+// BUILD-ONLY and unvalidated: the only Intel validation machine is
 // Windows (N4), so this branch compiles and is fixture-tested but has never run
 // a real NPU. Qualcomm has no desktop-QNN runtime on Linux (N4, gated in
 // detect.cpp before this is reached).

@@ -170,7 +170,7 @@ public:
         m_unitSeconds.push_back(seconds);
         if (m_cpuStart) {
             // Linux: the thread's CPU time. A failed read ends that for the
-            // window (AP-5 L, round 2): the wall-time units take over.
+            // window: the wall-time units take over.
             m_cpuEnd = threadCpuSeconds();
             if (!m_cpuEnd)
                 m_cpuStart.reset();

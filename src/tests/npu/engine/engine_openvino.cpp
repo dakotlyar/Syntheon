@@ -95,7 +95,7 @@ constexpr std::int64_t kLlmMaxNewTokens = 256;
 constexpr std::int64_t kLlmMinNewTokens = 8;
 
 // The fixed prompt the scored LLM loop generates from — the DD's "Paris"
-// check, and the exact call the Nivedellir smoke proved on the pack's IR
+// check, and the exact call the smoke run on the Intel NPU machine proved on the pack's IR
 // (LLMPipeline(dir, "NPU"), then generate("The capital of France is",
 // max_new_tokens=N)). A fixed prompt keeps windows deterministic (§8); GenAI
 // tokenizes it internally (CPU) and applies the model dir's chat template, as
@@ -201,7 +201,7 @@ public:
         unload();
 
 #if defined(Q_OS_WIN)
-        // AP-5 finding 3: on the standard SDK-archive install openvino.dll (and
+        // On the standard SDK-archive install openvino.dll (and
         // openvino_genai.dll) import tbb12.dll, which lives under
         // runtime/3rdparty/tbb/ — NOT flat beside openvino.dll. This process
         // runs SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS), so
@@ -368,10 +368,10 @@ private:
     Library &cApi() { return *m_cApi; }
 
 #if defined(Q_OS_WIN)
-    // AP-5 finding 3: makes the standard Windows SDK-archive install loadable.
+    // Makes the standard Windows SDK-archive install loadable.
     // The flat (pip-style) layout needs nothing — tbb12.dll sits beside
     // openvino.dll and the OS loader's LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR finds
-    // it (SMOKE: Nivedellir's pip-style runtime folder uses this; confirm the
+    // it (SMOKE: the Intel NPU machine's pip-style runtime folder uses this; confirm the
     // flat layout still loads after this change). On the SDK-archive layout
     // m_runtimePath = <...>/runtime/bin/intel64/Release and tbb12.dll is three
     // levels up under 3rdparty — probe the two known archive locations by
@@ -510,7 +510,7 @@ private:
     // cache directory (§5.1) — never via files.first() ordering, which cannot
     // identify the decoder among the multi-file LLM pack.
     // SMOKE: the decoder file name inside model.dir ("openvino_model.xml") from
-    // the pack inspection; confirm the actual IR file name on Nivedellir.
+    // the pack inspection; confirm the actual IR file name on the Intel NPU machine.
     static QString llmDecoderPath(const LoadedModel &model)
     {
         if (model.dir.isEmpty())
@@ -535,7 +535,7 @@ private:
             // the LLM means lazily loading the GenAI C runtime (openvino_genai_c)
             // and creating LLMPipeline(model.dir, "NPU") — the decoder is NEVER
             // read/compiled via the C API here: LLMPipeline re-loads it from
-            // model.dir, and a 631 MB read_model for nothing (AP-5 7b) would
+            // model.dir, and a 631 MB read_model for nothing would
             // only slow the load. The error strings are captured through locals
             // so a null `error` (runWindow allows it) never dereferences.
             QString innerError;
@@ -700,9 +700,9 @@ private:
     // (openvino_genai.dll / libopenvino_genai.so + openvino.dll) bind; the
     // C++ core is NOT loaded separately (the OS loader pulls it in
     // transitively). On any failure nothing is half-installed.
-    // SMOKE: the C DLL is present flat beside openvino.dll on Nivedellir (the
+    // SMOKE: the C DLL is present flat beside openvino.dll on the Intel NPU machine (the
     // SDK archive layout; the pip wheel ships only the C++ DLL) — already
-    // copied to C:\Users\davek\syntheon-smoke\runtime\.
+    // copied to the staged GenAI runtime folder.
     bool loadGenAi(QString *error)
     {
         if (m_genAi)
@@ -738,8 +738,8 @@ private:
     // an odd count with INVALID_C_PARAM and divides by 2; with 2 it would read
     // only pair 0 (NPUW_DEVICES="NPU") and silently DROP
     // NPUW_FALLBACK_EXEC="false" — the EC-P9 guard's first layer (GenAI THROWS
-    // on a VCL/compile/exec failure instead of silently falling back to CPU;
-    // AP-5 finding 1). The generation config is created once per pipeline:
+    // on a VCL/compile/exec failure instead of silently falling back to CPU).
+    // The generation config is created once per pipeline:
     // max_new_tokens only; GenAI resolves the rest from the dir's
     // generation_config.json. Runs the fail-closed CPU-fallback guard after
     // creation.
@@ -779,7 +779,7 @@ private:
     // so GenAI THROWS on a VCL/compile/exec failure instead of silently
     // falling back to CPU; (2) this guard — GenAI's LLMPipeline does not
     // expose EXECUTION_DEVICES (verified against the 2026.4.1 headers: the
-    // compiled model is internal — SMOKE: confirm on Nivedellir; if a future
+    // compiled model is internal — SMOKE: confirm on the Intel NPU machine; if a future
     // GenAI exposes a device property, prefer it). It checks exactly what CAN
     // be verified: the pipeline was just created with device "NPU"
     // (createLlmPipeline) AND the OpenVINO core reports an NPU device
@@ -834,7 +834,7 @@ private:
     // call at the deadline or a cancel; GenAI stops each call at EOS or the
     // 256-token bound. llm.tps basis = GenAI's OWN throughput: Σ
     // num_generation_tokens ÷ Σ generate_duration, accumulated per call in
-    // C++ (AP-5 finding 2: perf_metrics_add_in_place sums the token count but
+    // C++ (perf_metrics_add_in_place sums the token count but
     // MEANS the per-call generate durations — PerfMetrics::operator+ appends
     // durations to a vector and get_generate_duration divides by K, so folding
     // it inflates llm.tps by K× across K calls). Each call's metrics are read
@@ -847,7 +847,7 @@ private:
     // naturally-EOS'd call produced fewer than the §5.3 floor (EOS-on-step-1
     // fails closed), and there was real generate time — the workload layer
     // turns valid <= 0 into an Error, never a scored rate. A cancel that races
-    // a failing call is a Stop, not an engine failure (AP-5 finding 4): the
+    // a failing call is a Stop, not an engine failure: the
     // loop breaks and returns true with a truncated span, and the workload
     // layer's post-window Stop poll reports WorkloadStatus::Cancelled
     // (workloads.cpp:45), never an Error. The median-of-3 window structure in
@@ -879,7 +879,7 @@ private:
                 // A cancel that raced the failing call (the streamer returned
                 // Cancel, or the caller's predicate fired) is a clean break —
                 // truncated span, true — so the workload layer reports
-                // Cancelled, never an Error (AP-5 finding 4a).
+                // Cancelled, never an Error.
                 if (ctl.stopped == 2 || (cancelled && cancelled()))
                     break;
                 return failWith(QStringLiteral("LLM generation failed"), error);
@@ -894,7 +894,7 @@ private:
                 return failWith(QStringLiteral("failed to read LLM perf metrics"), error);
             }
             // Per-call accounting, fail closed: a non-OK read is a window
-            // failure, never a folded zero (AP-5 finding 4b).
+            // failure, never a folded zero.
             std::size_t callTokens = 0;
             const int tokenStatus = m_genAiApi.perfNumGenerationTokens(m, &callTokens);
             float callGenMs = 0.0f, sd = 0.0f;
@@ -916,7 +916,7 @@ private:
             }
             totalTokens += callTokens;
             totalGenMs += double(callGenMs);
-            m_genAiApi.perfMetricsFree(m);   // the per-call metrics are freed on every path (AP-5 finding 4c)
+            m_genAiApi.perfMetricsFree(m);   // the per-call metrics are freed on every path
             m_genAiApi.resultsFree(results);
         }
         m_pendingCancelled = {};
@@ -1005,7 +1005,7 @@ private:
     OpenVinoApi m_api;
     // Declared FIRST so it is destroyed LAST (C++ destroys members in reverse
     // declaration order): tbb12.dll must stay loaded while m_core/m_genAi are
-    // still live, and must outlive them in unload/destruction (AP-5 finding 3).
+    // still live, and must outlive them in unload/destruction.
     std::unique_ptr<Library> m_tbb;     // tbb12.dll (SDK-archive layout, Windows only)
     std::unique_ptr<Library> m_core;    // the C++ runtime (kept loaded as a dependency)
     std::unique_ptr<Library> m_cApi;    // the C API (ov_* symbols resolved from here)

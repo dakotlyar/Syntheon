@@ -58,7 +58,7 @@ struct TableBlock {
     // the title.
     QString summary;
     // Text columns drawn left-aligned in the body font, as the first column is (the GPU page's APIs and Render setup tables,
-    // as the mockup draws them; Zeb D4). Empty by default: every other column is a right-aligned number.
+    // as the mockup draws them). Empty by default: every other column is a right-aligned number.
     QVector<int> leftColumns;
     // The columns that give way first on a narrow table (the APIs table's Driver and Note): the others keep their one-line
     // width while these wrap, and they take the spare room on a wide one. Empty by default: the first column does, as before.
@@ -129,7 +129,7 @@ struct LineChartBlock {
     bool sortByX = false;
     // The filled dot every chart draws on its last point goes on the
     // series' point at this x instead (the RAM loaded-latency chart, drawn
-    // by bandwidth: on its scored full-load point, AP-5 L1). Unset: the
+    // by bandwidth: on its scored full-load point). Unset: the
     // last point, as before.
     std::optional<double> filledAt;
     // AsStored by default: every chart as before.

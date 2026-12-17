@@ -185,7 +185,7 @@ struct Orchestrator::Shared {
                 return;
             const auto now = Clock::now();
             // Throttled while nothing but the fraction changes; a new stage
-            // or part always gets through (AP-5 L3).
+            // or part always gets through.
             if (stage == lastStage && part == lastPart && fraction < 1.0 && now - lastProgress < config.progressInterval)
                 return;
             lastProgress = now;
@@ -301,7 +301,7 @@ public:
     }
 
     // After run() returns: delete the scratch folder and its registration.
-    // AP5-R2-2: the test may have replaced the folder with a link; only the
+    // The test may have replaced the folder with a link; only the
     // exact <root>/syntheon-<uuid>/<test> folder is deleted, and never by
     // following a link.
     void cleanup()

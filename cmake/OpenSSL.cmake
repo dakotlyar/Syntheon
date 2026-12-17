@@ -19,7 +19,7 @@
 # All with the hardened minimal options of P17. Two small Windows patches are
 # applied on every target: the armcap override (D5,
 # cmake/openssl/patch-win-armcap.cmake) and the uninitialised registry handle
-# in get_windows_regdirs (AP-5 L9, cmake/openssl/patch-win-defaults.cmake).
+# in get_windows_regdirs (cmake/openssl/patch-win-defaults.cmake).
 #
 # The build is installed into SYNTHEON_OPENSSL_ROOT (default <build>/openssl)
 # with a stamp file naming everything that went into it. A configure that

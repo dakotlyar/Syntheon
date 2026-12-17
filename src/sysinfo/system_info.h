@@ -135,7 +135,7 @@ struct SystemInfo {
     bool emulated = false;  // D9: x64 build running emulated on ARM64 Windows
     QString nativeArch;     // the machine's own architecture when emulated
 
-    // History's "Machine" column and the header strip: "Knowhere · ASUS TUF
+    // History's "Machine" column and the header strip: "my-pc · ASUS TUF
     // Gaming A14" (host name + maker and family/model).
     QString machineLabel() const;
     QJsonObject toJson() const;

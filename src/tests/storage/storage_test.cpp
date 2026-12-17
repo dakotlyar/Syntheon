@@ -844,7 +844,7 @@ StorageTest::StorageTest()
     m_info.summary = QStringLiteral("Sequential and random read/write, latency, mixed");
     m_info.colorToken = QStringLiteral("t-sto");
     // 1: this is the real measurement (replaces the stub). The formula's
-    // anchors are frozen at Tiamat's NVMe (task 13), so formulaVersion is 1.
+    // anchors are frozen at the storage anchor machine's NVMe (task 13), so formulaVersion is 1.
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
     // D15: every run runs all six; none is selectable.

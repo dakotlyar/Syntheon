@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Warming the chase core before a latency measurement (checkpoint 3, Zeb's
+// Warming the chase core before a latency measurement (checkpoint 3,
 // Defect A). A core that has been idle doesn't reach its top clock at once:
-// on Tiamat (amd-pstate-epp, powersave, EPP balance_performance) a chase
+// on the 16-core desktop (amd-pstate-epp, powersave, EPP balance_performance) a chase
 // started on an idle core runs at ~4.38 GHz for about 1.1 s, then the clock
 // climbs to 5.7 GHz within ~200 ms, so the first grid points read 0.915 ns
 // instead of 0.70. The rate is steady on that 4.38 GHz plateau (about the

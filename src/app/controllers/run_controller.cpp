@@ -48,7 +48,7 @@ private:
     // Snapshot the Settings/Storage-backed NPU values by value on the UI thread:
     // QSettings (SettingsStore) and Storage are reentrant-not-threadsafe, and
     // refreshProbes() builds this context on worker threads — reading them here
-    // would cross threads (AP-5 6a). The SnapshotProbeContext pattern.
+    // would cross threads. The SnapshotProbeContext pattern.
     QString m_npuModelsBaseUrl;
     QString m_npuCacheRoot;
 };
@@ -65,7 +65,7 @@ QString preconditionState(Precondition::State s)
 
 Orchestrator::Config withPrivileged(Orchestrator::Config c, AppController &app)
 {
-    // AP5-R2-8: the orchestrator always gets a privileged backend; without one
+    // The orchestrator always gets a privileged backend; without one
     // tests would get an Unavailable stand-in silently.
     c.privileged = &app.privileged();
     Q_ASSERT(c.privileged);
@@ -121,7 +121,7 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
     // Start is offered only once probing and startup recovery are done.
     connect(this, &RunController::probingChanged, this, &RunController::startabilityChanged);
     connect(&m_storageController, &StorageController::lockedChanged, this, &RunController::startabilityChanged);
-    // AP-5 #9a: the privileged helper dying mid-run stops the run (saved as
+    // The privileged helper dying mid-run stops the run (saved as
     // Stopped, D3); the Retry / Quit dialog (D1) then blocks the window.
     connect(&m_app, &AppController::authChanged, this, [this] {
         if (m_app.authStateName() == QLatin1StringView("failed") && running()) {
@@ -466,7 +466,7 @@ void RunController::refreshProbes()
         ITest *test = t.get();
         // Snapshot the Settings/Storage-backed NPU values on the UI thread; the
         // worker reads only the by-value copies in AppProbeContext (QSettings is
-        // reentrant-not-threadsafe, AP-5 6a).
+        // reentrant-not-threadsafe).
         const QString npuBaseUrl = m_settings.npuModelsBaseUrl();
         const QString npuCacheRoot = m_storage.dataDir();
         m_probePool.start([this, id, test, snapshot, ops, npuBaseUrl, npuCacheRoot] {

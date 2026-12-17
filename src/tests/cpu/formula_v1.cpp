@@ -7,7 +7,7 @@ namespace sb::cpu::formula_v1 {
 
 const QVector<GeometricGroup> &groups()
 {
-    // The frozen anchors (see the header): Knowhere's calibration, 2026-10-18.
+    // The frozen anchors (see the header): the CPU anchor machine's calibration, 2026-10-18.
     static const QVector<GeometricGroup> g = {
         {QStringLiteral("int"), 0.25, {{QStringLiteral("int.rate"), 158000, 1.0}}},
         {QStringLiteral("fp"), 0.25, {{QStringLiteral("fp.rate"), 149000, 0.8}, {QStringLiteral("fp.primes"), 17300, 0.2}}},

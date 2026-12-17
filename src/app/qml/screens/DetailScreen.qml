@@ -48,7 +48,7 @@ ScreenFrame {
                     radius: 15
                     color: tab.active ? Theme.accentSoft : "transparent"
                     border.color: tab.active ? Theme.accent : Theme.line
-                    // The keyboard focus ring (Zeb D2), just outside the chip so an active chip's own border still reads.
+                    // The keyboard focus ring, just outside the chip so an active chip's own border still reads.
                     Rectangle {
                         objectName: "focusRing"
                         anchors.fill: parent

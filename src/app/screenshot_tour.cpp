@@ -141,7 +141,7 @@ void ScreenshotTour::seedRuns(int n)
         r.startedAt = QDateTime::currentDateTimeUtc().addDays(-(n - i) * 3);
         r.finishedAt = r.startedAt.addSecs(900);
         r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
-        r.system.machineLabel = QStringLiteral("Knowhere · ASUS TUF Gaming A14");
+        r.system.machineLabel = QStringLiteral("Example laptop");
         for (const QString &id : {QStringLiteral("cpu"), QStringLiteral("ram"), QStringLiteral("storage")}) {
             if (i == 1 && id != QLatin1StringView("cpu"))
                 continue;
@@ -209,7 +209,7 @@ void ScreenshotTour::seedBatteryRun()
     r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-3600);
     r.finishedAt = r.startedAt.addSecs(402 * 60);
     r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
-    r.system.machineLabel = QStringLiteral("Knowhere · ASUS TUF Gaming A14");
+    r.system.machineLabel = QStringLiteral("Example laptop");
     TestResult t;
     t.testId = QStringLiteral("battery");
     t.status = Status::Ok;

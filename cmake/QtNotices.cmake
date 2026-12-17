@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The parts of THIRD-PARTY-NOTICES.txt (D11) that come with Qt's deployment
-# (AP-5 M3): the third-party code compiled into the Qt libraries and plugins
+# The parts of THIRD-PARTY-NOTICES.txt (D11) that come with Qt's deployment:
+# the third-party code compiled into the Qt libraries and plugins
 # Syntheon ships (PCRE2, HarfBuzz, libpng, libjpeg, md4c, double-conversion,
 # the FreeType-derived rasteriser, …), read from Qt's own SBOM
 # (<Qt prefix>/sbom/<module>-<version>.spdx.json) for the modules the packages

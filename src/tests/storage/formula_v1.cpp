@@ -5,7 +5,7 @@ namespace sb::storage::formula_v1 {
 
 namespace {
 
-// The anchors (§11), FROZEN at Tiamat's NVMe = 1,000 (task 13, 5 re-runs of
+// The anchors (§11), FROZEN at the storage anchor machine's NVMe = 1,000 (task 13, 5 re-runs of
 // build 3b95234, 2026-11-13). Never change one without bumping formulaVersion.
 constexpr double kSeqQ8 = 3302.156912;     // MB/s, seq1m_q8t1.read
 constexpr double kSeqQ1 = 2628.727170;     // MB/s, seq1m_q1t1.read

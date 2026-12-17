@@ -2,7 +2,7 @@
 #pragma once
 
 // Vulkan implicit-layer manifests and which of them are really loaded (Phase 4a
-// design §4.4, Antilles' rule: warn only about layers actually active in the
+// design §4.4, the rule: warn only about layers actually active in the
 // worker process). Pure and Qt-free; vk_context.cpp supplies the manifests (the
 // loader's folders on Linux, the HKLM/HKCU ImplicitLayers registry values on
 // Windows) and the loaded modules (/proc/self/maps, EnumProcessModules).

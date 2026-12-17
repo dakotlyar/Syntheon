@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Particles scene's exponential height fog (Phase 4a design §6.4; D2,
-// Zeb's window checks): applied by each surface that is drawn, by its own
+// found in window checks): applied by each surface that is drawn, by its own
 // distance, never by the depth buffer in a post pass. The sky and the ground
 // blend toward the fog colour; the additive particles are attenuated by the
 // transmittance along their own view ray (the fog's in-scatter is already in

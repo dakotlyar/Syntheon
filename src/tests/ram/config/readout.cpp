@@ -42,7 +42,7 @@ QString ranksText(const QVector<int> &ranks)
     return distinct.join(QLatin1Char('/'));
 }
 
-// A field of config.module.N: never the separator itself (AP-5 L5).
+// A field of config.module.N: never the separator itself.
 QString moduleField(const QString &s)
 {
     if (s.isEmpty())
@@ -98,7 +98,7 @@ MemoryReadout memoryReadout(const SystemSnapshot &system, bool windows)
     double total = 0;
     int width = 0;
     bool widthKnown = true;
-    // Decision 4 (Dave, 2026-10-20; AP-5 M3, M2): socketed modules (DIMM,
+    // Decision 4 (Dave, 2026-10-20): socketed modules (DIMM,
     // SODIMM) share their channel, so the bus is as wide as the channels
     // that hold one, each as wide as its widest module. Soldered memory
     // (LPDDR, "Row Of Chips") is listed per device or sub-channel, so its

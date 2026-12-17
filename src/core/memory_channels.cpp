@@ -12,7 +12,7 @@ namespace {
 
 // What comes before the channel or DIMM part, when it names a socket or a
 // memory controller ("P0", "CPU1", "Socket0", "Controller1", also with a
-// space: "NODE 0", "CPU 1"; AP-5 round 4 L1), as "NODE0": other prefixes
+// space: "NODE 0", "CPU 1"), as "NODE0": other prefixes
 // (board jumpers like "J1_") would split one channel in two.
 QString socketPrefix(const QString &before)
 {
@@ -45,7 +45,7 @@ QString memoryChannelKey(const QString &bankLocator, const QString &locator)
         if (const auto m = dimm.match(where); m.hasMatch()) {
             // The socket can come before "DIMM" ("CPU1_DIMM_A1", "P2-DIMMA1")
             // or inside it ("DIMM_P1_A0"); in "DIMM_P1" the P is the slot's
-            // letter, not a socket (AP-5 round 4 L2).
+            // letter, not a socket.
             QString socket = socketPrefix(where.left(m.capturedStart()));
             if (!m.captured(1).isEmpty())
                 socket += QLatin1Char(' ') + m.captured(1).toUpper();

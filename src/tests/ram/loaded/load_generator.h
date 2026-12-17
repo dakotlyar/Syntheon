@@ -19,10 +19,10 @@
 // (so its clock has ramped up), then time 10^6 iterations of the spin loop
 // (spin.h) three times, keeping the fastest (a preemption only adds time);
 // the levels' delays in ns per 4 KiB become iterations from that.
-// Known limit (AP-5 L4): the timing is taken on one core while the others
+// Known limit: the timing is taken on one core while the others
 // are parked, so at a boosted clock; under full load all-core clocks are
 // lower, an iteration takes longer, and the real delays come out longer
-// than nominal by about the ratio of the two clocks (on Tiamat, a 5.x GHz
+// than nominal by about the ratio of the two clocks (on the 16-core desktop, a 5.x GHz
 // single-core boost against a lower all-core clock). The levels are
 // therefore "nominal ns", the same calibration on every run of a machine;
 // the curve's x axis is the measured load bandwidth, not the delay, so

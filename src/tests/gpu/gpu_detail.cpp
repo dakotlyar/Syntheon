@@ -221,7 +221,7 @@ Failure failureOf(const QString &statusReason)
     return {m.captured(1), m.captured(2), m.captured(3), true};
 }
 
-// What follows "<name> failed during " in a sub-test's reason, or "<name> failed in " in a run stored before Zeb Z1 (so old
+// What follows "<name> failed during " in a sub-test's reason, or "<name> failed in " in a run stored by earlier builds (so old
 // runs stay readable); nullopt when the reason isn't about this name.
 std::optional<QString> afterFailed(const QString &reason, const QString &name)
 {
@@ -268,8 +268,8 @@ QString failedWorkload(const TestResult &r, ApiId a)
 }
 
 // A cell with no number for an API that errored: "Error" in the workload it failed in, "—" in the ones it never ran
-// (Zeb nit: as a failed Direct2D's cells). An API that failed at start-up ran nothing, so every cell reads "Error" (AP-5 L2,
-// as before), and so does an older run that doesn't say where.
+// (as a failed Direct2D's cells). An API that failed at start-up ran nothing, so every cell reads "Error"
+// (as before), and so does an older run that doesn't say where.
 QString missingCell(const TestResult &r, ApiId a, const QString &workload)
 {
     if (!errored(r, apiKey(a)))
@@ -278,7 +278,7 @@ QString missingCell(const TestResult &r, ApiId a, const QString &workload)
     return where.isEmpty() || where == workload || where == QLatin1StringView("start-up") ? QStringLiteral("Error") : kDash;
 }
 
-// " (why)" after a sentence, or ": why" when the reason has parentheses of its own (Zeb nit: no
+// " (why)" after a sentence, or ": why" when the reason has parentheses of its own (no
 // "(too few frames to measure (19))").
 QString becauseOf(const QString &why)
 {
@@ -296,7 +296,7 @@ TableBlock table(const QStringList &columns)
 
 DetailLayout GpuTest::detail(const TestResult &r) const
 {
-    // §12, AP-5 L8/L1: an old v0 stub run renders through its stored labels, as before task 34. It is told apart by what
+    // §12: an old v0 stub run renders through its stored labels, as before task 34. It is told apart by what
     // it lacks and has: no real run's finish() leaves out `gpu.name`, and a stub's metrics are all there is to show. An
     // orchestrator exception or an Interrupted run has no metrics at all, so it keeps this page and says why in the Warn
     // note at the top.
@@ -304,7 +304,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
         && std::none_of(kApis.begin(), kApis.end(), [&](ApiId a) { return r.metric(apiStatusKey(apiKey(a), u"status")); }))
         return genericDetailLayout(r);
     DetailLayout d;
-    // AP-5 M1: a result with no metrics that was never measured (not available before the probe, or not run) has no GPU
+    // A result with no metrics that was never measured (not available before the probe, or not run) has no GPU
     // page to show; its state and reason are the page, as the generic layout showed them (withNotAvailableState turns the
     // N/A one into the NaStateBlock).
     if (r.metrics.isEmpty() && (r.status == Status::NotAvailable || r.status == Status::NotRun)) {
@@ -598,7 +598,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
         rows.append({nativePathKey(NativePath::QtRaster), nativePathName(NativePath::QtRaster), QStringLiteral("CPU path, scored")});
         TableBlock t = table({QStringLiteral("API"), QStringLiteral("Status"), QStringLiteral("Version"), QStringLiteral("Driver"),
                               QStringLiteral("Present"), QStringLiteral("Note")});
-        // Text, left-aligned as the mockup draws it; Driver and Note wrap before API, Version and Present (Zeb D4).
+        // Text, left-aligned as the mockup draws it; Driver and Note wrap before API, Version and Present.
         t.leftColumns = {1, 2, 3, 4, 5};
         t.wrapColumns = {3, 5};
         int ok = 0, error = 0, na = 0, stoppedRows = 0;
@@ -636,7 +636,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
             if (na)
                 counts << QStringLiteral("%1 N/A").arg(na);
             if (stoppedRows)
-                counts << QStringLiteral("%1 Stopped").arg(stoppedRows);  // the counts add up to the rows (AP-5 L4)
+                counts << QStringLiteral("%1 Stopped").arg(stoppedRows);  // the counts add up to the rows
             t.summary = counts.join(QStringLiteral(" · "));
             d.blocks.append({QStringLiteral("APIs"), t});
         }
@@ -657,7 +657,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                 if (const QString v = text(r, QLatin1StringView(k)); !v.isEmpty())
                     detail << v;
             }
-            // One set of parentheses (Zeb nit): a name that ends in its driver's tag ("… (RADV STRIX_HALO)") takes the details inside it.
+            // One set of parentheses: a name that ends in its driver's tag ("… (RADV STRIX_HALO)") takes the details inside it.
             QString row = gpuName;
             if (!detail.isEmpty()) {
                 if (row.endsWith(QLatin1Char(')')) && row.contains(QStringLiteral(" (")))
@@ -710,7 +710,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                                            : QStringLiteral("Rendered at %1 (%2 per frame), so FPS isn't comparable with 100%.").arg(at, renderSize),
                                        Tone::Warn}});
     }
-    // Scaled to fit at 100% (Dave, AP-5 M1): no note. The render size is unchanged (only the present pass scales down), so
+    // Scaled to fit at 100% (Dave): no note. The render size is unchanged (only the present pass scales down), so
     // the FPS is comparable; the Render KPI already says "scaled to fit".
     if (r.status == Status::Partial) {
         QString note;
@@ -725,7 +725,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
             note = r.statusReason.startsWith(QStringLiteral("No GPU score")) ? r.statusReason : QStringLiteral("No GPU score: %1").arg(r.statusReason);
         d.blocks.append({{}, NoteBlock{note, Tone::Warn}});
     } else if (r.status == Status::Error) {
-        // AP-5 L5: an Error run says why at the top (nothing else on the page does).
+        // An Error run says why at the top (nothing else on the page does).
         QString note;
         if (failure.matched && failure.drew())
             note = QStringLiteral("No GPU score: %1 %2.").arg(failure.api, failure.why);
@@ -739,7 +739,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                                                            : QStringLiteral("Stopped before the end: the parts that finished are shown, without scores."),
                                        Tone::Warn}});
     } else if (r.status == Status::TimedOut || r.status == Status::Interrupted) {
-        // AP-5 L1: with nothing measured there are no parts to show, so the reason alone is the note.
+        // With nothing measured there are no parts to show, so the reason alone is the note.
         const bool nothing = r.metrics.isEmpty();  // gpu.name is a metric, so no metrics means no name either
         d.blocks.append({{}, NoteBlock{nothing && !r.statusReason.isEmpty()
                                            ? QStringLiteral("No GPU score: %1.").arg(r.statusReason)
@@ -747,7 +747,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                                        Tone::Warn}});
     }
     if (errored(r, nativePathKey(NativePath::Direct2D))) {
-        // §15's sentence only (AP-5 L6): the stored note also holds the ready note and the worker's warnings, joined by " · ".
+        // §15's sentence only: the stored note also holds the ready note and the worker's warnings, joined by " · ".
         const QString n = text(r, apiStatusKey(nativePathKey(NativePath::Direct2D), u"note"));
         const qsizetype at = n.indexOf(QStringLiteral("Direct2D failed during "));
         if (at >= 0) {

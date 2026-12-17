@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A Windows executable's DependentLoadFlags (the /DEPENDENTLOADFLAG linker
 option): the DLL search the loader uses for its import table, read from the
-PE load-configuration directory (Phase 2 §5.5, P17, AP-5 L3).
+PE load-configuration directory (Phase 2 §5.5, P17).
 
     pe-loadflags.py <exe> --expect 0xA00
 

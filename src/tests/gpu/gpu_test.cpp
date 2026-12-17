@@ -304,8 +304,8 @@ QString naReason(const std::vector<ApiRun> &apis)
     return reasons.isEmpty() ? QStringLiteral("No GPU with Vulkan, DirectX or OpenGL found") : reasons.join(QStringLiteral("; "));
 }
 
-// Where an API failed, for the reasons: "during start-up" (its worker never got ready, AP-5 L3) or "during <workload>"
-// (Zeb Z1: one wording; the Detail page still reads the "failed in <workload>" of runs stored before).
+// Where an API failed, for the reasons: "during start-up" (its worker never got ready) or "during <workload>"
+// (One wording; the Detail page still reads the "failed in <workload>" of runs stored before).
 const QString kStartUp = QStringLiteral("start-up");
 QString failedWhere(const QString &workload)
 {
@@ -313,7 +313,7 @@ QString failedWhere(const QString &workload)
 }
 
 // Whether the Direct2D path runs on this GPU (§7.1): where the probe says it is available (Windows), or by the dev hook.
-// The run and the queue's estimate both ask this, so the start line and the picker agree (AP-5 nit).
+// The run and the queue's estimate both ask this, so the start line and the picker agree.
 bool d2dRuns(const GpuEntry &g)
 {
     if (fakeD2d())
@@ -346,7 +346,7 @@ private:
     {
         a.errored = true;
         a.active = false;
-        // The workload stays with the API (AP-5 nit: the APIs table's note for every errored API, not only the first one,
+        // The workload stays with the API (the APIs table's note for every errored API, not only the first one,
         // which the sub-test's reason names): "Error: failed during Shading: <reason>"; a signature outlier's reason
         // already names it ("drew Particles differently from Vulkan …").
         a.status = reason.startsWith(QLatin1StringView("drew ")) ? QStringLiteral("Error: ") + reason
@@ -363,7 +363,7 @@ private:
     // §15: log Warning "OpenGL failed during Shading: the GPU driver reset; continuing with the next API".
     void logFailure(const ApiRun &a, const QString &workload, const QString &reason)
     {
-        // The native paths still run after the last 3D API fails, so there is always something to continue with (AP-5 nit).
+        // The native paths still run after the last 3D API fails, so there is always something to continue with.
         const bool others = std::any_of(m_apis.begin(), m_apis.end(), [&](const ApiRun &o) { return o.active && o.id != a.id; });
         m_ctx.log(LogLevel::Warning, QStringLiteral("%1 failed during %2: %3%4")
                                          .arg(apiName(a.id), workload, reason,
@@ -630,7 +630,7 @@ TestResult GpuRun::run()
             break;
         case ClientOutcome::Status::Failed:
             fail(a, kStartUp, ready.reason);
-            logFailure(a, kStartUp, ready.reason);  // Zeb Z2: §15's Warning, as for a failure in a workload and for the native paths
+            logFailure(a, kStartUp, ready.reason);  // §15's Warning, as for a failure in a workload and for the native paths
             break;
         }
     }
@@ -710,7 +710,7 @@ TestResult GpuRun::run()
                 done += windows;
         }
         if (!stopped) {
-            logWorkload(work);  // before the outlier's Error line, so the numbers lead (AP-5 nit)
+            logWorkload(work);  // before the outlier's Error line, so the numbers lead
             compareSignatures(item, plan);
         }
     }

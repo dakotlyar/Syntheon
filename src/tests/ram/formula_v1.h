@@ -20,8 +20,8 @@
 // Whether the L3 counts is read from the stored cache.levels (scoresL3), so
 // score() stays a pure function of the result.
 //
-// The anchors (calibration, task 14; Dave, 2026-10-20: Tiamat = 1,000, not
-// Knowhere): the median of 5 RAM runs on Tiamat (AMD Ryzen 9 9950X3D,
+// The anchors (calibration, task 14; Dave, 2026-10-20: the 16-core desktop = 1,000, not
+// the 12-core laptop): the median of 5 RAM runs on the desktop (AMD Ryzen 9 9950X3D,
 // CachyOS, DDR5-6000 EXPO 2 x 16 GB 2R, 128-bit), rounded to 3 significant
 // figures. Release build of 8c95648 (the app, through the screenshot tour,
 // which Dave approved; no measurement hook), 2026-10-20 23:43-00:09 UTC, 2

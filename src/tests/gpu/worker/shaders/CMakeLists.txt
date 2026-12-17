@@ -50,7 +50,7 @@ endif()
 
 # The compilers' versions, for the GPU test's `shaders` metric (§10): the first version in `dxc.exe -version` /
 # the banner of `fxc.exe /?`, matched by `regex`; "unknown" when the tool doesn't say. dxc: the first x.y.z
-# ("dxcompiler.dll: 1.8 - 1.8.2505.1" -> 1.8.2505, AP-5 nit); fxc: the first x.y ("Shader Compiler 10.1", before the
+# ("dxcompiler.dll: 1.8 - 1.8.2505.1" -> 1.8.2505); fxc: the first x.y ("Shader Compiler 10.1", before the
 # banner's D3DCompiler path, whose SDK folder "10.0.22621.0" must not match).
 function(_syntheon_tool_version out regex exe)
     execute_process(COMMAND "${exe}" ${ARGN} OUTPUT_VARIABLE _o ERROR_VARIABLE _e RESULT_VARIABLE _rc TIMEOUT 30)

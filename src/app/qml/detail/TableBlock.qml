@@ -33,13 +33,13 @@ Box {
     function isBold(row, c) {
         return boldRows.indexOf(row) >= 0 || boldCells.some(p => p[0] === c && p[1] === row)
     }
-    // Text columns: left-aligned in the body font, as the first one (Zeb D4: the GPU page's APIs table).
+    // Text columns: left-aligned in the body font, as the first one (the GPU page's APIs table).
     readonly property var leftColumns: block && block.leftColumns ? block.leftColumns : []
     function isText(c) { return c === 0 || leftColumns.indexOf(c) >= 0 }
     // The columns that wrap first on a narrow table and take the spare room on a wide one (empty: the first column).
     readonly property var wrapColumns: block && block.wrapColumns ? block.wrapColumns : []
 
-    // Whether the table's rows exist: a collapsed table builds, measures and wraps nothing (AP-5 L2).
+    // Whether the table's rows exist: a collapsed table builds, measures and wraps nothing.
     readonly property bool open: !collapsible || expanded
     implicitHeight: content.implicitHeight
     clip: true
@@ -66,16 +66,16 @@ Box {
             w = Math.max(w, metrics.advanceWidth(line) + spacing * line.length)
         return Math.ceil(w) + 2
     }
-    // Cells are wrapped here, not by Qt (Zeb C1, Defect B): Qt's line
+    // Cells are wrapped here, not by Qt (Defect B): Qt's line
     // breaking also breaks after "/" and "-" ("GB/|s", "SUB-|SCORE"), and
     // stopping it with an invisible joiner needed a glyph no bundled font
     // has. A cell's tokens are its space-separated words; only a long token
     // (an identifier like "Controller0-ChannelA-DIMM0") may also break after
     // its hyphens (N1); underscores never (N2). Both the column sizing and
-    // the wrapping use these tokens (AP-5 L6).
+    // the wrapping use these tokens.
     readonly property int longToken: 16
     // Tokens per line and widths per text and font, kept across the many
-    // re-wraps of a resize (AP-5 round 4 L8; plain memos, the same results).
+    // re-wraps of a resize (plain memos, the same results).
     readonly property var memo: ({ tokens: new Map(), widths: new Map() })
     function tokens(line) {
         const key = String(line)
@@ -130,8 +130,8 @@ Box {
     }
     // A cell's text for `width`: its own line breaks kept, each line filled
     // greedily with whole tokens. A token wider than the column on its own (a
-    // part number at 760 px, Zeb D1) is split by characters; only that token
-    // (AP-5 round 4 M1: not "G.Sk|ill" beside it).
+    // part number at 760 px) is split by characters; only that token
+    // (not "G.Sk|ill" beside it).
     function wrapped(text, width, metrics, spacing) {
         const lines = []
         for (const line of String(text).split("\n")) {
@@ -166,7 +166,7 @@ Box {
         return lines.join("\n")
     }
     // The metrics a cell is drawn with: body (first column) or data, DemiBold
-    // in a bold row (AP-5 round 4 M2: sized as drawn).
+    // in a bold row (sized as drawn).
     function cellMetrics(row, c) {
         const bold = isBold(row, c)
         return isText(c) ? (bold ? bodyBoldMetrics : bodyMetrics) : (bold ? dataBoldMetrics : dataMetrics)
@@ -224,7 +224,7 @@ Box {
             w[wrap.length > 0 ? wrap[wrap.length - 1] : 0] += available - total  // the first (or last wrap) column takes the spare room
             return w
         }
-        // Wrap columns (Zeb D4): the other columns keep one line for every cell (their headers may wrap at a space), and
+        // Wrap columns: the other columns keep one line for every cell (their headers may wrap at a space), and
         // the wrap columns share what is left, each at least its widest word, in proportion to what each still wants.
         if (wrap.length > 0) {
             for (const fixedNeeds of [need, compactNeeds]) {
@@ -254,13 +254,13 @@ Box {
             return w
         }
         const rest = total - need[0]
-        // ...down to 30%, but never below its widest word (AP-5 L6).
+        // ...down to 30%, but never below its widest word.
         const first = Math.max(wordNeeds[0], Math.min(need[0], available * 0.3))
         if (first + rest <= available)
             return [available - rest].concat(need.slice(1))
         // Every column gets its widest word, and the room left is shared in
         // proportion to what each still wants, so cells wrap between words
-        // (Zeb D1: "G.Skil|l", "TYP|E" at 760 px)...
+        // ("G.Skil|l", "TYP|E" at 760 px)...
         const words = wordNeeds
         const wordTotal = words.reduce((a, b) => a + b, 0)
         if (wordTotal <= available) {
@@ -272,7 +272,7 @@ Box {
         // ...and when even the widest words don't fit, only the widest
         // ones break: every column keeps its widest word up to a common cap,
         // set so the columns fill the width (a long part number wraps
-        // mid-word, "DDR5" and "SIZE" stay whole; Zeb N1).
+        // mid-word, "DDR5" and "SIZE" stay whole).
         const sorted = words.slice().sort((a, b) => a - b)
         let cap = available / n
         let used = 0
@@ -325,7 +325,7 @@ Box {
                 border.width: 1.5
             }
             // The summary elides first: the title keeps its width up to what is left after the chevron and the two gaps, the
-            // summary takes the rest (down to nothing), and the chevron never shrinks (AP-5 L4).
+            // summary takes the rest (down to nothing), and the chevron never shrinks.
             contentItem: RowLayout {
                 spacing: 10
                 SbText {
@@ -385,7 +385,7 @@ Box {
                         // Whole tokens per line; a token wider than the column
                         // is split by characters (root.wrapped).
                         text: root.wrapped(root.headerText(modelData), width, headMetrics, headProbe.font.letterSpacing)
-                        Accessible.name: root.headerText(modelData)  // unwrapped (AP-5 round 4 L7)
+                        Accessible.name: root.headerText(modelData)  // unwrapped
                         kind: "label"
                         font.capitalization: Font.MixedCase
                         wrapMode: Text.NoWrap
@@ -427,7 +427,7 @@ Box {
                                 // Whole tokens per line; a token wider than the
                                 // column is split by characters (root.wrapped).
                                 text: root.wrapped(modelData, width, root.cellMetrics(tableRow.index, index), 0)
-                                Accessible.name: modelData  // unwrapped (AP-5 round 4 L7)
+                                Accessible.name: modelData  // unwrapped
                                 kind: root.isText(index) ? "body" : "data"
                                 font.pixelSize: 13
                                 font.weight: bold ? Font.DemiBold : Font.Normal

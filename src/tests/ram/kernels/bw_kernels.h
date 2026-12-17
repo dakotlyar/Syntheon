@@ -31,7 +31,7 @@
 // B / 2 read + B / 2 written = B (P10). So workPerUnit() is B for all
 // three, in bytes; GB/s = rate / 1e9.
 //
-// The copy's source is rotated (AP-5 M2): the first half never changes, so
+// The copy's source is rotated: the first half never changes, so
 // a destination copied from the same place again would already hold what
 // the check expects, and a copy that did nothing would pass. Each time a
 // destination chunk is copied into, its source starts one 1 MiB cell further
@@ -174,7 +174,7 @@ private:
 
 // The machine's last-level caches, from every pinned CPU's topology: each
 // distinct instance (by the CPUs that share it) counted once in the total
-// (Tiamat: 32 + 96 MiB = 128 MiB), and the largest single one (96 MiB).
+// (the 16-core desktop: 32 + 96 MiB = 128 MiB), and the largest single one (96 MiB).
 struct LastLevelCaches {
     std::uint64_t totalBytes = 0;
     std::uint64_t largestBytes = 0;
@@ -182,14 +182,14 @@ struct LastLevelCaches {
 };
 LastLevelCaches lastLevelCaches(const std::vector<isa::CacheTopology> &perCpu);
 
-// P9, as Dave set it on 2026-10-19 (AP-5 checkpoint 2: a 32 MiB slice per
-// thread was smaller than Tiamat's 96 MiB V-cache L3, and an SMT pair's
+// P9, as Dave set it on 2026-10-19 (checkpoint 2: a 32 MiB slice per
+// thread was smaller than the 16-core desktop's 96 MiB V-cache L3, and an SMT pair's
 // slices settled in it, reading above the DRAM peak):
 //   - total wanted = max(1 GiB, 8 x the total last-level cache), split into
 //     one slice per thread: a multiple of 2 MiB, and of 16 MiB (the block)
 //     once a slice is larger than that, so every unit is the same size;
 //   - and every slice at least the largest single last-level cache any
-//     pinned CPU sits behind, rounded up to 16 MiB (the floor; Tiamat:
+//     pinned CPU sits behind, rounded up to 16 MiB (the floor; the 16-core desktop:
 //     96 MiB x 32 threads = 3 GiB);
 //   - at most 25% of installed physical memory in total (unknown memory:
 //     4 GiB). If even the floor doesn't fit, the run goes ahead at the cap
@@ -212,7 +212,7 @@ BandwidthPlan planBandwidth(const LastLevelCaches &caches, int threads, std::uin
 
 // D18: the RAM test's peak footprint, for probe()'s free-memory warning
 // (free memory under this + 512 MiB): the latency buffer (the DRAM target)
-// plus the bandwidth slices; Tiamat: 1 GiB + 3 GiB.
+// plus the bandwidth slices; the 16-core desktop: 1 GiB + 3 GiB.
 std::uint64_t ramPeakFootprint(std::uint64_t latencyBufferBytes, const BandwidthPlan &plan);
 
 } // namespace sb::ram

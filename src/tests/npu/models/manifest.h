@@ -44,7 +44,7 @@ struct Manifest {
 std::optional<Manifest> parse(const QByteArray &json, QString *error);
 
 // The frozen calibration pin (64 lower-case hex): the SHA-256 of the
-// pack_version "2" manifest (Nivedellir-calibrated, 2026-11-22). The pack
+// pack_version "2" manifest (anchor-machine calibrated, 2026-11-22). The pack
 // tooling records the same digest in npu-models/manifest.sha256. NpuTest
 // enforces this pin by default; a RunContext may override it (tests supply
 // their own fixture pin) so the app always pins the calibrated pack (§6.1).

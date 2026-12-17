@@ -161,7 +161,7 @@ def build(config_path, source_root, output_root, pack_version, partial=False):
 
     npu_models = output_root / "npu-models"
     # The state file caches source SHA-256s by size+mtime, so it belongs beside
-    # the sources — never in the served tree Hera publishes.
+    # the sources — never in the served tree that gets published.
     state = load_state(source_root / ".npu-pack-state.json")
 
     manifest_models, total = [], 0

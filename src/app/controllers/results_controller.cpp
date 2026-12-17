@@ -130,7 +130,7 @@ void ResultsController::setRun(RunRecord run, bool live)
     emit runChanged();
     // Keep the Detail page on the same test while a live run updates.
     // The page is only told when what it shows changed: a re-emit rebuilds it, which drops the chart hover and the keyboard focus
-    // (AP-5 L5), and most updates of a live run don't touch the shown test.
+    // and most updates of a live run don't touch the shown test.
     if (sameRun && !previousDetail.isEmpty()) {
         const QVariantList blocks = m_detailBlocks;
         const QString title = m_detailTitle, subtitle = m_detailSubtitle, note = m_detailNote, color = m_detailColor;
@@ -265,8 +265,8 @@ QString ResultsController::rawSummary(const TestResult &t) const
 {
     if (t.status != Status::Ok && t.status != Status::Partial) {
         // The score column already says it: a test stopped with the
-        // orchestrator's default reason shows "Stopped" once, not twice (Zeb,
-        // task 19). By status and the stored constant, not the translated word.
+        // orchestrator's default reason shows "Stopped" once, not twice (task 19).
+        // By status and the stored constant, not the translated word.
         if (t.status == Status::Cancelled && t.statusReason == defaultStoppedReason())
             return {};
         return t.statusReason;

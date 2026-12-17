@@ -217,7 +217,7 @@ Item {
     TapHandler {
         acceptedDevices: PointerDevice.TouchScreen
         onTapped: (eventPoint) => {
-            // The same +-8 px zone as the mouse (AP-5 L3); a tap outside it clears.
+            // The same +-8 px zone as the mouse; a tap outside it clears.
             const i = root.indexAt(eventPoint.position.x)
             root.hoverIndex = i === root.hoverIndex ? -1 : i
         }
@@ -276,15 +276,15 @@ Item {
             }
         }
     }
-    // Clear of the focus ring (Zeb D1).
+    // Clear of the focus ring.
     SbText {
         x: 6; y: 3
         text: root.yUnit === "%" ? "" : root.yUnit
         kind: "data"; font.pixelSize: 11; color: Theme.muted
     }
-    // X ticks: each centred on its tick, but inside the chart and clear of the focus ring ("150 GB/s", "262 s": Zeb D1).
+    // X ticks: each centred on its tick, but inside the chart and clear of the focus ring ("150 GB/s", "262 s").
     // A label that would touch the next one shown is hidden, from the right: the last tick (the run's end, clamped to the
-    // edge) always shows, and "240 s" gives way to "262 s" on a narrow chart (Zeb D2).
+    // edge) always shows, and "240 s" gives way to "262 s" on a narrow chart.
     readonly property real xTickGap: 8
     readonly property var xTickPlaced: {
         const out = []

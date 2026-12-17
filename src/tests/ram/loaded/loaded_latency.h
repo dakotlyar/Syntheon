@@ -52,8 +52,8 @@ struct LoadedResult {
 // each chase window's start (window 0 = the level's warm-up). The load is
 // parked when this returns, also on a cancel or an error.
 // `beforeLevels` (optional) runs once after the spin calibration, just
-// before the first level (the RAM test warms the chase core there, AP-5
-// M3); false ends the measurement as Cancelled.
+// before the first level (the RAM test warms the chase core there);
+// false ends the measurement as Cancelled.
 LoadedResult measureLoadedLatency(cpu::WorkerPool &chasePool, const ChaseKernel &chase, LoadGenerator &load,
                                   const cpu::WindowSpec &spec, const std::function<bool()> &cancelled,
                                   const std::function<void(int level, int window)> &progress = {},

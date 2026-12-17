@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """npu-pack smoke_llm: the DD-1 §6 compile-first smoke for the stateful LLM decoder.
 
-Runs ON Nivedellir (Windows, Intel NPU) against the stateful LLM IR shipped in
+Runs ON the Intel NPU machine (Windows, Intel NPU) against the stateful LLM IR shipped in
 the model pack (pack_version 2, intel/llm/llm-1b-int4/1/), to settle whether
 the raw-C stateful decode loop (engine Option B) works on the NPU — or whether
 we flip to OpenVINO GenAI (Option A). This is the compile-first check: it loads
@@ -498,7 +498,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         epilog="Exit 0 = Option B confirmed; non-zero with a RESULT: FAILED <reason> line = Option B "
-               "not confirmed (Option A trigger). See the SMOKE-RUNBOOK.md for the Nivedellir steps.",
+               "not confirmed (Option A trigger). See the SMOKE-RUNBOOK.md for the steps on the Intel NPU machine.",
     )
     ap.add_argument("--model-dir", type=Path, required=True,
                     help="the LLM's cache directory (contains openvino_model.xml/.bin, "

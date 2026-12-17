@@ -5,7 +5,7 @@
 Re-reads npu-models/manifest.json, validates it the same way the app's parser
 does (manifest.cpp), re-hashes every served file against the manifest's
 SHA-256, and checks the manifest.sha256 sidecar (the calibration pin, §20 N5).
-Run it on Mjolnir — or wherever the tree is staged — before and after
+Run it on the pack host — or wherever the tree is staged — before and after
 publishing. Exit 0 means the tree is exactly what the manifest claims; any
 mismatch, missing file or bad digest is a non-zero exit with the path named.
 

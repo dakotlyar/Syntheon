@@ -4,7 +4,7 @@
 // Memory module makers by JEDEC JEP106 manufacturer ID (SMBIOS type 17's
 // Module Manufacturer ID, SMBIOS 3.2+; udev's MODULE_MANUFACTURER_ID). Some
 // firmware leaves the Manufacturer string as "Unknown" while the ID is
-// right there (Tiamat: "Unknown", Bank 5 0xCD = G.Skill), so the ID names
+// right there (the 16-core desktop: "Unknown", Bank 5 0xCD = G.Skill), so the ID names
 // the maker when the string is a placeholder. A real string always wins.
 //
 // The table is a short, curated list of DRAM module and chip makers seen in

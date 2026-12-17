@@ -10,7 +10,7 @@ namespace sb {
 
 void applyResultRules(const ITest &test, TestResult &r, const std::function<void(const QString &)> &onError)
 {
-    // AP5-R2-7: the metric rule only applies to results that claim a
+    // The metric rule only applies to results that claim a
     // measurement (Ok/Partial). A Stopped, Cancelled, TimedOut, Interrupted
     // or NotAvailable test keeps its status.
     const bool claimsResult = r.status == Status::Ok || r.status == Status::Partial;

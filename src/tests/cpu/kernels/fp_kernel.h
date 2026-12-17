@@ -2,7 +2,7 @@
 #pragma once
 
 // The floating-point kernel (Phase 2 design §5.2): `fp.rate`, and `single.fp`
-// on one pinned thread. One unit, for a seed s in 0..63, is 131072 rounds (about 2 ms on Knowhere, §4.5) of:
+// on one pinned thread. One unit, for a seed s in 0..63, is 131072 rounds (about 2 ms on the 12-core laptop, §4.5) of:
 //
 //   FP64  8 independent chains, 4 steps each of the logistic map in Horner
 //         form, z = (z * -0.925 + 3.7) * z (3 FLOPs), which stays in about

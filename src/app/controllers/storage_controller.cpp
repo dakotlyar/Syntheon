@@ -183,7 +183,7 @@ QString StorageController::inspectFolder(const QString &folder)
     return QStringLiteral("unusable");
 }
 
-// Why the location can't change now, by who holds the lock (AP-5 L6: the
+// Why the location can't change now, by who holds the lock (the
 // recovery check isn't "a run"); empty if nothing does.
 QString StorageController::busyMessage() const
 {

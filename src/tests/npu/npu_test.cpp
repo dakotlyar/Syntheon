@@ -450,7 +450,7 @@ NpuTest::NpuTest()
     m_info.summary = QStringLiteral("Dedicated NPU inference: classification, detection, small LLM");
     m_info.colorToken = QStringLiteral("t-npu");
     // testVersion 1: this is the real measurement (replaces the stub).
-    // formulaVersion 1: the task-19 calibration froze the anchors to Nivedellir
+    // formulaVersion 1: the task-19 calibration froze the anchors to the NPU anchor machine
     // (Intel Core Ultra 7 268V / Intel AI Boost), pack_version "2" (§16.3).
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
@@ -550,7 +550,7 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
     // Guided setup (Intel/Qualcomm, runtime missing) — blocks the run until the
     // runtime is installed (D4). AMD keeps its N/A + link in probe(). The
     // descriptive text + URL live in `label` (the fill-width text); `detail` is
-    // a short status badge so the Pill doesn't overflow (AP-5 5a).
+    // a short status badge so the Pill doesn't overflow.
     if (det.reason == sb::npu::NaReason::RuntimeMissing && det.vendor != sb::npu::NpuVendor::Amd) {
         Precondition p;
         p.id = QStringLiteral("runtime");

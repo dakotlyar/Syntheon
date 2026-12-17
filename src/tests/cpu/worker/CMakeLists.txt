@@ -27,7 +27,7 @@ set_target_properties(syntheon-cpucrypto PROPERTIES
 if(MSVC)
     # The loader resolves the worker's own imports (the VC++ runtime...) from
     # System32 and its folder only: LOAD_LIBRARY_SEARCH_SYSTEM32 |
-    # LOAD_LIBRARY_SEARCH_APPLICATION_DIR (AP-5 L3; SetDefaultDllDirectories
+    # LOAD_LIBRARY_SEARCH_APPLICATION_DIR (SetDefaultDllDirectories
     # in main() covers later loads). packaging/checks/pe-loadflags.py checks it.
     target_link_options(syntheon-cpucrypto PRIVATE /DEPENDENTLOADFLAG:0xA00)
 endif()

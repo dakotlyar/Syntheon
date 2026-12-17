@@ -21,7 +21,7 @@ namespace sb::npu {
 // branch can't drift between the two. Defined here — the shared interface
 // header every engine translation unit and tst_npu_engine.cpp already include —
 // so the gate is visible everywhere it is needed without a second include
-// (AP-5 C3: the macro must not be a private detail of engine_dlopen.h).
+// (the macro must not be a private detail of engine_dlopen.h).
 #if defined(Q_OS_WIN) && (defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))
 #  define SYNTHEON_NPU_QNN_AVAILABLE 1
 #endif

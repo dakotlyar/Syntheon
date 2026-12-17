@@ -76,7 +76,7 @@ CryptoOutcome runWorker(QStringList args, const std::optional<Expect> &expect, s
     QProcess p;
     p.setProgram(program);
     p.setArguments(args);
-    // Its own folder, not wherever Syntheon was started from (AP-5 L3).
+    // Its own folder, not wherever Syntheon was started from.
     p.setWorkingDirectory(QFileInfo(program).absolutePath());
     p.setProcessEnvironment(CryptoClient::environment(software));
     // stdin stays open (a pipe) while we run: the worker exits when it closes.
@@ -120,7 +120,7 @@ CryptoOutcome runWorker(QStringList args, const std::optional<Expect> &expect, s
             pending.remove(0, nl + 1);
         }
         // What is left is an unfinished line: no line of ours is near this
-        // long (AP-5 L6), so don't buffer junk.
+        // long, so don't buffer junk.
         if (CryptoClient::lineTooLong(pending))
             garbage = true;
     };

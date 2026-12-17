@@ -42,7 +42,7 @@ LoadGenerator::LoadGenerator(BwPath path, std::vector<LoadThreadSpec> threads)
         for (std::size_t i = 0; i < m_specs.size(); ++i)
             m_threads.emplace_back([this, i] { threadMain(i); });
     } catch (...) {
-        // A thread that couldn't be created (AP-5 L5): the ones already
+        // A thread that couldn't be created: the ones already
         // running are told to quit and joined before the error goes on, so
         // no joinable std::thread is destroyed (std::terminate).
         stopAndJoin();
@@ -149,7 +149,7 @@ void LoadGenerator::threadMain(std::size_t index)
 }
 
 // Timed on one core with the others parked: see the header's note on the
-// clock ratio under full load (AP-5 L4).
+// clock ratio under full load.
 double LoadGenerator::calibrate()
 {
     park();

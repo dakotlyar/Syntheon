@@ -168,7 +168,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
         parts << QStringLiteral("No CPU score");
     else if (r.status == Status::Cancelled)
         parts << QStringLiteral("Stopped");
-    // No SIMD path (the group N/A): no "none path" anywhere (AP-5 L3).
+    // No SIMD path (the group N/A): no "none path" anywhere.
     const SubResult *simdSub = sub(r, "simd");
     const QString simdPath = simdSub && simdSub->status == Status::NotAvailable ? QString() : text(r, QStringLiteral("simd.path"));
     if (!simdPath.isEmpty())
@@ -397,7 +397,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
     // 7. Notes.
     if (r.status == Status::Partial) {
         // Why (the status reason: groups that didn't run, or the single-
-        // thread mark), and each group's problem by its name (AP-5 L4).
+        // thread mark), and each group's problem by its name.
         QStringList problems;
         for (const SubResult &s : r.subResults) {
             if (s.status == Status::Ok)
@@ -417,7 +417,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
             note += QLatin1Char(' ') + problems.join(QStringLiteral("; ")) + QLatin1Char('.');
         d.blocks.append({{}, NoteBlock{note, Tone::Warn}});
     } else if (r.status == Status::Error) {
-        // AP-5 L5 (the GPU page's gap, shared here): an Error run says why at the top; nothing else on the page does.
+        // The GPU page's gap, shared here: an Error run says why at the top; nothing else on the page does.
         d.blocks.append({{}, NoteBlock{QStringLiteral("No CPU score: %1.").arg(r.statusReason.isEmpty() ? QStringLiteral("the test failed") : r.statusReason),
                                        Tone::Warn}});
     } else if (r.status == Status::Cancelled) {

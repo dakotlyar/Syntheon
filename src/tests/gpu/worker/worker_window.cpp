@@ -53,7 +53,7 @@ bool WorkerWindow::windowOk() const
 
 QString WorkerWindow::problem() const
 {
-    // DEF-1 (Zeb, checkpoint 3): a lost window is an explicit hide (Hide clears the
+    // DEF-1: a lost window is an explicit hide (Hide clears the
     // baseline), a minimise, a screen change or a real resize, never a mere loss of
     // exposure on Wayland: Qt Wayland marks a window "inexposed" when a frame
     // callback is late (a GL frame slower than its timeout, the 610M's Shading),

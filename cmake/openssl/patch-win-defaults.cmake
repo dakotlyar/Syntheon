@@ -4,7 +4,7 @@
 # without a value; when RegOpenKeyEx fails (the normal case for Syntheon: the
 # registry key doesn't exist) it still calls RegCloseKey(hkey) on that stack
 # garbage. This initialises it to NULL (RegCloseKey(NULL) only returns an
-# error). To be offered upstream with the armcap patch (AP-5 L9).
+# error). To be offered upstream with the armcap patch.
 #
 # Not changed, reported instead: the same RegOpenKeyEx passes KEY_WOW64_32KEY
 # as ulOptions instead of in samDesired. Moving it isn't clearly right (the
@@ -22,13 +22,13 @@ set(file "${SOURCE_DIR}/crypto/defaults.c")
 file(READ "${file}" text)
 file(SHA256 "${CMAKE_CURRENT_LIST_FILE}" script_sha)
 string(SUBSTRING "${script_sha}" 0 16 script_sha)
-set(marker "Syntheon (AP-5 L9, patch ${script_sha})")
+set(marker "Syntheon (Windows defaults, patch ${script_sha})")
 string(FIND "${text}" "${marker}" already)
 if(NOT already EQUAL -1)
     message(STATUS "defaults patch: already applied")
     return()
 endif()
-string(FIND "${text}" "Syntheon (AP-5 L9" other)
+string(FIND "${text}" "Syntheon (" other)
 if(NOT other EQUAL -1)
     message(FATAL_ERROR "defaults patch: ${file} was patched by another version of this script; "
                         "delete the OpenSSL source tree so it is extracted again")

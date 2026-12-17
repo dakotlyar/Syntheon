@@ -25,7 +25,7 @@ std::size_t codecIndex(Codec c)
 }
 
 // P14, bytes per cycle per thread: several times the fastest CPU's rate for
-// each call (Knowhere: LZ4 decompression about 1 byte per cycle).
+// each call (the 12-core laptop: LZ4 decompression about 1 byte per cycle).
 double compressCeiling(Codec c)
 {
     switch (c) {

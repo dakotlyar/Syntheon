@@ -96,7 +96,7 @@ public:
     // What the checksum of a passing run is: the XOR of the golden table.
     static std::uint64_t expectedChecksum(CryptoAlg alg);
 
-    // The checks on a measurement's output (AP-5 L6), used by run(): empty if
+    // The checks on a measurement's output, used by run(): empty if
     // it has the right shape (a ready line, `reps` rep lines, the mask seen
     // exactly on a software run), else the reason.
     static QString shapeProblem(const CryptoOutcome &o, bool sawReady, int reps, bool software);
@@ -104,7 +104,7 @@ public:
     // is stopped rather than buffered without end.
     static constexpr qsizetype kMaxOutputLine = 64 * 1024;
     static bool lineTooLong(const QByteArray &pending);
-    // The checks on a measurement's result, after its shape (Zeb, before
+    // The checks on a measurement's result, after its shape (before
     // task 14): the checksum must be expectedChecksum(), and every rate
     // positive and under ceilingMbps(). Empty if it passes, else the reason.
     static QString resultProblem(const CryptoOutcome &o, CryptoAlg alg, int threads);

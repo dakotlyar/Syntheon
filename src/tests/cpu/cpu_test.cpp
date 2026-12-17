@@ -292,7 +292,7 @@ private:
     std::vector<QPointF> m_windowMarks;
     double m_worstSpread = 0;
     // A single-thread part that didn't give a result ("<part>: <reason>"):
-    // no single.mark, and the test is Partial (AP-5 M1).
+    // no single.mark, and the test is Partial.
     QString m_singleProblem;
     // When the multi-thread part started (clock.avg's span; < 0: not yet).
     double m_multiThreadStart = -1;
@@ -535,7 +535,7 @@ bool CpuRun::groupFailed(int index, const Step &s, const QString &what)
             m_groupStatus[index] = Status::Error;
             m_groupReason[index] = reason;
         } else if (index < 0 && m_singleProblem.isEmpty()) {
-            m_singleProblem = QStringLiteral("%1: %2").arg(what, reason);  // AP-5 M1
+            m_singleProblem = QStringLiteral("%1: %2").arg(what, reason);
         }
     }
     return true;
@@ -575,7 +575,7 @@ void CpuRun::prepare()
                                                     "numbers are for local checks only"));
 
     // The shared inputs, with a Stop check between them (each takes well
-    // under the 250 ms Stop allows on Knowhere; none can be interrupted).
+    // under the 250 ms Stop allows on the 12-core laptop; none can be interrupted).
     enterStage(QStringLiteral("Preparing inputs"), 1);
     try {
         m_corpus = std::make_unique<cpu::CorpusData>(cpu::makeCorpusData(m_threads));
@@ -747,7 +747,7 @@ void CpuRun::singleThread()
         if (o.pinTo.ranked)
             where = QStringLiteral("unpinned (pinning failed)");
     } else {
-        // In CPU order (AP-5 L4): "CPU 0 and 5", "CPU 0, 5 and 7".
+        // In CPU order: "CPU 0 and 5", "CPU 0, 5 and 7".
         std::sort(used.begin(), used.end(), [](const isa::CoreChoice &x, const isa::CoreChoice &y) {
             return std::make_pair(x.group, x.cpu) < std::make_pair(y.group, y.cpu);
         });
@@ -951,7 +951,7 @@ void CpuRun::encryption()
             hardwareFeatures = out.features;
         } else if (const auto it = hardwareMbps.find(int(p.alg)); it != hardwareMbps.end()) {
             // §5.5: on a CPU with the instructions the software path must be
-            // clearly slower; if not, the mask may not have taken (AP-5 L2).
+            // clearly slower; if not, the mask may not have taken.
             const QStringList f = hardwareFeatures.split(QLatin1Char(','), Qt::SkipEmptyParts);
             const bool has = p.alg == cpu::CryptoAlg::AesGcm ? f.contains(QStringLiteral("aes"))
                                                              : f.contains(QStringLiteral("sha")) || f.contains(QStringLiteral("sha2"));
@@ -1150,7 +1150,7 @@ TestResult CpuRun::run()
         if (s.status == Status::Ok)
             ++ok;
         else if (firstProblem.isEmpty())
-            firstProblem = QStringLiteral("%1: %2").arg(groupName(s.id), s.reason);  // the display name, not the id (AP-5 L3)
+            firstProblem = QStringLiteral("%1: %2").arg(groupName(s.id), s.reason);  // the display name, not the id
     }
     if (ok == int(std::size(kGroups))) {
         r.status = Status::Ok;
@@ -1305,7 +1305,7 @@ ScoreBreakdown CpuTest::score(const TestResult &result) const
 {
     // A CPU score only for a complete result: a Partial one (a group, or a
     // single-thread part, missing) keeps its group sub-scores but no total,
-    // even if every group happens to be there (AP-5 M1).
+    // even if every group happens to be there.
     ScoreBreakdown b = cpu::formula_v1::score(result);
     if (result.status != Status::Ok)
         b.total.reset();

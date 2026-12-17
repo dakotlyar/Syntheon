@@ -134,10 +134,10 @@ ScreenFrame {
                             SbText { text: qrow.name; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
                             // The stage's name elides at its end; the "· rep N of
                             // 5 · 1:38" or "· warming up · 1:38" tail (else the
-                            // last "· …" part) always shows (Zeb, rounds 2-5).
+                            // last "· …" part) always shows.
                             // Plain positioning inside the column's width: a
                             // nested RowLayout fed its text's width back into
-                            // the column (C2, AP-5 L5).
+                            // the column (C2).
                             Item {
                                 id: stageRow
                                 readonly property string full: qrow.stage
@@ -154,7 +154,7 @@ ScreenFrame {
                                 Layout.fillWidth: true
                                 implicitWidth: 0
                                 implicitHeight: stageHead.implicitHeight
-                                clip: true  // never past the column (AP-5 round 4 L5)
+                                clip: true  // never past the column
                                 FontMetrics { id: stageMetrics; font: stageHead.font }
                                 SbText {
                                     id: stageHead

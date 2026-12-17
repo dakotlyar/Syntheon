@@ -15,7 +15,7 @@ Rectangle {
     property string version
     signal navigate(string id)
     // Under 900 px the tabs tighten (less padding and spacing), so all seven
-    // fit at the 760 px minimum (Zeb: Settings was cut off).
+    // fit at the 760 px minimum (Settings was cut off).
     readonly property bool compact: width < 900
 
     implicitHeight: 44

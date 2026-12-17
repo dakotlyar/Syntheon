@@ -236,7 +236,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
     DetailLayout d;
     d.headlineMetrics = {QStringLiteral("latency.dram"), QStringLiteral("bandwidth.read")};
     // Short enough that the Results row shows both values at the 1100 px
-    // default, rail or tabs, with a 3-digit latency (Zeb D2, round 2: "Read
+    // default, rail or tabs, with a 3-digit latency ("Read
     // (all threads)" still cut the number at 1100 rail); the metrics keep
     // their full labels everywhere else.
     d.headlineLabels.insert(QStringLiteral("latency.dram"), QStringLiteral("DRAM"));
@@ -396,7 +396,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
             const QString key = QStringLiteral("latency.l%1").arg(k);
             const QString at = text(r, key + QStringLiteral(".at"));
             QString value = r.metric(key) ? nsOf(r, key, true) : kDash;
-            // Short (Zeb D4): a core without an L3 says "none" in Cache size
+            // Short: a core without an L3 says "none" in Cache size
             // (the note under the chart lists the caches); one too close to the
             // L2 says so.
             QString size = c != caches.end() ? c->size : kDash;
@@ -472,7 +472,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
         // at saturation; the series stays in level order for the table.
         chart.sortByX = true;
         // ...with the filled dot on the scored full-load point (stored last),
-        // not on whichever level moved the most bytes (AP-5 L1).
+        // not on whichever level moved the most bytes.
         chart.filledAt = loaded->points.last().x();
         chart.xAxis = loadAxis(*loaded);
         chart.yUnit = QStringLiteral("ns");
@@ -538,7 +538,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
         if (const auto peak = number(r, QStringLiteral("config.peak"))) {
             // Dave, 2026-10-21 (A2): a measured all-thread read above the
             // "theoretical peak" means the firmware's speed or bus width is
-            // wrong (Dragonfire: one 16-bit device for a 128-bit bus). The
+            // wrong (the Snapdragon X machine: one 16-bit device for a 128-bit bus). The
             // peak is marked and the efficiency not shown; display only,
             // the stored metrics stay as they are.
             const auto read = number(r, QStringLiteral("bandwidth.read"));
@@ -606,7 +606,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
             note += QLatin1Char(' ') + problems.join(QStringLiteral("; ")) + QLatin1Char('.');
         d.blocks.append({{}, NoteBlock{note, Tone::Warn}});
     } else if (r.status == Status::Error) {
-        // AP-5 L5 (the GPU page's gap, shared here): an Error run says why at the top; nothing else on the page does.
+        // The GPU page's gap, shared here: an Error run says why at the top; nothing else on the page does.
         d.blocks.append({{}, NoteBlock{QStringLiteral("No RAM score: %1.").arg(r.statusReason.isEmpty() ? QStringLiteral("the test failed") : r.statusReason),
                                        Tone::Warn}});
     } else if (r.status == Status::Cancelled) {

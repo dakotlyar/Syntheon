@@ -46,7 +46,7 @@ struct RecoveryReport {
 // again at the next start.
 // `scratchRoot` is the orchestrator's (Config::scratchRoot, default
 // QDir::tempPath()): only folders under <scratchRoot>/syntheon-<uuid>/ are
-// ever deleted, and never through a link (AP5-R2-2).
+// ever deleted, and never through a link.
 RecoveryReport recoverRuns(QSqlDatabase db, const Registry &registry, const QString &scratchRoot = QString());
 
 } // namespace sb

@@ -98,7 +98,7 @@ public:
     // must equal SceneData::drawsPerFrame; a self-check, not a metric).
     virtual std::uint32_t lastFrameDraws() const = 0;
     // The present mode the last resume() chose ("IMMEDIATE", "MAILBOX"), for
-    // the result's optional "present" key (Antilles' decision after task 9);
+    // the result's optional "present" key (decided after task 9);
     // "" when there is none (headless, or an API that doesn't choose one).
     virtual std::string presentMode() const { return {}; }
     // The render size for the next load(): the window can land on a screen with another

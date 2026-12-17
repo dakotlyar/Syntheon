@@ -52,7 +52,7 @@ bool qualcommSupported()
 
 // Intel runs on both Windows and Linux (D1b): the same OpenVINO engine compiles
 // for .dll (Windows) and .so (Linux). Intel-on-Linux is BUILD-ONLY and
-// unvalidated — Nivedellir, the only Intel validation machine, is Windows (N4),
+// unvalidated — the only Intel validation machine is Windows (N4),
 // so the Linux branch compiles and is fixture-tested but has never run a real
 // NPU. Qualcomm stays Windows-on-ARM only; AMD runs on both (D1).
 bool intelSupported()

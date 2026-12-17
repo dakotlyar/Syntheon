@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Post pass 12 (Phase 4a design §6.4): sceneColor + params.x (0.04) x
-// bloom[0] -> hdrB. The height fog is no longer applied here (D2, Zeb's
+// bloom[0] -> hdrB. The height fog is no longer applied here (D2, found in
 // window checks): particles write no depth, so a depth-based fog in post fogged
 // them with the sky's far depth. Each surface fogs itself (fog.hlsli).
 #include "post.hlsli"

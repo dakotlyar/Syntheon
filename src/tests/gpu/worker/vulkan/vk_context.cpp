@@ -117,7 +117,7 @@ std::string pciSlotOf(VkPhysicalDevice pd)
     return slot;
 }
 
-// P17 (Antilles' rule): layers actually loaded into this process, never the installed ones
+// P17 (the rule): layers actually loaded into this process, never the installed ones
 // (layer_manifests.h). Linux: the implicit-layer manifests in the loader's folders against
 // /proc/self/maps (the loader maps a layer only when it uses it; implicit layers are normally
 // disabled, VK_LOADER_LAYERS_DISABLE=~implicit~, which loaders before 1.3.234 ignore).
