@@ -3,3 +3,5 @@ tests/fixtures/** -text
 # The CPU test's golden tables are compared byte for byte with what the
 # generator writes (LF): no CRLF conversion on Windows checkouts.
 src/tests/cpu/golden/*.inc -text
+# The embedded pack manifests are pinned by SHA-256: no line-ending conversion.
+src/tests/npu/models/packs/*.json -text

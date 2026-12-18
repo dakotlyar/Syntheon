@@ -31,11 +31,12 @@ public:
     QString theme() const;
     void setTheme(const QString &theme);
 
-    // The NPU model-pack base URL (Phase 4c, D2): "https://…" or "file:///…".
-    // Empty = not configured; the pack download is then unavailable, and the
-    // test reports the model pack as missing (design §6.2).
-    QString npuModelsBaseUrl() const;
-    void setNpuModelsBaseUrl(const QString &url);
+    // The NPU pack source override (Phase 4d §3.2): an "https://…" or "file:///…"
+    // base in the flat <base>/<tag>/<asset> layout. Empty = the default (GitHub).
+    // The 4c key (npu/modelsBaseUrl, a tree layout) is never read; it stays in
+    // settings.ini untouched, like ui/layout in Phase UI.
+    QString npuPackSource() const;
+    void setNpuPackSource(const QString &url);
 
     bool firstRunDone() const;
     void setFirstRunDone(bool done);

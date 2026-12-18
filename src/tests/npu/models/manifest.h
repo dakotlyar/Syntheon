@@ -2,7 +2,7 @@
 #pragma once
 
 // The NPU model-pack manifest schema (Phase 4c design §6.1, D6): a versioned
-// JSON document at <base_url>/npu-models/manifest.json listing, per vendor ×
+// JSON document (embedded in the app per vendor, packs.h) listing, per vendor ×
 // workload, the model files with their size + SHA256. Pure (QtCore only):
 // parse + validate here, the downloader verifies against it.
 
@@ -42,13 +42,6 @@ struct Manifest {
 // characters. sha256 strings are lower-cased on the way in (so upper-case hex
 // is accepted and normalised).
 std::optional<Manifest> parse(const QByteArray &json, QString *error);
-
-// The frozen calibration pin (64 lower-case hex): the SHA-256 of the
-// pack_version "2" manifest (anchor-machine calibrated, 2026-11-22). The pack
-// tooling records the same digest in npu-models/manifest.sha256. NpuTest
-// enforces this pin by default; a RunContext may override it (tests supply
-// their own fixture pin) so the app always pins the calibrated pack (§6.1).
-QString calibratedManifestSha256();
 
 // The models for one vendor (case-insensitive), in manifest order (N3: the
 // downloader only fetches the detected vendor's files).

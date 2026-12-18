@@ -10,7 +10,7 @@
 #include "tests/npu/engine/engine.h"
 #include "tests/npu/formula_v1.h"
 #include "tests/npu/ids.h"
-#include "tests/npu/models/downloader.h"
+#include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/workloads/workloads.h"
 
 #include <QFileInfo>
@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <numeric>
+#include <optional>
 
 namespace sb::tests {
 
@@ -266,34 +267,44 @@ TestResult NpuRun::run()
                                                           : vendorName)
                   .arg(det.runtimeVersion.isEmpty() ? QString() : QStringLiteral(" runtime ") + det.runtimeVersion));
 
-    // §7 step 2: the model-pack precondition, before (and off) the measured run
-    // clock. The base URL and cache root are read LIVE from the context.
-    const QString baseUrl = m_ctx.npuModelsBaseUrl();
+    // §7 step 2: the model pack, before (and off) the measured run clock. The
+    // source override and cache root are read LIVE from the context. The pack's
+    // manifest is the one embedded in the app and checked against its pin
+    // (Phase 4d §2.1); a context may supply a fixture manifest (tests only).
+    // Until batch 2 moves the download in front of the run, it still happens here.
+    const QString packSource = m_ctx.npuPackSource();
     const QString cacheRoot = m_ctx.npuCacheRoot();
-    // A missing base URL or cache root means the pack can't be downloaded; an
-    // empty cache root would make the downloader's QDir("") write to the process
-    // CWD (P-HOME leak), so refuse both up front.
-    if (baseUrl.isEmpty() || cacheRoot.trimmed().isEmpty())
+    // An empty cache root would make the fetcher's QDir("") write to the process
+    // CWD (P-HOME leak), so refuse it up front.
+    if (cacheRoot.trimmed().isEmpty())
         return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
 
+    const sb::npu::PackPin *pin =
+        sb::npu::packFor(det.vendor == sb::npu::NpuVendor::Null ? sb::npu::NpuVendor::Intel : det.vendor);
+    if (!pin)
+        return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
+    QString packError;
+    const QByteArray manifestOverride = m_ctx.npuManifestOverride();
+    const std::optional<sb::npu::Pack> pack = manifestOverride.isEmpty()
+        ? sb::npu::loadPack(*pin, &packError)
+        : sb::npu::packFromBytes(pin->tag, manifestOverride, &packError);
+    if (!pack) {
+        m_ctx.log(LogLevel::Error, packError);
+        return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
+    }
+
     report(0.0, QStringLiteral("Downloading the model pack"));
-    // The calibration manifest pin (§6.1): production always pins the calibrated
-    // pack; a context that supplies its own (tests) overrides it so the check
-    // still runs — never silently off.
-    const QString manifestPin = m_ctx.npuManifestPin().isEmpty()
-        ? sb::npu::calibratedManifestSha256()
-        : m_ctx.npuManifestPin();
-    sb::npu::NpuDownloader downloader(baseUrl, cacheRoot, manifestPin);
-    const sb::npu::DownloadResult dl = downloader.download(manifestVendor, cancelFn());
+    sb::npu::PackFetcher fetcher(*pack, packSource, cacheRoot);
+    const sb::npu::FetchResult dl = fetcher.fetch(manifestVendor, cancelFn());
     if (!dl.ok) {
         if (cancelled())
             return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
-        m_ctx.log(LogLevel::Error, dl.error);
+        m_ctx.log(LogLevel::Error, dl.detail.isEmpty() ? dl.message : dl.detail);
         // A tampered/offline pack fails closed (P-NET): model_missing, never a
         // run against an unverified model.
         return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
     }
-    m_packVersion = dl.manifest->pack_version;
+    m_packVersion = pack->manifest.pack_version;
 
     // §7 step 3: resolve the three models, then build + load the engine.
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
@@ -310,8 +321,8 @@ TestResult NpuRun::run()
         // its decoder by name inside `dir` — the model's cache directory — not
         // via path/first(). `dir` is set for every workload; classify/detect
         // still use `path` directly.
-        lm.path = mm->files.isEmpty() ? QString() : downloader.localPath(*dl.manifest, mm->files.first());
-        lm.dir = mm->files.isEmpty() ? QString() : QFileInfo(downloader.localPath(*dl.manifest, mm->files.first())).absolutePath();
+        lm.path = mm->files.isEmpty() ? QString() : fetcher.localPath(mm->files.first());
+        lm.dir = mm->files.isEmpty() ? QString() : QFileInfo(fetcher.localPath(mm->files.first())).absolutePath();
         m_loaded[w] = lm;
     }
 
@@ -474,9 +485,7 @@ Availability NpuTest::probe(const ProbeContext &ctx) const
         a.capabilities.append({det.runtimeVersion.isEmpty() ? QStringLiteral("runtime installed")
                                                             : QStringLiteral("runtime %1").arg(det.runtimeVersion),
                                Tone::Neutral});
-        a.capabilities.append({ctx.npuModelsBaseUrl().isEmpty() ? QStringLiteral("model pack not configured")
-                                                                : QStringLiteral("model pack configured"),
-                               ctx.npuModelsBaseUrl().isEmpty() ? Tone::Warn : Tone::Neutral});
+        a.capabilities.append({QStringLiteral("model pack downloads on first run"), Tone::Neutral});
         return a;
     }
     case sb::npu::NaReason::RuntimeMissing:
@@ -526,8 +535,7 @@ OptionSchema NpuTest::options(const ProbeContext &ctx, const Availability &) con
         runtime = naText(det);
     info("runtime", "Runtime", runtime);
 
-    info("models", "Model pack",
-         ctx.npuModelsBaseUrl().isEmpty() ? QStringLiteral("not configured") : QStringLiteral("downloads on first run"));
+    info("models", "Model pack", QStringLiteral("downloads on first run"));
 
     info("workload.classify", "Classify", QStringLiteral("image classification · images/s"));
     info("workload.detect", "Detect", QStringLiteral("object detection · images/s"));
@@ -562,19 +570,13 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
         out.append(p);
     }
 
-    // Model pack (D2): no download source → NotMet; otherwise it downloads on
-    // first run (the run re-checks and downloads before the measured work).
+    // Model pack: there is always a source (GitHub unless Settings overrides it),
+    // so the pack is never "not set"; it downloads on first run.
     Precondition models;
     models.id = QStringLiteral("models");
-    if (ctx.npuModelsBaseUrl().isEmpty()) {
-        models.state = Precondition::State::NotMet;
-        models.label = QStringLiteral("Model pack — no download source is set (choose one in Settings)");
-        models.detail = QStringLiteral("Not set");
-    } else {
-        models.state = Precondition::State::Met;
-        models.label = QStringLiteral("Model pack");
-        models.detail = QStringLiteral("Downloads on first run");
-    }
+    models.state = Precondition::State::Met;
+    models.label = QStringLiteral("Model pack");
+    models.detail = QStringLiteral("Downloads on first run");
     out.append(models);
     return out;
 }

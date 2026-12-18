@@ -85,14 +85,14 @@ public:
     QString scratchDir() override { return {}; }
     const SystemSnapshot &system() const override { return m_system; }
     PrivilegedOps &privileged() override { return m_priv; }
-    QString npuModelsBaseUrl() const override { return m_baseUrl; }
+    QString npuPackSource() const override { return m_baseUrl; }
     QString npuCacheRoot() const override { return m_cacheRoot; }
-    QString npuManifestPin() const override { return m_manifestPin; }
+    QByteArray npuManifestOverride() const override { return m_manifest; }
 
     void setSystem(const SystemSnapshot &s) { m_system = s; }
-    void setNpuModelsBaseUrl(const QString &url) { m_baseUrl = url; }
+    void setNpuPackSource(const QString &url) { m_baseUrl = url; }
     void setNpuCacheRoot(const QString &root) { m_cacheRoot = root; }
-    void setNpuManifestPin(const QString &pin) { m_manifestPin = pin; }
+    void setNpuManifestOverride(const QByteArray &m) { m_manifest = m; }
     void cancelOn(const QString &stage) { m_cancelOn = stage; }
     Clock::time_point cancelAt() const { return m_cancelAt.load(); }
     bool wentBackwards() const { return m_backwards; }
@@ -109,7 +109,7 @@ private:
     QString m_cancelOn;
     QString m_baseUrl;
     QString m_cacheRoot;
-    QString m_manifestPin;
+    QByteArray m_manifest;
     bool m_backwards = false;
     SystemSnapshot m_system;
     UnavailablePrivilegedOps m_priv;
@@ -143,15 +143,15 @@ const ModelFix kModels[] = {
     {"llm-1b-int4", "llm", "INT4", 3},
 };
 
-// Writes a fake "server" under `fixture`: `npu-models/manifest.json` plus one
-// file per model, all vendor "intel". With `tamper` the served file bytes don't
-// match the declared SHA256, so the downloader must fail closed (P-NET).
-// `*manifestPin` (optional) receives the SHA-256 of the written manifest bytes,
-// so NpuTest's RunContext can pin it (the fixture pack, not the calibrated one).
+// Writes a fake pack source under `fixture` in the flat layout (Phase 4d §3.2):
+// `intel-2/<asset>`, one file per model, all vendor "intel". With `tamper` the
+// served file bytes don't match the declared SHA256, so the fetcher must fail
+// closed (P-NET). `*manifest` (optional) receives the manifest bytes, which the
+// test's RunContext supplies in place of the embedded pinned one.
 // Returns false on any write failure.
-bool writeServer(QTemporaryDir &fixture, bool tamper = false, QString *manifestPin = nullptr)
+bool writeServer(QTemporaryDir &fixture, bool tamper = false, QByteArray *manifest = nullptr)
 {
-    const QString root = QDir(fixture.path()).filePath(QStringLiteral("npu-models"));
+    const QString root = QDir(fixture.path()).filePath(QStringLiteral("intel-2"));
     QJsonArray models;
     for (const ModelFix &m : kModels) {
         const QByteArray good = bytes(m.seed);
@@ -166,24 +166,18 @@ bool writeServer(QTemporaryDir &fixture, bool tamper = false, QString *manifestP
                                 {QStringLiteral("files"), QJsonArray{file}}};
         models.append(model);
     }
-    const QJsonObject manifest{{QStringLiteral("schema"), 1},
-                               {QStringLiteral("pack_version"), QStringLiteral("1")},
-                               {QStringLiteral("models"), models}};
-    QFile mf(root + QStringLiteral("/manifest.json"));
-    if (!QDir().mkpath(root) || !mf.open(QIODevice::WriteOnly))
+    const QJsonObject doc{{QStringLiteral("schema"), 1},
+                          {QStringLiteral("pack_version"), QStringLiteral("1")},
+                          {QStringLiteral("models"), models}};
+    if (!QDir().mkpath(root))
         return false;
-    const QByteArray manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
-    mf.write(manifestBytes);
-    mf.close();
-    if (manifestPin)
-        *manifestPin = QString::fromLatin1(sha256Hex(manifestBytes));
+    if (manifest)
+        *manifest = QJsonDocument(doc).toJson(QJsonDocument::Compact);
 
     for (const ModelFix &m : kModels) {
         const QByteArray served = tamper ? bytes(m.seed + 100) : bytes(m.seed);
-        const QString path = root + QStringLiteral("/1/intel/%1/%2/1/model.bin").arg(QLatin1StringView(m.workload), QLatin1StringView(m.id));
-        if (!QDir().mkpath(QFileInfo(path).absolutePath()))
-            return false;
-        QFile f(path);
+        const QString asset = QStringLiteral("intel__%1__%2__1__model.bin").arg(QLatin1StringView(m.workload), QLatin1StringView(m.id));
+        QFile f(root + QLatin1Char('/') + asset);
         if (!f.open(QIODevice::WriteOnly))
             return false;
         f.write(served);
@@ -238,14 +232,14 @@ private slots:
         QTemporaryDir cache;
         QVERIFY(server.isValid());
         QVERIFY(cache.isValid());
-        QString manifestPin;
-        QVERIFY(writeServer(server, false, &manifestPin));
+        QByteArray manifest;
+        QVERIFY(writeServer(server, false, &manifest));
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuModelsBaseUrl(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
+        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
-        ctx.setNpuManifestPin(manifestPin);
+        ctx.setNpuManifestOverride(manifest);
         const TestResult r = t.run(ctx, {});
         for (const Metric &m : r.metrics)
             QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
@@ -284,12 +278,12 @@ private slots:
         QCOMPARE(sent, (QStringList{QStringLiteral("classify.imgs"), QStringLiteral("detect.imgs"), QStringLiteral("llm.tps")}));
     }
 
-    // Production path (§15): a real RunContext leaves npuManifestPin() empty,
-    // so NpuTest falls back to the compile-in calibratedManifestSha256() —
-    // the frozen pack_version "2" pin. The fixture manifest hashes to something
-    // else, so the downloader must refuse it as NotAvailable, never run against
-    // an uncalibrated pack.
-    void emptyPinUsesCalibratedFallback()
+    // Production path (§15): a real RunContext leaves npuManifestOverride() empty,
+    // so NpuTest uses the vendor's embedded manifest, checked against its pin
+    // (Intel: the frozen pack_version "2" pack). The fixture source doesn't hold
+    // that pack's files, so the fetch must fail closed as NotAvailable, never run
+    // against an unverified model.
+    void noOverrideUsesTheEmbeddedPinnedPack()
     {
         qputenv("SYNTHEON_NPU_FAKE_VENDOR", "null");
         const auto restore = qScopeGuard([] { qunsetenv("SYNTHEON_NPU_FAKE_VENDOR"); });
@@ -302,9 +296,9 @@ private slots:
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuModelsBaseUrl(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
+        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
-        // Deliberately no setNpuManifestPin(): the calibrated default applies.
+        // Deliberately no setNpuManifestOverride(): the embedded pinned pack applies.
         const TestResult r = t.run(ctx, {});
 
         QCOMPARE(r.status, Status::NotAvailable);
@@ -356,14 +350,14 @@ private slots:
         QTemporaryDir cache;
         QVERIFY(server.isValid());
         QVERIFY(cache.isValid());
-        QString manifestPin;
-        QVERIFY(writeServer(server, false, &manifestPin));
+        QByteArray manifest;
+        QVERIFY(writeServer(server, false, &manifest));
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuModelsBaseUrl(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
+        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
-        ctx.setNpuManifestPin(manifestPin);
+        ctx.setNpuManifestOverride(manifest);
         ctx.cancelOn(QStringLiteral("Detect · window 2 of 3"));
 
         const TestResult r = t.run(ctx, {});
@@ -383,14 +377,14 @@ private slots:
         QTemporaryDir cache;
         QVERIFY(server.isValid());
         QVERIFY(cache.isValid());
-        QString manifestPin;
-        QVERIFY(writeServer(server, /*tamper=*/true, &manifestPin));
+        QByteArray manifest;
+        QVERIFY(writeServer(server, /*tamper=*/true, &manifest));
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuModelsBaseUrl(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
+        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
-        ctx.setNpuManifestPin(manifestPin);
+        ctx.setNpuManifestOverride(manifest);
         const TestResult r = t.run(ctx, {});
 
         // The SHA256 mismatch aborts the download → model_missing N/A, never a

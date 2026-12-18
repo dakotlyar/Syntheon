@@ -38,19 +38,19 @@ UnavailablePrivilegedOps &unavailableOps()
 class SnapshotProbeContext : public ProbeContext
 {
 public:
-    SnapshotProbeContext(const SystemSnapshot &s, PrivilegedOps *ops, QString npuModelsBaseUrl = {}, QString npuCacheRoot = {})
-        : m_system(s), m_ops(ops), m_npuModelsBaseUrl(std::move(npuModelsBaseUrl)), m_npuCacheRoot(std::move(npuCacheRoot))
+    SnapshotProbeContext(const SystemSnapshot &s, PrivilegedOps *ops, QString npuPackSource = {}, QString npuCacheRoot = {})
+        : m_system(s), m_ops(ops), m_npuPackSource(std::move(npuPackSource)), m_npuCacheRoot(std::move(npuCacheRoot))
     {
     }
     const SystemSnapshot &system() const override { return m_system; }
     PrivilegedOps &privileged() const override { return m_ops ? *m_ops : unavailableOps(); }
-    QString npuModelsBaseUrl() const override { return m_npuModelsBaseUrl; }
+    QString npuPackSource() const override { return m_npuPackSource; }
     QString npuCacheRoot() const override { return m_npuCacheRoot; }
 
 private:
     const SystemSnapshot &m_system;
     PrivilegedOps *m_ops;
-    QString m_npuModelsBaseUrl;
+    QString m_npuPackSource;
     QString m_npuCacheRoot;
 };
 
@@ -75,7 +75,7 @@ struct Orchestrator::Shared {
     RunRecord header;  // immutable after start
     // The NPU model-pack base URL + cache root for this run (from RunMeta,
     // read fresh at start(), handed to tests via WorkerRunContext).
-    QString npuModelsBaseUrl;
+    QString npuPackSource;
     QString npuCacheRoot;
 
     QMutex mutex;  // guards the members below
@@ -307,7 +307,7 @@ public:
     {
         return m_s.config.privileged ? *m_s.config.privileged : unavailableOps();
     }
-    QString npuModelsBaseUrl() const override { return m_s.npuModelsBaseUrl; }
+    QString npuPackSource() const override { return m_s.npuPackSource; }
     QString npuCacheRoot() const override { return m_s.npuCacheRoot; }
 
     QString scratchRoot() const
@@ -680,7 +680,7 @@ Orchestrator::StartResult Orchestrator::start(const Plan &plan, const RunMeta &m
                 result.errors.append(QStringLiteral("%1 always runs on its own.").arg(e.test->info().name));
         }
     }
-    const SnapshotProbeContext probe(meta.system, m_config.privileged, meta.npuModelsBaseUrl, meta.npuCacheRoot);
+    const SnapshotProbeContext probe(meta.system, m_config.privileged, meta.npuPackSource, meta.npuCacheRoot);
     for (const auto &e : entries) {
         for (const ValidationError &v : e.test->validate(e.options).errors)
             result.errors.append(QStringLiteral("%1: %2").arg(e.test->info().name, v.message));
@@ -714,7 +714,7 @@ Orchestrator::StartResult Orchestrator::start(const Plan &plan, const RunMeta &m
     shared->header = header;
     shared->run = header;
     shared->receiver = this;
-    shared->npuModelsBaseUrl = meta.npuModelsBaseUrl;
+    shared->npuPackSource = meta.npuPackSource;
     shared->npuCacheRoot = meta.npuCacheRoot;
 
     if (m_worker.joinable())

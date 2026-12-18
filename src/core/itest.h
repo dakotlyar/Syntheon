@@ -7,6 +7,7 @@
 #include "core/result.h"
 #include "core/test_info.h"
 
+#include <QByteArray>
 #include <QCborMap>
 #include <QList>
 #include <QString>
@@ -23,11 +24,11 @@ public:
     virtual ~ProbeContext() = default;
     virtual const SystemSnapshot &system() const = 0;
     virtual PrivilegedOps &privileged() const = 0;
-    // The NPU model-pack base URL and cache root (Phase 4c, D2), resolved at
+    // The NPU pack source override and cache root (Phase 4d §3.2), resolved at
     // call time — never in a test's constructor, because the registry builds
-    // the tests before Settings/FirstRunDialog are ready. Empty = not
-    // configured; the pack download is then unavailable. Mocks leave them empty.
-    virtual QString npuModelsBaseUrl() const { return {}; }
+    // the tests before Settings/FirstRunDialog are ready. Empty source = the
+    // default (GitHub). Mocks leave them empty.
+    virtual QString npuPackSource() const { return {}; }
     virtual QString npuCacheRoot() const { return {}; }
 };
 
@@ -100,14 +101,14 @@ public:
     virtual const SystemSnapshot &system() const = 0;
     // Typed root-only operations (§6); fail with PrivError, never hang.
     virtual PrivilegedOps &privileged() = 0;
-    // The NPU model-pack base URL and cache root (Phase 4c D2), resolved at
-    // call time (see ProbeContext). Empty = not configured; mocks leave them.
-    virtual QString npuModelsBaseUrl() const { return {}; }
+    // The NPU pack source override and cache root (Phase 4d §3.2), resolved at
+    // call time (see ProbeContext). Empty source = the default (GitHub); mocks leave them.
+    virtual QString npuPackSource() const { return {}; }
     virtual QString npuCacheRoot() const { return {}; }
-    // The compiled-in calibration manifest pin (§6.1 "The calibration SHA-pin"),
-    // 64 lower-case hex. Empty = use the calibrated default; a RunContext may
-    // override it (tests pin their own fixture manifest). Mirrors base URL flow.
-    virtual QString npuManifestPin() const { return {}; }
+    // A pack manifest to use instead of the vendor's embedded, pinned one. Empty in
+    // the app; tests supply a fixture manifest. (The pinned one is always checked
+    // against its pin when this is empty.)
+    virtual QByteArray npuManifestOverride() const { return {}; }
 };
 
 // Given to ITest::recover() at startup for a run left in 'running' (task 6).

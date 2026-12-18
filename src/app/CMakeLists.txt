@@ -140,6 +140,7 @@ qt_add_executable(syntheon_app WIN32 main.cpp)
 set_target_properties(syntheon_app PROPERTIES OUTPUT_NAME Syntheon)
 target_link_libraries(syntheon_app PRIVATE
     Qt6::Gui
+    Qt6::Network
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2

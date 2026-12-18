@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "pack_version": "2",
+  "models": [
+    {
+      "id": "resnet50-int8",
+      "vendor": "intel",
+      "workload": "classify",
+      "precision": "INT8",
+      "files": [
+        {
+          "path": "intel/classify/resnet50-int8/1/resnet50.xml",
+          "size": 359237,
+          "sha256": "7e3d6aa9621718fc389889619d76db00826380d84c060c677691f0ad5f8b1f20"
+        },
+        {
+          "path": "intel/classify/resnet50-int8/1/resnet50.bin",
+          "size": 25723796,
+          "sha256": "3d559f81eed4a12b05c7bcb69dcf7f4098bd02f622d010738b34db4ccf416815"
+        }
+      ]
+    },
+    {
+      "id": "yolov8n-int8",
+      "vendor": "intel",
+      "workload": "detect",
+      "precision": "INT8",
+      "files": [
+        {
+          "path": "intel/detect/yolov8n-int8/1/yolov8n.xml",
+          "size": 455609,
+          "sha256": "5439eea2f72488169ddf64a1e4909287e6d9ba2b39f390a650f5b7a5df3bf87a"
+        },
+        {
+          "path": "intel/detect/yolov8n-int8/1/yolov8n.bin",
+          "size": 3293388,
+          "sha256": "85b9ee4b613ce83320550df27a6985c5a5371fd40c96c971482bfb53f8f00467"
+        }
+      ]
+    },
+    {
+      "id": "llm-1b-int4",
+      "vendor": "intel",
+      "workload": "llm",
+      "precision": "INT4",
+      "files": [
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_model.xml",
+          "size": 1839103,
+          "sha256": "c12fdf6f59578a79133289b1241c206280ae9786993c811a7539963ecb8570e9"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_model.bin",
+          "size": 631214037,
+          "sha256": "3776f4c54c1af5e5c4b95b6f3e62b381847e081e0d13bea3daa8f2849387cb2d"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_tokenizer.xml",
+          "size": 27831,
+          "sha256": "79b552f1cbb7ecc49acb113d3010b391977c49a4aaec451ef0b9991008da5f66"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_tokenizer.bin",
+          "size": 1869017,
+          "sha256": "2035948a5526b3dc7992eb9ebd6bf40248110bc2b68c316ea7be7844d65fc799"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_detokenizer.xml",
+          "size": 11752,
+          "sha256": "8450a562ea70acc6f4dfa842663689af637d11f6b3fc9ea64eaf4c3d55d63443"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_detokenizer.bin",
+          "size": 466938,
+          "sha256": "2e56641fb954a24eee40d3960dd259e529633371718e6c2166a6c69e61e83ba7"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/openvino_config.json",
+          "size": 467,
+          "sha256": "2b2f2dd9b4420904d9e3b0311942b816771e798bdb4b310c56ca19a09dbc0aac"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/config.json",
+          "size": 725,
+          "sha256": "11632c1a51bf6d65c6ba89bb8bd1e2d0529c244f7ac148ca831f395917594542"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/generation_config.json",
+          "size": 123,
+          "sha256": "96c556088b2ed77fbe1526109f8da1b253c68232c8716ebbe44fa501f27b2d26"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/tokenizer.json",
+          "size": 3618870,
+          "sha256": "81bb383c6138159665cd350a59fbcb5aa1fe65712cf5ed9b6481bc802cdbd8e5"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/tokenizer_config.json",
+          "size": 369,
+          "sha256": "b5860e6751489b1926ca31218ebb1bdcc80bc11f072f2a46010a1fa294953bad"
+        },
+        {
+          "path": "intel/llm/llm-1b-int4/1/chat_template.jinja",
+          "size": 410,
+          "sha256": "66291cf0045c2425a3a667cf3cbb7af2b11f09e025c02f97245323ab79119362"
+        }
+      ]
+    }
+  ]
+}

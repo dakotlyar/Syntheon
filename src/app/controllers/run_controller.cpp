@@ -33,16 +33,16 @@ namespace {
 class AppProbeContext : public ProbeContext
 {
 public:
-    AppProbeContext(SystemSnapshot s, PrivilegedOps &ops, QString npuModelsBaseUrl, QString npuCacheRoot)
+    AppProbeContext(SystemSnapshot s, PrivilegedOps &ops, QString npuPackSource, QString npuCacheRoot)
         : m_system(std::move(s)),
           m_ops(ops),
-          m_npuModelsBaseUrl(std::move(npuModelsBaseUrl)),
+          m_npuPackSource(std::move(npuPackSource)),
           m_npuCacheRoot(std::move(npuCacheRoot))
     {
     }
     const SystemSnapshot &system() const override { return m_system; }
     PrivilegedOps &privileged() const override { return m_ops; }
-    QString npuModelsBaseUrl() const override { return m_npuModelsBaseUrl; }
+    QString npuPackSource() const override { return m_npuPackSource; }
     QString npuCacheRoot() const override { return m_npuCacheRoot; }
 
 private:
@@ -52,7 +52,7 @@ private:
     // QSettings (SettingsStore) and Storage are reentrant-not-threadsafe, and
     // refreshProbes() builds this context on worker threads — reading them here
     // would cross threads. The SnapshotProbeContext pattern.
-    QString m_npuModelsBaseUrl;
+    QString m_npuPackSource;
     QString m_npuCacheRoot;
 };
 
@@ -600,7 +600,7 @@ QString RunController::testColor(const QString &id) const
 
 std::unique_ptr<ProbeContext> RunController::makeProbeContext() const
 {
-    return std::make_unique<AppProbeContext>(m_app.snapshotForRun(), m_app.privileged(), m_settings.npuModelsBaseUrl(),
+    return std::make_unique<AppProbeContext>(m_app.snapshotForRun(), m_app.privileged(), m_settings.npuPackSource(),
                                              m_storage.dataDir());
 }
 
@@ -624,11 +624,11 @@ void RunController::refreshProbes()
         // Snapshot the Settings/Storage-backed NPU values on the UI thread; the
         // worker reads only the by-value copies in AppProbeContext (QSettings is
         // reentrant-not-threadsafe).
-        const QString npuBaseUrl = m_settings.npuModelsBaseUrl();
+        const QString npuPackSrc = m_settings.npuPackSource();
         const QString npuCacheRoot = m_storage.dataDir();
-        m_probePool.start([this, id, test, snapshot, ops, npuBaseUrl, npuCacheRoot] {
+        m_probePool.start([this, id, test, snapshot, ops, npuPackSrc, npuCacheRoot] {
             // Discovery runs off the UI thread, never on it (§2.7).
-            AppProbeContext ctx(snapshot, *ops, npuBaseUrl, npuCacheRoot);
+            AppProbeContext ctx(snapshot, *ops, npuPackSrc, npuCacheRoot);
             const Availability availability = test->probe(ctx);
             const OptionSchema schema = effectiveOptionSchema(*test, ctx, availability);
             QMetaObject::invokeMethod(this, [this, id, availability, schema] { onProbeResult(id, availability, schema); });
@@ -993,7 +993,7 @@ bool RunController::startRun(bool recordBusy)
             qCInfo(lcRun) << "PC load at start:" << qRound(busy.cpuPercent) << "% of the processor"
                           << (m_busyGate.warned() ? "(warned)" : "(quiet)");
     }
-    meta.npuModelsBaseUrl = m_settings.npuModelsBaseUrl();
+    meta.npuPackSource = m_settings.npuPackSource();
     meta.npuCacheRoot = m_storage.dataDir();
     const auto result = m_orchestrator.start(plan, meta);
     if (!result.ok) {

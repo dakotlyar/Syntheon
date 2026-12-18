@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -546,11 +547,11 @@ private slots:
             SettingsStore s(ini);
             QCOMPARE(s.theme(), QStringLiteral("system"));
             QVERIFY(s.dataLocation().isEmpty());
-            QVERIFY(s.npuModelsBaseUrl().isEmpty());
+            QVERIFY(s.npuPackSource().isEmpty());
             QVERIFY(!s.firstRunDone());
             s.setTheme(QStringLiteral("dark"));
             s.setDataLocation(QStringLiteral("/mnt/usb/Syntheon"));
-            s.setNpuModelsBaseUrl(QStringLiteral("https://models.example.com/npu"));
+            s.setNpuPackSource(QStringLiteral("https://models.example.com/npu"));
             s.setFirstRunDone(true);
             QVERIFY(s.sync());
         }
@@ -558,15 +559,40 @@ private slots:
         SettingsStore s(ini);
         QCOMPARE(s.theme(), QStringLiteral("dark"));
         QCOMPARE(s.dataLocation(), QStringLiteral("/mnt/usb/Syntheon"));
-        QCOMPARE(s.npuModelsBaseUrl(), QStringLiteral("https://models.example.com/npu"));
+        QCOMPARE(s.npuPackSource(), QStringLiteral("https://models.example.com/npu"));
         QVERIFY(s.firstRunDone());
 
         s.setTheme(QStringLiteral("purple"));
         QCOMPARE(s.theme(), QStringLiteral("system"));  // unknown values fall back
         s.setDataLocation({});
         QVERIFY(s.dataLocation().isEmpty());
-        s.setNpuModelsBaseUrl({});
-        QVERIFY(s.npuModelsBaseUrl().isEmpty());
+        s.setNpuPackSource({});
+        QVERIFY(s.npuPackSource().isEmpty());
+    }
+
+    // Phase 4d §3.2: the 4c key (a tree-layout base URL) is never read as the
+    // pack source, and is left in the file untouched (like ui/layout).
+    void oldPackAddressIsIgnoredAndKept()
+    {
+        QTemporaryDir dir;
+        const QString ini = dir.filePath(QStringLiteral("settings.ini"));
+        {
+            QSettings raw(ini, QSettings::IniFormat);
+            raw.setValue(QStringLiteral("npu/modelsBaseUrl"), QStringLiteral("https://old.example.com/tree"));
+            raw.sync();
+        }
+        {
+            SettingsStore s(ini);
+            QVERIFY(s.npuPackSource().isEmpty());   // empty = the GitHub default
+            s.setNpuPackSource(QStringLiteral("  https://mirror.example.com/packs  "));
+            QCOMPARE(s.npuPackSource(), QStringLiteral("https://mirror.example.com/packs"));
+            s.setNpuPackSource({});   // Reset
+            QVERIFY(s.npuPackSource().isEmpty());
+            QVERIFY(s.sync());
+        }
+        QSettings raw(ini, QSettings::IniFormat);
+        QCOMPARE(raw.value(QStringLiteral("npu/modelsBaseUrl")).toString(), QStringLiteral("https://old.example.com/tree"));
+        QVERIFY(!raw.contains(QStringLiteral("npu/packSource")));
     }
 
     void defaultSettingsFile()

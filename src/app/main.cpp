@@ -10,6 +10,7 @@
 #endif
 
 #include <QGuiApplication>
+#include <QNetworkProxyFactory>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -73,6 +74,9 @@ int main(int argc, char *argv[])
     // Matches the .desktop file, so Wayland compositors show the right icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.dakotlyar.Syntheon"));
     QGuiApplication::setApplicationVersion(QStringLiteral(SYNTHEON_DISPLAY_VERSION));
+
+    // The NPU pack download follows the system's proxy settings (Phase 4d §3.3).
+    QNetworkProxyFactory::setUseSystemConfiguration(true);
 
     sb::loadBundledFonts();
     // P15: Qt Quick Controls Basic, re-skinned in QML.
