@@ -66,6 +66,17 @@ Item {
                 }
             }
 
+            // The busy-PC line (design §11): the PC was busy when the run started, or when a later test did.
+            // It never says the PC was quiet; a run with nothing to say shows no line.
+            Notice {
+                objectName: "busyNote"
+                visible: Results.valid && text.length > 0
+                Layout.fillWidth: true
+                tone: "warn"
+                title: Results.valid && Results.busyNote.title ? Results.busyNote.title : ""
+                text: Results.valid && Results.busyNote.text ? Results.busyNote.text : ""
+            }
+
             GridLayout {
                 visible: Results.valid
                 Layout.fillWidth: true

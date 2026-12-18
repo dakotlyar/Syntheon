@@ -5,7 +5,10 @@
 #include "app/controllers/run_controller.h"
 #include "app/models/detail_blocks.h"
 #include "app/models/options_model.h"
+#include "core/busy_monitor.h"
 #include "core/options.h"
+#include "storage/run_repository.h"
+#include "storage/storage.h"
 #include "tests/common/stub_clock.h"
 
 #include <QJSEngine>
@@ -43,6 +46,7 @@ public:
     // The interface hold (Phase 4a P10): what a running GPU test would ask for,
     // sent through the orchestrator's own signals.
     inline static sb::RunController *run = nullptr;
+    inline static sb::Storage *storage = nullptr;
     Q_INVOKABLE void holdInterface(bool hold) { emit run->orchestrator().interfaceHold(0, hold); }
     Q_INVOKABLE void heldProgress(const QString &part, double fraction = 0.1)
     {
@@ -115,6 +119,37 @@ public:
             m_busyNow += 1;
             run->busyTick();
         }
+    }
+    // Saves a made-up finished run whose PC was busy at the start (`startLoad` %, or -1 for no record) and whose
+    // GPU test began busy at `gpuLoad` %; returns its uuid for Results.openRun().
+    Q_INVOKABLE QString saveBusyRun(double startLoad, double gpuLoad)
+    {
+        sb::RunRecord r;
+        r.uuid = QUuid::createUuid();
+        r.status = sb::RunStatus::Completed;
+        r.startedAt = QDateTime::currentDateTimeUtc();
+        r.finishedAt = r.startedAt.addSecs(60);
+        if (startLoad >= 0) {
+            sb::BusyReading reading;
+            reading.haveCpu = true;
+            reading.cpuPercent = startLoad;
+            const bool busy = startLoad >= sb::kBusyLevelPercent;
+            r.system.data = sb::withBusyRecord({}, reading, busy, false, busy);
+        }
+        const auto test = [](const char *id, double load) {
+            sb::TestResult t;
+            t.testId = QLatin1String(id);
+            t.status = sb::Status::Ok;
+            t.score = 100;
+            t.metrics.append({QStringLiteral("background.load"), {}, QStringLiteral("Background load"), load, QStringLiteral("%"),
+                              sb::Direction::LowerIsBetter, false});
+            return t;
+        };
+        r.tests = {test("cpu", startLoad < 0 ? 2 : startLoad), test("gpu", gpuLoad)};
+        r.overall = 200;
+        sb::RunRepository repo(storage->connection());
+        repo.saveRun(r);
+        return r.uuid.toString(QUuid::WithoutBraces);
     }
     Q_INVOKABLE void realBusy() { run->setBusySamplerForTest(nullptr, nullptr); }
     Q_INVOKABLE void setPower(bool present, bool acOnline, double chargePct)

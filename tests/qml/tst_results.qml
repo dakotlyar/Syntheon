@@ -220,4 +220,27 @@ TestCase {
         verify(findChild(screen, "emptyState").visible)
         verify(!findChild(screen, "viewLog").visible)
     }
+
+    // The busy-PC line (design §11): the start, and later tests; never "quiet"; older runs show nothing.
+    function test_busyLineForTheStartAndLaterTests() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveBusyRun(31, 22)), true)
+        tick()
+        const note = findChild(screen, "busyNote")
+        verify(note.visible)
+        compare(findChild(note, "noticeTitle").text, "This PC was busy when the run started (31%)")
+        verify(findChild(note, "noticeBody").text.indexOf("Scores may be lower than usual.") === 0)
+        verify(findChild(note, "noticeBody").text.indexOf("It was also busy when the GPU test started.") > 0)
+        verify(note.text.toLowerCase().indexOf("quiet") < 0)
+
+        // Only the later test was busy.
+        compare(Results.openRun(Fixtures.saveBusyRun(4, 40)), true)
+        tick()
+        compare(findChild(note, "noticeTitle").text, "The PC was busy when GPU started")
+
+        // A run with a record and no busy test, and an older run with neither: no line.
+        compare(Results.openRun(Fixtures.saveBusyRun(-1, 3)), true)
+        tick()
+        verify(!note.visible)
+    }
 }

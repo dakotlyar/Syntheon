@@ -48,6 +48,7 @@ public slots:
         Fixtures::instance = &m_fixtures;
         Fixtures::app = &m_runtime->app();
         Fixtures::run = &m_runtime->run();
+        Fixtures::storage = &m_runtime->storage();
         // Stubs at a fast time scale; probes and the (elevation-free) gate.
         qputenv("SYNTHEON_STUB_SCALE", "0.02");
         m_runtime->app().start();
