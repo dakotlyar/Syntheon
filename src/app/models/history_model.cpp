@@ -47,6 +47,63 @@ QString HistoryModel::overallText(const RunRepository::RunSummary &s) const
     return s.overall ? Units::format(*s.overall, QStringLiteral("points"), false) : QStringLiteral("—");
 }
 
+HistoryModel::Note HistoryModel::describe(const RunRepository::RunSummary &s,
+                                          const std::function<std::pair<int, int>(const QString &)> &versionsOf,
+                                          const std::function<bool(const QString &)> &counts)
+{
+    Note n;
+    const bool batteryRun = s.kind == RunKind::Exclusive && s.testIds.size() == 1 && s.testIds.first() == QLatin1StringView("battery");
+    if (batteryRun) {
+        n.battery = true;
+        n.flag = QObject::tr("Battery");
+        n.text = QObject::tr("Ran until the battery was empty");
+        n.tone = QStringLiteral("muted");
+        return n;
+    }
+    int scored = 0, expected = 0;
+    bool older = false;
+    for (const RunRepository::RunSummary::TestScore &t : s.tests) {
+        if (!counts(t.testId))
+            continue;
+        if (t.status != Status::NotAvailable)
+            ++expected;
+        if (t.score)
+            ++scored;
+        // A test scored with another version than this build uses: its score can't be compared with today's.
+        const auto [testV, formulaV] = versionsOf(t.testId);
+        if (t.score && testV > 0 && t.testVersion > 0 && (t.testVersion != testV || t.formulaVersion != formulaV))
+            older = true;
+    }
+    const QString tests = s.tests.size() == 1 ? QObject::tr("1 test") : QObject::tr("%1 tests").arg(s.tests.size());
+    if (s.status == RunStatus::Interrupted && scored == 0) {
+        n.text = QObject::tr("Syntheon closed during this run");
+        n.tone = QStringLiteral("bad");
+    } else if (isPartialRun(s.status)) {
+        n.flag = s.status == RunStatus::Stopped ? QObject::tr("Stopped") : QObject::tr("Partial");
+        n.text = QObject::tr("%1 of %2 tests").arg(scored).arg(std::max(expected, scored));
+        n.tone = QStringLiteral("warn");
+    } else if (s.status == RunStatus::Recovered) {
+        n.flag = QObject::tr("Recovered");
+        n.text = tests;
+        n.tone = QStringLiteral("muted");
+    } else if (older) {
+        n.flag = QObject::tr("Older scoring");
+        n.tone = QStringLiteral("warn");
+    } else {
+        n.text = tests;
+        n.tone = QStringLiteral("muted");
+    }
+    return n;
+}
+
+void HistoryModel::updateMax()
+{
+    m_maxOverall = 0;
+    for (const RunRepository::RunSummary &s : std::as_const(m_rows))
+        if (s.overall)
+            m_maxOverall = std::max(m_maxOverall, *s.overall);
+}
+
 QVariant HistoryModel::data(const QModelIndex &index, int role) const
 {
     if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
@@ -61,14 +118,47 @@ QVariant HistoryModel::data(const QModelIndex &index, int role) const
     case PartialRole: return isPartialRun(s.status) && s.overall.has_value();  // N2
     case StatusRole: return ResultsController::statusLabelFor(s.status);
     case CheckedRole: return m_checked.contains(s.uuid.toString(QUuid::WithoutBraces));
+    case BarsRole: {
+        QVariantList bars;
+        if (!s.overall || m_maxOverall <= 0)
+            return bars;
+        for (const auto &t : s.tests) {
+            const ITest *info = m_run.registry().find(t.testId);
+            if (t.score && *t.score > 0 && info && info->info().countsTowardOverall)
+                bars.append(QVariantMap{{QStringLiteral("testId"), t.testId},
+                                        {QStringLiteral("colorToken"), m_run.testColor(t.testId)},
+                                        {QStringLiteral("fraction"), *t.score / m_maxOverall}});
+        }
+        return bars;
+    }
+    case NoteRole: return note(s).text;
+    case NoteToneRole: return note(s).tone;
+    case FlagRole: return note(s).flag;
+    case BatteryRole: return note(s).battery;
     default: return {};
     }
+}
+
+HistoryModel::Note HistoryModel::note(const RunRepository::RunSummary &s) const
+{
+    return describe(
+        s,
+        [this](const QString &id) {
+            const ITest *t = m_run.registry().find(id);
+            return t ? std::pair{t->info().testVersion, t->info().formulaVersion} : std::pair{0, 0};
+        },
+        [this](const QString &id) {
+            const ITest *t = m_run.registry().find(id);
+            return t && t->info().countsTowardOverall;
+        });
 }
 
 QHash<int, QByteArray> HistoryModel::roleNames() const
 {
     return {{UuidRole, "uuid"},       {DateRole, "date"},         {MachineRole, "machine"}, {TestsRole, "tests"},
-            {OverallRole, "overall"}, {PartialRole, "partial"},   {StatusRole, "status"},   {CheckedRole, "checked"}};
+            {OverallRole, "overall"}, {PartialRole, "partial"},   {StatusRole, "status"},   {CheckedRole, "checked"},
+            {BarsRole, "bars"},       {NoteRole, "note"},         {NoteToneRole, "noteTone"}, {FlagRole, "flag"},
+            {BatteryRole, "isBattery"}};
 }
 
 QVariantMap HistoryModel::latest() const
@@ -119,6 +209,10 @@ void HistoryModel::fetchMore(const QModelIndex &parent)
     beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + fresh.size() - 1));
     m_rows += fresh;
     endInsertRows();
+    const double before = m_maxOverall;
+    updateMax();
+    if (m_maxOverall != before)
+        emit dataChanged(index(0), index(int(m_rows.size()) - 1), {BarsRole});
 }
 
 void HistoryModel::reload()
@@ -143,6 +237,7 @@ void HistoryModel::reload()
         }
     }
     m_checked = alive;
+    updateMax();
     endResetModel();
     emit totalChanged();
     emit checkedChanged();

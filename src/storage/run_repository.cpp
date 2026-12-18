@@ -319,7 +319,8 @@ QVector<RunRepository::RunSummary> RunRepository::listRuns(int offset, int limit
     }
     QSqlQuery tq(m_db);
     tq.prepare(QStringLiteral("SELECT test_id, options_json, "
-                              "(SELECT value_num FROM metrics WHERE test_result_id = test_results.id AND key = 'runtime') "
+                              "(SELECT value_num FROM metrics WHERE test_result_id = test_results.id AND key = 'runtime'), "
+                              "status, score, test_version, formula_version "
                               "FROM test_results WHERE run_id = ? ORDER BY position"));
     for (int i = 0; i < out.size(); ++i) {
         tq.addBindValue(ids[i]);
@@ -328,6 +329,13 @@ QVector<RunRepository::RunSummary> RunRepository::listRuns(int offset, int limit
         while (tq.next()) {
             const QString testId = tq.value(0).toString();
             out[i].testIds.append(testId);
+            RunSummary::TestScore ts;
+            ts.testId = testId;
+            ts.status = statusFromKey(tq.value(3).toString()).value_or(Status::Ok);
+            ts.score = optionalReal(tq.value(4));
+            ts.testVersion = tq.value(5).toInt();
+            ts.formulaVersion = tq.value(6).toInt();
+            out[i].tests.append(ts);
             if (testId == QLatin1StringView("battery")) {
                 out[i].batteryProfile = parseObject(tq.value(1).toString()).value(QStringLiteral("profile")).toString();
                 if (!tq.value(2).isNull())

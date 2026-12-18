@@ -6,6 +6,9 @@
 #include <QAbstractListModel>
 #include <QSet>
 #include <QStringList>
+#include <QVariantList>
+
+#include <functional>
 #include <QVariantMap>
 
 namespace sb {
@@ -37,6 +40,11 @@ public:
         PartialRole,     // N2: a Stopped run's overall is partial
         StatusRole,      // "", "Stopped", "Interrupted", "Recovered"
         CheckedRole,
+        BarsRole,        // [{testId, colorToken, fraction}]: one segment per scored test, width = score / the highest overall listed
+        NoteRole,        // the line under the bar: "5 tests", "2 of 4 tests", "Syntheon closed during this run"…
+        NoteToneRole,    // "" | "warn" | "bad" | "muted"
+        FlagRole,        // a word before the note: "Partial", "Battery", "Older scoring"; empty for none
+        BatteryRole,     // a Battery run: no bar, its runtime is the headline
     };
     static constexpr int kPageSize = 200;
 
@@ -66,7 +74,20 @@ signals:
     void checkedChanged();
 
 private:
+public:
+    // What a row says about its run, from the stored summary alone. `versionsOf(testId)` gives the test and formula version
+    // this build scores with ({0, 0} for a test it doesn't know). Public so the rules are unit-tested.
+    struct Note {
+        QString flag, text, tone;  // tone: "" | "warn" | "bad" | "muted"
+        bool battery = false;
+    };
+    static Note describe(const RunRepository::RunSummary &s, const std::function<std::pair<int, int>(const QString &)> &versionsOf,
+                         const std::function<bool(const QString &)> &counts);
+
+private:
     QString testsText(const RunRepository::RunSummary &s) const;
+    void updateMax();
+    Note note(const RunRepository::RunSummary &s) const;
     QString overallText(const RunRepository::RunSummary &s) const;
     int rowOf(const QString &uuid) const;
 
@@ -76,6 +97,7 @@ private:
     QVector<RunRepository::RunSummary> m_rows;
     QSet<QString> m_checked;
     int m_total = 0;
+    double m_maxOverall = 0;
     int m_fetched = 0;  // rows read from the database so far (shown + dropped duplicates)
 };
 

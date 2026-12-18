@@ -46,6 +46,14 @@ public:
         RunStatus status = RunStatus::Completed;
         std::optional<double> overall;
         QStringList testIds;                  // in run order
+        // The same tests with what the History bar and its markers need (read-only columns of test_results).
+        struct TestScore {
+            QString testId;
+            Status status = Status::Ok;
+            std::optional<double> score;
+            int testVersion = 0, formulaVersion = 0;
+        };
+        QVector<TestScore> tests;             // in run order
         std::optional<double> batteryMinutes; // a Battery run's runtime
         QString batteryProfile;               // "mixed"
     };

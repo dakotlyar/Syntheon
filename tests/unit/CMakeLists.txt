@@ -18,6 +18,7 @@ syntheon_add_unit_test(tst_sysinfo_parsers SOURCES tst_sysinfo_parsers.cpp smbio
 syntheon_add_unit_test(tst_busy_monitor SOURCES tst_busy_monitor.cpp LIBS syntheon_appcore)
 syntheon_add_unit_test(tst_plain_names SOURCES tst_plain_names.cpp LIBS syntheon_appcore)
 syntheon_add_unit_test(tst_results_view SOURCES tst_results_view.cpp LIBS syntheon_core)
+syntheon_add_unit_test(tst_history_scores SOURCES tst_history_scores.cpp LIBS syntheon_appcore)
 syntheon_add_unit_test(tst_hardware_text SOURCES tst_hardware_text.cpp LIBS syntheon_sysinfo)
 syntheon_add_unit_test(tst_sysinfo_live SOURCES tst_sysinfo_live.cpp LIBS syntheon_sysinfo Qt6::Gui)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
