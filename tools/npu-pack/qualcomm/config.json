@@ -1,0 +1,40 @@
+{
+  "description": "Qualcomm NPU model pack q1 (Phase 4d §9.2): ResNet-50 w8a8 (classify), YOLOv8n q1 (detect), TinyLlama 1.1B Chat Q4_0 (llm). Release tag qualcomm-1. 'source' is relative to the work folder make_pack.py is given.",
+  "pack_version": "q1",
+  "tag": "qualcomm-1",
+  "models": [
+    {
+      "id": "resnet50-w8a8",
+      "workload": "classify",
+      "precision": "W8A8",
+      "version": "1",
+      "files": [
+        {"name": "resnet50.onnx", "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.onnx"},
+        {"name": "resnet50.data", "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.data"},
+        {"name": "check.json", "source": "checks/classify/check.json"},
+        {"name": "check-input.bin", "source": "checks/classify/check-input.bin"}
+      ]
+    },
+    {
+      "id": "yolov8n-q1",
+      "workload": "detect",
+      "precision": "W8A16",
+      "version": "1",
+      "files": [
+        {"name": "yolov8n.onnx", "source": "models/yolov8n-q1.onnx"},
+        {"name": "check.json", "source": "checks/detect/check.json"},
+        {"name": "check-input.bin", "source": "checks/detect/check-input.bin"}
+      ]
+    },
+    {
+      "id": "tinyllama-1.1b-q4-0",
+      "workload": "llm",
+      "precision": "Q4_0",
+      "version": "1",
+      "files": [
+        {"name": "tinyllama-1.1b-chat-v1.0.Q4_0.gguf", "source": "dl/tinyllama-1.1b-chat-v1.0.Q4_0.gguf"},
+        {"name": "check.json", "source": "out/llm-check.json"}
+      ]
+    }
+  ]
+}

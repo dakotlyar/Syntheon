@@ -11,6 +11,7 @@ app's parser accepts, and vice versa.
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 SCHEMA = 1
@@ -41,6 +42,31 @@ def is_safe_relative_path(p):
         return False
     segs = [s for s in p.replace("\\", "/").split("/") if s]
     return all(s != ".." for s in segs)
+
+
+def is_strict_pack_path(p):
+    """The app's one strict rule for a pack file path (manifest.cpp isStrictPackPath, Phase 4d §14 L2). Returns "" if the path
+    is fine, else why not. Allowed: [A-Za-z0-9._-] in components joined by "/". Refused: empty, absolute, an empty / "." / ".."
+    component, any other character (':' and backslash included), "__" anywhere, '_' at the start or end of a component, a
+    trailing '.', and a Windows device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9) with or without an extension."""
+    if not isinstance(p, str) or not p:
+        return "empty"
+    if not re.fullmatch(r"[A-Za-z0-9._/-]+", p):
+        return "a character outside A-Z a-z 0-9 . _ - /"
+    if p.startswith("/"):
+        return "absolute"
+    if "__" in p:
+        return 'contains "__"'
+    for c in p.split("/"):
+        if c in ("", ".", ".."):
+            return "empty, '.' or '..' component"
+        if c.startswith("_") or c.endswith("_"):
+            return "'_' next to '/'"
+        if c.endswith("."):
+            return "trailing '.'"
+        if re.fullmatch(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])", c.split(".")[0], re.IGNORECASE):
+            return "a reserved device name"
+    return ""
 
 
 def is_hex64(s):
@@ -87,6 +113,7 @@ def validate_manifest(manifest):
         errors.append("the manifest lists no models")
         return errors
     seen_ids = set()
+    seen_paths = set()
     for i, mo in enumerate(models):
         where = f"model #{i}"
         if not isinstance(mo, dict):
@@ -117,6 +144,13 @@ def validate_manifest(manifest):
             path = fo.get("path")
             if not is_safe_relative_path(path):
                 errors.append(f"{fwhere}: unsafe path {path!r}")
+            else:
+                why = is_strict_pack_path(path)
+                if why:
+                    errors.append(f"{fwhere}: path {path!r} fails the app's strict rule: {why}")
+                if path.lower() in seen_paths:
+                    errors.append(f"{fwhere}: path {path!r} collides with another ignoring case")
+                seen_paths.add(path.lower())
             if not _valid_size(fo.get("size")):
                 errors.append(f"{fwhere}: bad size for {path!r}")
             if not is_hex64(fo.get("sha256")):

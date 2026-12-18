@@ -197,3 +197,8 @@ python3 tools/npu-pack/verify.py
 being made; once every declared model's files exist, the plain build publishes
 the whole pack. `pack_version` bumps on any model change (N5); the current pack
 is "2".
+
+## Qualcomm
+
+The Qualcomm pack (`qualcomm-1`) has its own recipe, scripts and README in `qualcomm/`: the ResNet-50 w8a8 is taken as Qualcomm
+publishes it, the YOLOv8n is quantized with ONNX Runtime's QNN quantizer (recipe q1), and the LLM is the Q4_0 GGUF.

@@ -1,0 +1,5 @@
+# Exports the float YOLOv8n to ONNX (opset 17, 640 x 640) from Ultralytics' v8.3.0 weights. Needs the network once, for pip.
+FROM docker.io/library/python:3.10-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "torch==2.7.1+cpu" "torchvision==0.22.1+cpu" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
+ && pip install --no-cache-dir ultralytics onnx==1.17.0 onnxslim
