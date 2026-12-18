@@ -329,7 +329,11 @@ QString NpuSetupController::modelsSizeText() const
 QString NpuSetupController::totalSizeText() const
 {
     const RuntimePin *p = pin();
-    const qint64 runtime = p ? p->downloadBytes() : 0;
+    qint64 runtime = p ? p->downloadBytes() : 0;
+    if (p && m_state == QLatin1String("vcmissing")) {   // only the Visual C++ step is left
+        const VcRedistPin *vc = vcRedistPinFor(p->arch);
+        runtime = vc ? vc->size : 0;
+    }
     return mbText(runtime + (m_includeModels ? m_modelsMissingBytes : 0));
 }
 

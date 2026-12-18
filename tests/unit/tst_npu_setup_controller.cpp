@@ -584,6 +584,12 @@ private slots:
         const QString vcMb = QStringLiteral("%1 MB").arg(std::max<qint64>(1, (vc->size + 500000) / 1000000));
         QCOMPARE(setup().runtimeSizeText(), vcMb);
         QCOMPARE(setup().runtimeInfo(), vcMb + QStringLiteral(" to download"));
+        setup().setIncludeModels(false);
+        QCOMPARE(setup().totalSizeText(), vcMb);   // not the runtime's 254 MB
+        setup().setIncludeModels(true);
+        QVERIFY(setup().totalSizeText() != QStringLiteral("254 MB"));   // the models, if any, are added to the Visual C++ size
+        if (!setup().modelsNeeded())
+            QCOMPARE(setup().totalSizeText(), vcMb);
         QVERIFY(!setup().noticeText().contains(QStringLiteral("administrator")));
         QCOMPARE(setup().runtimeStateText(), QStringLiteral("Needs one more part"));
         QVERIFY(setup().canInstall());
