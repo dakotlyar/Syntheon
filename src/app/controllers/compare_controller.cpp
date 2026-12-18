@@ -5,6 +5,8 @@
 #include "app/controllers/run_controller.h"
 #include "app/controllers/storage_controller.h"
 #include "app/models/detail_blocks.h"
+#include "app/models/plain_names.h"
+#include "core/results_view.h"
 #include "core/units.h"
 #include "storage/run_repository.h"
 #include "storage/storage.h"
@@ -76,6 +78,26 @@ QString CompareController::changeText(double pct, bool lowerIsBetter)
     if (lowerIsBetter && r > 0)
         text += QStringLiteral(" (worse)");
     return text;
+}
+
+QVariantMap CompareController::ringOf(const RunRecord &r) const
+{
+    const auto counts = [this](const QString &id) {
+        const ITest *t = m_run.registry().find(id);
+        return t && t->info().countsTowardOverall;
+    };
+    const RingModel ring = computeRing(r.tests, r.overall, counts, {}, [this](const TestResult &t) { return t.score && m_run.isPlaceholder(t.testId); });
+    QVariantList arcs;
+    for (const RingArc &a : ring.arcs)
+        arcs.append(QVariantMap{{QStringLiteral("testId"), a.testId},
+                                {QStringLiteral("colorToken"), a.sample || ring.neutral ? QStringLiteral("na") : m_run.testColor(a.testId)},
+                                {QStringLiteral("start"), a.start},
+                                {QStringLiteral("sweep"), a.sweep}});
+    return QVariantMap{{QStringLiteral("kind"), ring.kind == RingModel::Kind::Scored ? QStringLiteral("scored") : QStringLiteral("nothing")},
+                       {QStringLiteral("arcs"), arcs},
+                       {QStringLiteral("center"), r.overall ? Units::format(*r.overall, QStringLiteral("points"), false) : QStringLiteral("—")},
+                       {QStringLiteral("count"), QString()},
+                       {QStringLiteral("text"), r.overall ? tr("Overall score %1").arg(Units::format(*r.overall, QStringLiteral("points"), false)) : tr("No score")}};
 }
 
 QString CompareController::baselineUuid() const
@@ -151,6 +173,7 @@ void CompareController::rebuild()
 {
     m_runColumns.clear();
     m_scoreRows.clear();
+    m_scoringChanged.clear();
     m_rawTests.clear();
     m_rawRows.clear();
     if (m_runs.isEmpty())
@@ -170,6 +193,12 @@ void CompareController::rebuild()
                  + (r.system.machineLabel.isEmpty() ? QString() : QStringLiteral(" · ") + r.system.machineLabel.section(QStringLiteral(" · "), 0, 0))},
             {QStringLiteral("status"), ResultsController::statusLabelFor(r.status)},
             {QStringLiteral("baseline"), i == m_baseline},
+            // "Baseline", "This run" (the newest) or "Run 3": what the header says above the machine.
+            {QStringLiteral("overline"), i == m_baseline ? tr("Baseline") : i == 0 ? tr("This run") : tr("Run %1").arg(i + 1)},
+            {QStringLiteral("title"), r.system.machineLabel.isEmpty() ? ResultsController::formatDate(r.startedAt)
+                                                                       : r.system.machineLabel.section(QStringLiteral(" · "), 0, 0)},
+            {QStringLiteral("overallText"), r.overall ? Units::format(*r.overall, QStringLiteral("points"), false) : QStringLiteral("—")},
+            {QStringLiteral("ring"), ringOf(r)},
         });
     }
 
@@ -210,7 +239,8 @@ void CompareController::rebuild()
                 cell.insert(QStringLiteral("scoringChanged"), true);
                 rowChanged = true;
             }
-            if (i != m_baseline && t && b && t->score && b->score && *b->score != 0) {
+            // Only two results that both ended Ok are compared; a Partial or stopped one says nothing (as on Results).
+            if (i != m_baseline && t && b && t->status == Status::Ok && b->status == Status::Ok && t->score && b->score && *b->score != 0) {
                 const double pct = (*t->score - *b->score) / *b->score * 100.0;
                 if (std::isfinite(pct)) {
                     cell.insert(QStringLiteral("changeText"), changeText(pct, false));
@@ -220,6 +250,8 @@ void CompareController::rebuild()
             cells.append(cell);
             bars.append(t && t->score && maxScore > 0 ? *t->score / maxScore : 0.0);
         }
+        if (rowChanged)
+            m_scoringChanged.append(m_run.testName(id));
         m_scoreRows.append(QVariantMap{{QStringLiteral("testId"), id},
                                        {QStringLiteral("name"), m_run.testName(id)},
                                        {QStringLiteral("colorToken"), m_run.testColor(id)},
@@ -355,7 +387,9 @@ void CompareController::rebuildRaw()
             }
             cells.append(cell);
         }
-        m_rawRows.append(QVariantMap{{QStringLiteral("label"), proto->label}, {QStringLiteral("cells"), cells}});
+        // The plain name first, the stored one beside it (display only).
+        const PlainName plain = plainMeasurementName(proto->label);
+        m_rawRows.append(QVariantMap{{QStringLiteral("label"), plain.plain}, {QStringLiteral("technical"), plain.technical}, {QStringLiteral("cells"), cells}});
     }
 }
 

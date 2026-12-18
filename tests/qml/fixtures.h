@@ -162,6 +162,8 @@ public:
         r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-60 * minutesAgo - 1200);
         r.finishedAt = r.startedAt.addSecs(1200);
         r.system.machineLabel = machine;
+        if (tests.size() == 1 && tests.first().toMap().value("id").toString() == QLatin1String("battery"))
+            r.kind = sb::RunKind::Exclusive;  // a Battery run runs alone
         r.system.data = QJsonObject{{"cpu", QJsonObject{{"name", "Made-up(R) Core(TM) 9 9999X"}}}};
         double sum = 0;
         for (const QVariant &v : tests) {

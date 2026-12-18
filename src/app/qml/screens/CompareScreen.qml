@@ -12,13 +12,14 @@ import Syntheon
 ScreenFrame {
     id: root
 
-    title: qsTr("Compare runs")
+    titleKind: "hero"
+    title: qsTr("Compare")
     subtitle: Compare.subtitle
 
     actions: [
         SbButton {
             objectName: "changeSelection"
-            text: qsTr("Change selection")
+            text: qsTr("Change runs")
             onClicked: AppController.section = "history"
         }
     ]
@@ -67,33 +68,176 @@ ScreenFrame {
         }
     }
 
-    // --- scores ---
+    function dirColor(d) { return d === "good" ? Theme.good : d === "bad" ? Theme.bad : Theme.muted }
+    readonly property int baseIndex: { for (let i = 0; i < n; ++i) if (runs[i].baseline) return i; return 0 }
+    readonly property int thisIndex: n === 2 ? 1 - baseIndex : 0
+    // The overall row goes first, then the tests (the controller lists it last).
+    readonly property var orderedRows: {
+        const rows = Compare.scoreRows, out = []
+        for (const r of rows) if (r.overall) out.push(r)
+        for (const r of rows) if (!r.overall) out.push(r)
+        return out
+    }
+
+    // --- two runs: two rings, then a row per test with this run, the baseline and the difference ---
+    GridLayout {
+        objectName: "ringCards"
+        visible: Compare.valid && root.n === 2
+        Layout.fillWidth: true
+        columns: root.width < 760 ? 1 : 2
+        columnSpacing: 16
+        rowSpacing: 16
+        Repeater {
+            model: root.n === 2 ? [root.thisIndex, root.baseIndex] : []
+            delegate: Box {
+                id: ringCard
+                required property int modelData
+                readonly property var run: root.runs[modelData]
+                objectName: "ringCard-" + (run.baseline ? "baseline" : "this")
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                implicitHeight: 168
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 22
+                    spacing: 22
+                    ScoreRing {
+                        Layout.preferredWidth: 124
+                        Layout.preferredHeight: 114
+                        ring: ringCard.run.ring
+                        overline: ""
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        SbText { text: ringCard.run.overline; kind: "small" }
+                        SbText { objectName: "ringTitle"; text: ringCard.run.title; kind: "cardTitle"; elide: Text.ElideRight; Layout.fillWidth: true }
+                        SbText { text: ringCard.run.date; kind: "small"; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Pill { visible: ringCard.run.status.length > 0; text: ringCard.run.status; tone: "warn" }
+                    }
+                }
+            }
+        }
+    }
+
+    Box {
+        id: pairTable
+        objectName: "pairTable"
+        visible: Compare.valid && root.n === 2
+        Layout.fillWidth: true
+        implicitHeight: pairColumn.implicitHeight + 24
+        ColumnLayout {
+            id: pairColumn
+            anchors.fill: parent
+            anchors.margins: 20
+            spacing: 0
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.bottomMargin: 8
+                SbText { text: qsTr("Test"); kind: "caption"; Layout.fillWidth: true }
+                SbText { text: qsTr("This run"); kind: "caption"; Layout.preferredWidth: 90; horizontalAlignment: Text.AlignRight }
+                SbText { text: qsTr("Baseline"); kind: "caption"; Layout.preferredWidth: 90; horizontalAlignment: Text.AlignRight }
+                SbText { text: qsTr("Difference"); kind: "caption"; Layout.preferredWidth: 110; horizontalAlignment: Text.AlignRight }
+            }
+            Repeater {
+                model: root.n === 2 ? root.orderedRows : []
+                delegate: Item {
+                    id: pairRow
+                    required property var modelData
+                    readonly property var mine: modelData.cells[root.thisIndex]
+                    readonly property var base: modelData.cells[root.baseIndex]
+                    Layout.fillWidth: true
+                    implicitHeight: 62
+                    Rectangle { width: parent.width; height: 1; color: Theme.line }
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 16
+                        RowLayout {
+                            Layout.preferredWidth: 150
+                            spacing: 12
+                            TestTile { visible: !pairRow.modelData.overall; testId: pairRow.modelData.testId; colorToken: pairRow.modelData.colorToken; size: 36 }
+                            SbText { objectName: "rowName"; text: pairRow.modelData.name; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            visible: !pairRow.modelData.overall
+                            Rectangle {
+                                Layout.fillWidth: true; implicitHeight: 6; radius: 3; color: Theme.raised
+                                Rectangle { width: parent.width * pairRow.modelData.bars[root.thisIndex]; height: 6; radius: 3; color: Theme.testColor(pairRow.modelData.colorToken) }
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true; implicitHeight: 6; radius: 3; color: Theme.raised
+                                Rectangle { width: parent.width * pairRow.modelData.bars[root.baseIndex]; height: 6; radius: 3; color: Theme.na }
+                            }
+                        }
+                        Item { Layout.fillWidth: true; visible: pairRow.modelData.overall }
+                        RowLayout {
+                            Layout.preferredWidth: 90
+                            Layout.alignment: Qt.AlignRight
+                            spacing: 4
+                            Item { Layout.fillWidth: true }
+                            Pill { objectName: "partial"; visible: pairRow.mine.partial === true; text: qsTr("partial"); tone: "warn" }
+                            SbText { objectName: "scoreText"; text: pairRow.mine.text; kind: "number"; font.pixelSize: 17; color: pairRow.mine.na ? Theme.muted : Theme.ink }
+                        }
+                        RowLayout {
+                            Layout.preferredWidth: 90
+                            spacing: 4
+                            Item { Layout.fillWidth: true }
+                            Pill { visible: pairRow.base.partial === true; text: qsTr("partial"); tone: "warn" }
+                            SbText { text: pairRow.base.text; kind: "body"; color: Theme.muted }
+                        }
+                        ColumnLayout {
+                            Layout.preferredWidth: 110
+                            spacing: 2
+                            SbText {
+                                objectName: "changeText"
+                                Layout.alignment: Qt.AlignRight
+                                text: pairRow.mine.changeText.length > 0 ? pairRow.mine.changeText : "—"
+                                kind: "cardTitle"
+                                font.pixelSize: 15
+                                color: pairRow.mine.changeText.length > 0 ? root.dirColor(pairRow.mine.direction) : Theme.muted
+                            }
+                            Pill {
+                                objectName: "scoringChanged"
+                                Layout.alignment: Qt.AlignRight
+                                visible: pairRow.modelData.scoringChanged === true
+                                text: qsTr("scoring changed")
+                                tone: "warn"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- three or more runs: one column each, the overall first ---
     Box {
         id: scoreTable
         objectName: "scoreTable"
-        visible: Compare.valid
+        visible: Compare.valid && root.n >= 3
         Layout.fillWidth: true
-        implicitHeight: scoreGrid.implicitHeight
+        implicitHeight: scoreGrid.implicitHeight + 16
 
         readonly property var flat: {
-            const out = [{ kind: "head", text: qsTr("Test") }]
+            const out = [{ kind: "head" }]
             for (const r of root.runs)
-                out.push({ kind: "runhead", date: r.date, machine: r.machine, day: r.day, timeAndHost: r.timeAndHost, status: r.status, baseline: r.baseline })
-            out.push({ kind: "head", text: qsTr("Relative") })
-            for (const row of Compare.scoreRows) {
-                out.push({ kind: "name", name: row.name, colorToken: row.colorToken, scoringChanged: row.scoringChanged, overall: row.overall, testId: row.testId })
-                for (const c of row.cells) out.push({ kind: "score", cell: c, overall: row.overall })
-                out.push({ kind: "bars", bars: row.bars })
+                out.push({ kind: "runhead", run: r })
+            for (const row of root.orderedRows) {
+                out.push({ kind: "name", row: row })
+                for (let i = 0; i < row.cells.length; ++i) out.push({ kind: "score", cell: row.cells[i], bar: row.bars[i], overall: row.overall, base: root.runs[i].baseline, color: row.colorToken })
             }
             return out
         }
 
         GridLayout {
             id: scoreGrid
-            anchors.left: parent.left
-            anchors.right: parent.right
-            columns: root.n + 2
-            columnSpacing: 0
+            x: 20
+            y: 8
+            width: parent.width - 40
+            columns: root.n + 1
+            columnSpacing: 12
             rowSpacing: 0
 
             Repeater {
@@ -101,139 +245,108 @@ ScreenFrame {
                 delegate: Item {
                     id: cell
                     required property var modelData
+                    readonly property string kind: modelData.kind
                     Layout.fillWidth: true
-                    Layout.preferredWidth: cell.modelData.kind === "name" || cell.modelData.kind === "head" && cell.modelData.text === qsTr("Test") ? 2 : 1
-                    implicitHeight: cell.modelData.kind === "runhead" ? 56 : cell.modelData.kind === "head" ? 34 : 52
+                    Layout.preferredWidth: kind === "name" || kind === "head" ? 1.2 : 2
+                    implicitHeight: kind === "runhead" || kind === "head" ? 68 : cell.modelData.overall || (kind === "score" && cell.modelData.overall) ? 62 : 70
                     clip: true
+                    Rectangle { visible: cell.kind !== "head" && cell.kind !== "runhead"; anchors.bottom: parent.bottom; width: parent.width + 12; height: 1; color: Theme.line }
+                    Rectangle { visible: cell.kind === "runhead" || cell.kind === "head"; anchors.bottom: parent.bottom; width: parent.width + 12; height: 1; color: Theme.line }
 
-                    Rectangle {
-                        anchors.fill: parent
-                        color: (cell.modelData.kind === "head" || cell.modelData.kind === "runhead") ? Theme.sunk : "transparent"
-                    }
-                    Rectangle {
-                        visible: cell.modelData.kind !== "head" && cell.modelData.kind !== "runhead"
-                        anchors.bottom: parent.bottom
-                        width: parent.width; height: 1; color: Theme.line
-                    }
-
-                    SbText {
-                        visible: cell.modelData.kind === "head"
-                        anchors.fill: parent
-                        anchors.leftMargin: 14; anchors.rightMargin: 14
-                        verticalAlignment: Text.AlignVCenter
-                        text: cell.modelData.text || ""
-                        kind: "label"
-                    }
                     ColumnLayout {
-                        visible: cell.modelData.kind === "runhead"
+                        visible: cell.kind === "runhead"
                         anchors.fill: parent
-                        anchors.leftMargin: 14; anchors.rightMargin: 14
+                        anchors.bottomMargin: 10
                         spacing: 0
                         Item { Layout.fillHeight: true }
-                        SbText { objectName: "runDay"; text: cell.modelData.day || ""; kind: "small"; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                        SbText { objectName: "runTime"; text: cell.modelData.timeAndHost || ""; kind: "small"; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
-                        // Every run header reserves the marker's line, so the date and
-                        // time sit at the same height in all columns; only the baseline
-                        // column shows it.
+                        SbText { objectName: "runOverline"; text: cell.kind === "runhead" ? cell.modelData.run.overline : ""; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight }
+                        SbText { objectName: "runDay"; text: cell.kind === "runhead" ? cell.modelData.run.title : ""; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                        SbText { objectName: "runTime"; text: cell.kind === "runhead" ? cell.modelData.run.date : ""; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight }
+                        // The header keeps the marker's line in every column so the dates line up; only the baseline shows it.
                         Pill {
                             objectName: "baselineMarker"
-                            Layout.alignment: Qt.AlignRight
-                            visible: cell.modelData.kind === "runhead"
-                            opacity: cell.modelData.baseline === true ? 1 : 0
+                            visible: cell.kind === "runhead"
+                            opacity: cell.kind === "runhead" && cell.modelData.run.baseline ? 1 : 0
                             text: qsTr("baseline")
                             tone: "acc"
-                            Accessible.ignored: cell.modelData.baseline !== true
+                            Accessible.ignored: !(cell.kind === "runhead" && cell.modelData.run.baseline)
                         }
-                        Item { Layout.fillHeight: true }
                     }
-                    // The full date and machine on hover, whatever the column width.
-                    HoverHandler { id: headHover; enabled: cell.modelData.kind === "runhead" }
-                    ToolTip.visible: headHover.hovered && cell.modelData.kind === "runhead"
-                    ToolTip.text: cell.modelData.kind === "runhead" ? cell.modelData.date + "\n" + cell.modelData.machine : ""
+                    HoverHandler { id: headHover; enabled: cell.kind === "runhead" }
+                    ToolTip.visible: headHover.hovered && cell.kind === "runhead"
+                    ToolTip.text: cell.kind === "runhead" ? cell.modelData.run.date + "\n" + cell.modelData.run.machine : ""
+
                     RowLayout {
-                        visible: cell.modelData.kind === "name"
+                        visible: cell.kind === "name"
                         anchors.fill: parent
-                        anchors.leftMargin: 14; anchors.rightMargin: 8
                         spacing: 10
-                        Swatch { implicitHeight: 26; color: cell.modelData.overall ? Theme.ink : Theme.testColor(cell.modelData.colorToken || "") }
-                        SbText { text: cell.modelData.name || ""; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
-                        Pill {
-                            objectName: "scoringChanged"
-                            visible: cell.modelData.scoringChanged === true
-                            text: qsTr("scoring changed")
-                            tone: "warn"
+                        TestTile {
+                            visible: cell.kind === "name" && !cell.modelData.row.overall
+                            testId: cell.kind === "name" ? cell.modelData.row.testId : ""
+                            colorToken: cell.kind === "name" ? cell.modelData.row.colorToken : ""
+                            size: 34
                         }
+                        SbText { objectName: "rowName"; text: cell.kind === "name" ? cell.modelData.row.name : ""; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
                     }
                     ColumnLayout {
-                        visible: cell.modelData.kind === "score"
+                        visible: cell.kind === "score"
                         anchors.fill: parent
-                        anchors.leftMargin: 8; anchors.rightMargin: 14
-                        spacing: 0
+                        spacing: 4
                         Item { Layout.fillHeight: true }
                         RowLayout {
-                            Layout.alignment: Qt.AlignRight
-                            spacing: 6
-                            Pill {
-                                objectName: "partial"
-                                visible: cell.modelData.kind === "score" && cell.modelData.cell.partial === true
-                                text: qsTr("partial")
-                                tone: "warn"
-                            }
+                            spacing: 8
+                            Pill { objectName: "partial"; visible: cell.kind === "score" && cell.modelData.cell.partial === true; text: qsTr("partial"); tone: "warn" }
                             SbText {
                                 objectName: "scoreText"
-                                text: cell.modelData.kind === "score" ? cell.modelData.cell.text : ""
-                                kind: "data"
-                                font.pixelSize: 15
-                                color: cell.modelData.kind === "score" && cell.modelData.cell.na ? Theme.muted : Theme.ink
+                                text: cell.kind === "score" ? (cell.modelData.cell.na && cell.modelData.cell.text === "—" ? qsTr("Not run") : cell.modelData.cell.text) : ""
+                                kind: cell.kind === "score" && cell.modelData.overall ? "number" : "cardTitle"
+                                font.pixelSize: cell.kind === "score" && cell.modelData.overall ? 26 : 16
+                                color: cell.kind === "score" && cell.modelData.cell.na ? Theme.muted : Theme.ink
+                            }
+                            // The score was made with another version of the test than the baseline's.
+                            Pill {
+                                objectName: "scoringChanged"
+                                visible: cell.kind === "score" && cell.modelData.cell.scoringChanged === true
+                                text: qsTr("scoring changed")
+                                tone: "warn"
+                            }
+                            Item { Layout.fillWidth: true }
+                            SbText {
+                                objectName: "changeText"
+                                visible: text.length > 0
+                                text: cell.kind === "score" ? cell.modelData.cell.changeText : ""
+                                kind: "caption"
+                                font.weight: Font.DemiBold
+                                color: cell.kind === "score" ? root.dirColor(cell.modelData.cell.direction) : Theme.muted
                             }
                         }
-                        SbText {
-                            objectName: "changeText"
-                            Layout.alignment: Qt.AlignRight
-                            visible: text.length > 0
-                            text: cell.modelData.kind === "score" ? cell.modelData.cell.changeText : ""
-                            kind: "data"
-                            font.pixelSize: 12
-                            color: cell.modelData.kind === "score"
-                                   ? (cell.modelData.cell.direction === "good" ? Theme.good : cell.modelData.cell.direction === "bad" ? Theme.bad : Theme.muted)
-                                   : Theme.muted
+                        Rectangle {
+                            visible: cell.kind === "score" && !cell.modelData.overall && cell.modelData.bar > 0
+                            Layout.fillWidth: true
+                            implicitHeight: 6; radius: 3; color: Theme.raised
+                            Rectangle {
+                                objectName: "bar"
+                                width: parent.width * (cell.kind === "score" ? Math.max(0.02, cell.modelData.bar) : 0)
+                                height: 6; radius: 3
+                                color: cell.kind === "score" && cell.modelData.base ? Theme.na : Theme.testColor(cell.kind === "score" ? cell.modelData.color : "")
+                            }
                         }
                         Item { Layout.fillHeight: true }
-                    }
-                    // The relative bars: one per run, the baseline in the accent colour.
-                    Column {
-                        id: barColumn
-                        visible: cell.modelData.kind === "bars"
-                        anchors.left: parent.left; anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 14; anchors.rightMargin: 14
-                        spacing: 3
-                        Repeater {
-                            model: cell.modelData.kind === "bars" ? cell.modelData.bars : []
-                            // One full-width slot per run, always there (a Column
-                            // skips zero-width items), so the bars keep their run's
-                            // position; a missing value (0) leaves its slot empty.
-                            delegate: Item {
-                                id: barSlot
-                                required property real modelData
-                                required property int index
-                                objectName: "barSlot"
-                                width: barColumn.width
-                                height: 6
-                                Rectangle {
-                                    objectName: "bar"
-                                    visible: barSlot.modelData > 0
-                                    height: parent.height; radius: height / 2
-                                    width: Math.max(2, barColumn.width * barSlot.modelData)
-                                    color: root.runs[barSlot.index] && root.runs[barSlot.index].baseline ? Theme.accent : Theme.muted
-                                    opacity: root.runs[barSlot.index] && root.runs[barSlot.index].baseline ? 1 : 0.55
-                                }
-                            }
-                        }
                     }
                 }
             }
         }
+    }
+
+    // The scoring of some tests changed between these runs: those scores aren't compared, their measurements still are.
+    Notice {
+        objectName: "scoringNotice"
+        visible: Compare.valid && Compare.scoringChangedTests.length > 0
+        Layout.fillWidth: true
+        tone: "warn"
+        title: Compare.scoringChangedTests.length === 1 ? qsTr("%1 scoring changed between these runs").arg(Compare.scoringChangedTests[0])
+                                                        : qsTr("Scoring changed between these runs: %1").arg(Compare.scoringChangedTests.join(", "))
+        text: qsTr("Those scores can't be compared with the others. Their measurements still can.")
     }
 
     // --- raw metrics for one test ---
@@ -252,7 +365,7 @@ ScreenFrame {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: 12
-                SbText { text: qsTr("Raw metrics, side by side"); font.weight: Font.DemiBold; Layout.fillWidth: true }
+                SbText { text: qsTr("Measurements, side by side"); font.weight: Font.DemiBold; Layout.fillWidth: true }
                 SbText { text: qsTr("Showing"); kind: "small" }
                 SbCombo {
                     objectName: "rawTestPicker"
@@ -275,7 +388,7 @@ ScreenFrame {
                         const out = [{ kind: "head", text: qsTr("Metric") }]
                         for (const r of root.runs) out.push({ kind: "head", text: r.day + "\n" + r.timeAndHost, tip: r.date + "\n" + r.machine })
                         for (const row of Compare.rawRows) {
-                            out.push({ kind: "label", text: row.label })
+                            out.push({ kind: "label", text: row.label, technical: row.technical })
                             for (const c of row.cells) out.push({ kind: "value", cell: c })
                         }
                         return out
@@ -298,8 +411,17 @@ ScreenFrame {
                             visible: rcell.modelData.kind !== "head"
                             anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line
                         }
+                        // The plain name first; the stored one small beside it.
+                        RowLayout {
+                            visible: rcell.modelData.kind === "label"
+                            anchors.fill: parent
+                            anchors.leftMargin: 14; anchors.rightMargin: 14
+                            spacing: 8
+                            SbText { objectName: "rawName"; text: rcell.modelData.text || ""; elide: Text.ElideRight; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth }
+                            SbText { objectName: "rawTechnical"; visible: text.length > 0; text: rcell.modelData.technical || ""; kind: "caption"; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
                         SbText {
-                            visible: rcell.modelData.kind === "head" || rcell.modelData.kind === "label"
+                            visible: rcell.modelData.kind === "head"
                             anchors.fill: parent
                             anchors.leftMargin: 14; anchors.rightMargin: 14
                             verticalAlignment: Text.AlignVCenter

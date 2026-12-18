@@ -78,62 +78,111 @@ TestCase {
         return out
     }
 
-    // The baseline column's header is as tall as the others and its
-    // date and time sit at the same height.
-    function test_3b_runHeadersLineUp() {
-        const c = createTemporaryObject(compareComponent, test)
+    // Cards for runs that need a word: partial, Battery, Syntheon closed, older scoring. Each shows its bar (or none).
+    function test_2b_marksOnTheHistoryRows() {
+        StorageController.clearHistory()
+        const machine = "marks pc"
+        const full = Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 500 }], 1, 40, machine)
+        const stopped = Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 500 }, { id: "gpu", score: -1, status: 4 }], 2, 30, machine)
+        const battery = Fixtures.saveRun([{ id: "battery", score: 900 }], 1, 20, machine)
+        const closed = Fixtures.saveRun([{ id: "cpu", score: -1, status: 6 }], 3, 10, machine)
+        History.reload()
+        const h = createTemporaryObject(historyComponent, test)
         tick()
+        const row = id => findChild(h, "run-" + id)
+        compare(findChild(row(full), "note").text, "2 tests")
+        compare(allNamed(row(full), "historyBar").length, 1)
+        compare(allNamed(row(full), "historyBar")[0].children[0].children.filter(c => c.color !== undefined).length, 2)  // one part per scored test
+        compare(findChild(row(stopped), "partial").text, "Stopped")
+        compare(findChild(row(stopped), "note").text, "2 of 3 tests")
+        compare(findChild(row(battery), "note").text, "Ran until the battery was empty")
+        compare(allNamed(row(battery), "historyBar").length, 0)
+        compare(findChild(row(closed), "note").text, "Syntheon closed during this run")
+        compare(allNamed(row(closed), "historyBar").length, 0)
+        compare(findChild(row(closed), "overall").text, "—")
+        // The longest run fills the bar; a run with half the score gets half the bar.
+        const bars = allNamed(row(full), "historyBar")[0]
+        verify(bars.width > 100)
+    }
+
+    function threeRuns(partialMiddle) {
+        const machine = "compare test pc"
+        const a = Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 600 }], 1, 300, machine)
+        const mid = Fixtures.saveRun([{ id: "cpu", score: 1100, status: partialMiddle ? 1 : 0 }, { id: "ram", score: 650 }, { id: "gpu", score: 900 }],
+                                     partialMiddle ? 2 : 1, 200, machine)
+        const c = Fixtures.saveRun([{ id: "cpu", score: 1250 }, { id: "ram", score: 660 }, { id: "gpu", score: 990 }], 1, 100, machine)
+        return [c, mid, a]
+    }
+
+    // Three runs: one column each, the overall first, a header per run that lines up and one baseline marker.
+    function test_3b_threeRunsAreOneColumnEach() {
+        const c = createTemporaryObject(compareComponent, test)
+        compare(Compare.setRuns(threeRuns(false)), true)
+        tick()
+        compare(Compare.runs.length, 3)
+        verify(findChild(c, "scoreTable").visible)
+        verify(!findChild(c, "pairTable").visible)
+        verify(!findChild(c, "ringCards").visible)
         const days = allNamed(c, "runDay")
         const times = allNamed(c, "runTime")
-        verify(days.length >= 2, "run headers: " + days.length)
+        compare(days.length, 3)
         const y0 = days[0].mapToItem(c, 0, 0).y
         const t0 = times[0].mapToItem(c, 0, 0).y
         for (let i = 1; i < days.length; ++i) {
             compare(days[i].mapToItem(c, 0, 0).y, y0)
             compare(times[i].mapToItem(c, 0, 0).y, t0)
         }
+        compare(allNamed(c, "baselineMarker").filter(m => m.opacity === 1).length, 1)
+        compare(allNamed(c, "runOverline").map(o => o.text), ["Baseline", "Run 2", "Run 3"])
+        // The overall row is first, then the tests in order.
+        compare(allNamed(c, "rowName").map(r => r.text).slice(0, 2), ["Overall", "CPU"])
+        const changes = allNamed(c, "changeText").map(t => t.text)
+        verify(changes.length > 0 && changes.some(t => t.indexOf("%") > 0), changes.join(","))
+        Compare.setBaseline(Compare.runs[2].uuid)
+        tick()
+        compare(allNamed(c, "baselineMarker").filter(m => m.opacity === 1).length, 1)
     }
 
-    function test_3_compareScreenShowsColumnsAndSwitchesBaseline() {
+    // A Partial result on either side has no change (the same rule as Results): the cell shows its score and nothing else.
+    function test_3c_aPartialResultHasNoChange() {
         const c = createTemporaryObject(compareComponent, test)
+        compare(Compare.setRuns(threeRuns(true)), true)
+        tick()
+        const cpu = Compare.scoreRows.filter(r => r.testId === "cpu")[0]
+        compare(cpu.cells[0].changeText, "")        // the baseline itself
+        compare(cpu.cells[1].changeText, "")        // the middle run's CPU is Partial: nothing to compare
+        verify(cpu.cells[2].changeText.length > 0)  // the oldest and the newest both ended Ok
+        const ram = Compare.scoreRows.filter(r => r.testId === "ram")[0]
+        verify(ram.cells[1].changeText.length > 0)
+    }
+
+    // Two runs: two rings, then a row per test with this run, the baseline and the difference.
+    function test_3_twoRunsShowRingsAndTheDifference() {
+        const c = createTemporaryObject(compareComponent, test)
+        compare(Compare.setRuns([Fixtures.saveRun([{ id: "cpu", score: 1200 }, { id: "ram", score: 600 }], 1, 20, "pair pc"),
+                                 Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 600 }], 1, 90, "pair pc")]), true)
         tick()
         verify(!findChild(c, "emptyState").visible)
-        verify(findChild(c, "scoreTable").visible)
-        verify(findChild(c, "rawTable").visible)
+        verify(findChild(c, "ringCards").visible)
+        verify(findChild(c, "pairTable").visible)
+        verify(!findChild(c, "scoreTable").visible)
         const newest = Compare.runs[0].uuid
         compare(Compare.baselineUuid, newest)  // D5
         const older = Compare.runs[1].uuid
         Compare.setBaseline(older)
         compare(Compare.baselineUuid, older)
         tick()
-        // A run without a test's score leaves its bar's slot empty, and
-        // every other bar stays in its run's slot. One run has only AI, the
-        // other only GPU: in each test row one slot is empty.
-        const slots = allSlots(c)
-        verify(slots.length >= 2, "bar rows: " + slots.length)
-        let empty = 0
-        for (const row of slots) {
-            compare(row.length, Compare.runs.length)
-            for (let i = 0; i < row.length; ++i) {
-                // slot i of every row at the same offset: i x (6 + 3 spacing)
-                compare(row[i].y, i * 9)
-                const bar = findChild(row[i], "bar")
-                if (!bar.visible) ++empty
-                else verify(bar.width >= 2)
-            }
-        }
-        verify(empty >= 2, "empty slots: " + empty)
+        compare(Compare.runs[1].overline, "Baseline")
+        compare(Compare.runs[0].overline, "This run")
+        compare(allNamed(c, "ringTitle").length, 2)
     }
 
-    // The bar slots of each relative-bars cell, in run order.
-    function allSlots(item) {
-        let out = []
-        const mine = []
-        for (let i = 0; i < item.children.length; ++i)
-            if (item.children[i].objectName === "barSlot") mine.push(item.children[i])
-        if (mine.length > 0 && item.visible) out.push(mine.sort((a, b) => a.index - b.index))
-        for (let i = 0; i < item.children.length; ++i) out = out.concat(allSlots(item.children[i]))
-        return out
+    // Measurements are named in plain words with the stored name beside them.
+    function test_3d_measurementsHavePlainNames() {
+        const c = createTemporaryObject(compareComponent, test)
+        tick()
+        for (const row of Compare.rawRows)
+            verify(row.label.length > 0 && row.technical !== undefined)
     }
 
     function test_4_openShowsResults() {
