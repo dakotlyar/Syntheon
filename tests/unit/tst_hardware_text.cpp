@@ -160,7 +160,14 @@ private slots:
 
     void subtitleLeavesOutWhatIsNotKnown()
     {
-        QCOMPARE(machineSubtitle(pc()), QString("Intel Arc 140V GPU · 31.5 GB · Windows 11"));
+        QCOMPARE(machineSubtitle(pc()), QString("Intel Arc 140V GPU · 32 GB · Windows 11"));
+        // The header and the RAM card agree, with modules known or not.
+        QCOMPARE(hardwareText("ram", pc()).left(5), QString("32 GB"));
+        QJsonObject noMods = pc();
+        QJsonObject mem = noMods["memory"].toObject();
+        mem["modules_known"] = false;
+        noMods["memory"] = mem;
+        QVERIFY(machineSubtitle(noMods).contains(hardwareText("ram", noMods)));
         QCOMPARE(machineSubtitle(QJsonObject{}), QString());
         QJsonObject d;
         d["os"] = QJsonObject{{"name", "Made-up Linux"}};

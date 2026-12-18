@@ -67,6 +67,8 @@ Item {
         // 6 px above, so a focus ring on the first control isn't clipped.
         contentHeight: body.implicitHeight + 6 + (footerColumn.visible ? 8 : 24)
         clip: true
+        // Shape icons ignore the scissor clip of a Flickable and drew over the footer; a layer clips them.
+        layer.enabled: footerColumn.visible
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 

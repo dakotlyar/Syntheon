@@ -105,7 +105,7 @@ const QJsonObject *firstWithName(const QJsonArray &arr, QJsonObject &holder)
     return nullptr;
 }
 
-QString ramText(const QJsonObject &mem)
+QString ramText(const QJsonObject &mem, bool withType = true)
 {
     double sum = 0;
     QString type;
@@ -128,7 +128,7 @@ QString ramText(const QJsonObject &mem)
     }
     if (sum > 0) {
         QString out = number(sum / kGiB) + QStringLiteral(" GB");
-        if (!type.isEmpty() && !typeMixed)
+        if (withType && !type.isEmpty() && !typeMixed)
             out += QLatin1Char(' ') + type;
         return out;
     }
@@ -218,8 +218,8 @@ QString machineSubtitle(const QJsonObject &d)
     const QString gpu = gpuText(d.value(QLatin1String("gpus")).toArray(), {});
     if (!gpu.isEmpty())
         parts << gpu;
-    const double total = num(d.value(QLatin1String("memory")).toObject(), "total_bytes");
-    const QString ram = total > 0 ? number(total / kGiB) + QStringLiteral(" GB") : QString();
+    // The same source and rule as the RAM card: the modules' sum, else the total.
+    const QString ram = ramText(d.value(QLatin1String("memory")).toObject(), false);
     if (!ram.isEmpty())
         parts << ram;
     const QJsonObject os = d.value(QLatin1String("os")).toObject();

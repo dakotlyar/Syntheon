@@ -18,7 +18,7 @@ namespace sb {
 // program. Plain logic with no timers and no system calls, so it is tested with
 // made-up readings; the readers are in app/busy_sources.
 
-// Dave's decisions, 2026-12-17: the level is 15% of the processor, averaged over
+// Decided 2026-12-17: the level is 15% of the processor, averaged over
 // 10 seconds, and with Storage picked about 100 MB/s moved by other programs on
 // the chosen drive counts as busy too. The CPU and GPU result pages use the same
 // level for their notes.
