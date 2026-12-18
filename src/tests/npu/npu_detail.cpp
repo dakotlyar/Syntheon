@@ -85,14 +85,6 @@ QString pct(double weight)
     return s + QStringLiteral("%");
 }
 
-// "Classify 33.3% · Detect 33.3% · LLM 33.3%" (the §12/§2 equal-thirds weight line).
-QString weightLine()
-{
-    QStringList parts;
-    for (const GeometricGroup &g : sb::npu::formula_v1::groups())
-        parts << QStringLiteral("%1 %2").arg(workloadName(g.id), pct(g.weight));
-    return parts.join(QStringLiteral(" · "));
-}
 
 // "resnet50-int8 · INT8" → the model name / the precision.
 QString modelName(const QString &modelText)
@@ -194,9 +186,6 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
 
-    // 2. The weight line (§12/§2): the three equal thirds, one line.
-    d.blocks.append({{}, NoteBlock{weightLine(), Tone::Neutral}});
-
     // 3. The engine note — about the run, so Tone::Good (not Neutral, which the
     // page would attach to the table before it, hiding it inside a collapsed
     // table; storage_detail.cpp:216).
@@ -223,6 +212,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
             groupSummary << QStringLiteral("%1 %2").arg(workloadName(g.id), subScore(s));
         }
         groups.rows.append(cells);
+        d.breakdown.rows.append({workloadName(g.id), pct(g.weight), ran ? formattedNumber(m) : statusText(s), s ? s->score : std::nullopt});
     }
     if (scored) {
         groups.boldRows.append(int(groups.rows.size()));

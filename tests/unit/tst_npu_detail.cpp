@@ -143,16 +143,18 @@ private slots:
 
         // The weight line + engine note are present (Tone::Good engine note is
         // about the run, not buried in a collapsed table).
-        bool weight = false, engineNote = false;
+        bool engineNote = false;
         for (const DetailBlock &b : d.blocks) {
             if (const auto *n = std::get_if<NoteBlock>(&b.content)) {
-                if (n->text.contains(QLatin1StringView("Classify 33.3%")))
-                    weight = true;
+                QVERIFY(!n->text.contains(QLatin1StringView("Classify 33.3%")));  // the weight line moved to the breakdown
                 if (n->text.contains(QLatin1StringView("openvino-npu")) && n->tone == Tone::Good)
                     engineNote = true;
             }
         }
-        QVERIFY(weight);
+        QCOMPARE(d.breakdown.rows.size(), 3);
+        QCOMPARE(d.breakdown.rows[0].name, QStringLiteral("Classify"));
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("33.3%"));
+        QVERIFY(d.breakdown.rows[0].score.has_value());
         QVERIFY(engineNote);
     }
 

@@ -157,6 +157,21 @@ struct CustomBlock {
     bool operator==(const CustomBlock &) const = default;
 };
 
+// "What makes up the score" (Phase UI §5.1): one row per part of the score with its weight, what was measured and its
+// sub-score. The score is a weighted geometric mean, so the parts do NOT add up to it: the page says "weight", never "share".
+struct BreakdownRow {
+    QString name;                  // as stored; the screen adds a plain name and keeps this one beside it
+    QString weight;                // "25%"
+    QString value;                 // "7,012 MB/s read", or the reason the part has no result
+    std::optional<double> score;   // the part's sub-score
+    bool operator==(const BreakdownRow &) const = default;
+};
+struct BreakdownBlock {
+    QVector<BreakdownRow> rows;
+    bool empty() const { return rows.isEmpty(); }
+    bool operator==(const BreakdownBlock &) const = default;
+};
+
 using DetailBlockContent =
     std::variant<KpisBlock, TableBlock, GridBlock, LineChartBlock, NoteBlock, NaStateBlock, CustomBlock>;
 
@@ -173,6 +188,8 @@ struct DetailLayout {
     // label); a key not listed shows the metric's own label.
     QMap<QString, QString> headlineLabels;
     QVector<DetailBlock> blocks;
+    // Filled by each test's detail(); drawn above the blocks, not one of them.
+    BreakdownBlock breakdown;
     bool operator==(const DetailLayout &) const = default;
 };
 

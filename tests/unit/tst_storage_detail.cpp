@@ -121,10 +121,19 @@ private slots:
         QCOMPARE(kpis.items[0].label, QStringLiteral("Storage score"));
         QCOMPARE(kpis.items[4].label, QStringLiteral("p50 latency"));
 
-        // The weight line note.
+        // The weight line is gone: "What makes up the score" carries the weights, in the stored pattern names.
         const QStringList notes = noteTexts(d);
-        QVERIFY(notes.contains(QStringLiteral("Seq 1M Q8T1 12.5% · Seq 1M Q1T1 12.5% · Rnd 4K Q32T1 22.5% · "
-                                              "Rnd 4K Q1T1 22.5% · Mixed 15% · Latency 15%")));
+        for (const QString &n : notes)
+            QVERIFY(!n.contains(QStringLiteral("12.5% ·")));
+        QCOMPARE(d.breakdown.rows.size(), 6);
+        QCOMPARE(d.breakdown.rows[0].name, QStringLiteral("Seq 1M Q8T1"));
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("12.5%"));
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("Random 4K Q32T1"));
+        QCOMPARE(d.breakdown.rows[2].weight, QStringLiteral("22.5%"));
+        QCOMPARE(d.breakdown.rows[4].weight, QStringLiteral("15%"));
+        QCOMPARE(d.breakdown.rows[5].name, QStringLiteral("Latency (4K Q1T1)"));
+        QVERIFY(d.breakdown.rows[0].value.endsWith(QStringLiteral("MB/s read")));
+        QVERIFY(d.breakdown.rows[0].score.has_value());
 
         // The grid: 4 rows x 2 columns, Read/Write, IOPS secondary on random.
         const GridBlock *grid = nullptr;

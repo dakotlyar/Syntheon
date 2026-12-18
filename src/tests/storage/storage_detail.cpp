@@ -89,13 +89,32 @@ QString shortName(const QString &id)
     return id;
 }
 
-// "Seq 1M Q8T1 12.5% · Seq 1M Q1T1 12.5% · …" (the D8 weight line).
-QString weightLine()
+// The stored pattern name, so the screen can put its plain name first and keep this one beside it.
+QString breakdownName(const QString &id)
 {
-    QStringList parts;
-    for (const GeometricGroup &g : sb::storage::formula_v1::groups())
-        parts << QStringLiteral("%1 %2").arg(shortName(g.id), pct(g.weight));
-    return parts.join(QStringLiteral(" · "));
+    if (id == QLatin1StringView("seq1m_q8t1"))
+        return QStringLiteral("Seq 1M Q8T1");
+    if (id == QLatin1StringView("seq1m_q1t1"))
+        return QStringLiteral("Seq 1M Q1T1");
+    if (id == QLatin1StringView("rnd4k_q32t1"))
+        return QStringLiteral("Random 4K Q32T1");
+    if (id == QLatin1StringView("rnd4k_q1t1"))
+        return QStringLiteral("Random 4K Q1T1");
+    if (id == QLatin1StringView("mixed"))
+        return QStringLiteral("Mixed 70/30 random");
+    return QStringLiteral("Latency (4K Q1T1)");
+}
+
+QString statusWord(const SubResult *s)
+{
+    switch (s->status) {
+    case Status::Error: return QStringLiteral("Error");
+    case Status::NotAvailable: return QStringLiteral("N/A");
+    case Status::Cancelled: return QStringLiteral("Stopped");
+    case Status::TimedOut: return QStringLiteral("Timed out");
+    case Status::Interrupted: return QStringLiteral("Interrupted");
+    default: return QStringLiteral("Not run");
+    }
 }
 
 } // namespace
@@ -143,9 +162,6 @@ DetailLayout StorageTest::detail(const TestResult &r) const
     kpi("p50 latency", "latency.p50", QStringLiteral("µs"));
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
-
-    // The six-item weight line (D8).
-    d.blocks.append({{}, NoteBlock{weightLine(), Tone::Neutral}});
 
     // The CrystalDiskMark-style grid (N10): rows = patterns, columns = Read/Write.
     GridBlock grid;
@@ -199,6 +215,28 @@ DetailLayout StorageTest::detail(const TestResult &r) const
         if (scored)
             cells << DetailCell::literal(subScore(sub(r, g.id)));
         groups.rows.append(cells);
+        {
+            // What makes up the score: the stored pattern name, its weight, the number measured, the sub-score.
+            const auto number = [&](const char *key, const QString &unit, const QString &what) {
+                const Metric *m = metric(r, key);
+                return m ? Units::format(std::get<double>(m->value), unit, true) + what : QString();
+            };
+            QString value;
+            if (g.id == QLatin1StringView("seq1m_q8t1") || g.id == QLatin1StringView("seq1m_q1t1"))
+                value = number(g.id == QLatin1StringView("seq1m_q8t1") ? "seq1m_q8t1.read" : "seq1m_q1t1.read", QStringLiteral("MB/s"), QStringLiteral(" read"));
+            else if (g.id == QLatin1StringView("rnd4k_q32t1"))
+                value = number("rnd4k_q32t1.read_iops", QStringLiteral("IOPS"), QStringLiteral(" read"));
+            else if (g.id == QLatin1StringView("rnd4k_q1t1"))
+                value = number("rnd4k_q1t1.read_iops", QStringLiteral("IOPS"), QStringLiteral(" read"));
+            else if (g.id == QLatin1StringView("mixed"))
+                value = number("mixed.throughput", QStringLiteral("MB/s"), QString());
+            else if (g.id == QLatin1StringView("latency"))
+                value = number("latency.p50", QStringLiteral("µs"), QStringLiteral(" typical"));
+            const SubResult *sr = sub(r, g.id);
+            if (value.isEmpty() || !sr || sr->status != Status::Ok)
+                value = sr && sr->status != Status::Ok ? statusWord(sr) : QStringLiteral("Not run");
+            d.breakdown.rows.append({breakdownName(g.id), pct(g.weight), value, sr ? sr->score : std::nullopt});
+        }
         if (scored)
             summaryParts << QStringLiteral("%1 %2").arg(shortName(g.id), subScore(sub(r, g.id)));
     }

@@ -1193,6 +1193,9 @@ private slots:
         const DetailLayout d = t.detail(r);
         QCOMPARE(d.headlineMetrics, (QStringList{QStringLiteral("score.3d"), QStringLiteral("score.2d")}));
         QCOMPARE(d.subtitle, QStringLiteral("Score 1,254 · AMD Radeon RX 7800 XT · 1920×1080 at 100% · 4 APIs"));
+        QCOMPARE(d.breakdown.rows.size(), 3);  // 3D scenes 80%, Native 2D 10%, 2D fill-rate 10%
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("80%"));
+        QCOMPARE(d.breakdown.rows[1].weight, QStringLiteral("10%"));
         checkReferences(d, r);
         // The charts: FPS, from the best API's frame-time series.
         const auto charts = blocksOf<LineChartBlock>(d);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/models/detail_blocks.h"
 
+#include "app/models/plain_names.h"
 #include "core/units.h"
 
 #include <QLocale>
@@ -348,6 +349,25 @@ QVariantList buildDetailBlocks(const DetailLayout &layout, const TestResult &res
             m.insert(QStringLiteral("data"), b->data);
             out.append(m);
         }
+    }
+    return out;
+}
+
+QVariantList buildBreakdown(const DetailLayout &layout)
+{
+    QVariantList out;
+    double highest = 0;
+    for (const BreakdownRow &r : layout.breakdown.rows)
+        if (r.score)
+            highest = std::max(highest, *r.score);
+    for (const BreakdownRow &r : layout.breakdown.rows) {
+        const PlainName name = plainMeasurementName(r.name);
+        out.append(QVariantMap{{QStringLiteral("name"), name.plain},
+                               {QStringLiteral("technical"), name.technical},
+                               {QStringLiteral("weight"), QObject::tr("weight %1").arg(r.weight)},
+                               {QStringLiteral("value"), r.value},
+                               {QStringLiteral("score"), r.score ? Units::format(*r.score, QStringLiteral("points"), false) : QStringLiteral("—")},
+                               {QStringLiteral("bar"), (r.score && highest > 0) ? *r.score / highest : 0.0}});
     }
     return out;
 }

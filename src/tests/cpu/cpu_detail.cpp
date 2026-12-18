@@ -220,6 +220,8 @@ DetailLayout CpuTest::detail(const TestResult &r) const
         if (scored)
             cells << DetailCell::literal(subScore(s));
         groups.rows.append(cells);
+        d.breakdown.rows.append({name, QLatin1StringView(weight), QString(ran ? result : statusText(s)).replace(QLatin1Char('\n'), QStringLiteral(" · ")),
+                                 s ? s->score : std::nullopt});
     };
     row("int", QStringLiteral("Integer"), "25%", withUnit(r, QStringLiteral("int.rate")));
     row("fp", QStringLiteral("Floating point + primes"), "25%",

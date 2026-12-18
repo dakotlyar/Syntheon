@@ -7,7 +7,9 @@
 #include "app/models/detail_blocks.h"
 #include "app/models/log_filter_model.h"
 #include "app/models/log_model.h"
+#include "core/results_view.h"
 #include "core/units.h"
+#include "sysinfo/hardware_text.h"
 #include "storage/run_repository.h"
 #include "storage/storage.h"
 
@@ -177,6 +179,58 @@ QVariantMap ResultsController::busyNote() const
     return busyNoteMap(*m_run, [this](const QString &id) { return m_runController.testName(id); });
 }
 
+QString ResultsController::heading() const
+{
+    if (!m_run)
+        return tr("Results");
+    const QString name = machineTitle(m_run->system.data);
+    return name.isEmpty() ? title() : name;
+}
+
+QString ResultsController::meta() const
+{
+    if (!m_run)
+        return tr("No saved runs yet.");
+    QStringList parts;
+    const QDateTime local = m_run->startedAt.toLocalTime();
+    parts << (local.date() == QDate::currentDate() ? tr("Today, %1").arg(local.toString(QStringLiteral("HH:mm"))) : formatDate(m_run->startedAt));
+    if (!m_live && m_run->finishedAt.isValid()) {
+        const QString d = durationWords(m_run->startedAt.secsTo(m_run->finishedAt));
+        if (!d.isEmpty())
+            parts << d;
+    }
+    if (m_run->status == RunStatus::Stopped)
+        parts << tr("stopped by you");
+    else if (m_run->status == RunStatus::Interrupted)
+        parts << tr("interrupted");
+    const QJsonObject battery = m_run->system.data.value(QStringLiteral("battery")).toObject();
+    if (battery.value(QStringLiteral("present")).toBool())  // a PC without a battery says nothing about power
+        parts << (battery.value(QStringLiteral("ac_online")).toBool() ? tr("on AC power") : tr("on battery"));
+    return parts.join(QStringLiteral(" · "));
+}
+
+QString ResultsController::storedHardware(const RunRecord &run, const TestResult &t) const
+{
+    // The part this run measured: the drive picked for Storage, the GPU the GPU test names. Never this PC.
+    QString pick;
+    if (t.testId == QLatin1String("storage"))
+        pick = t.options.value(QStringLiteral("drive")).toString();
+    else if (t.testId == QLatin1String("gpu"))
+        if (const Metric *m = t.metric(QStringLiteral("gpu.name")); m && !m->isNumeric())
+            pick = std::get<QString>(m->value);
+    return hardwareText(t.testId, run.system.data, pick);
+}
+
+QString ResultsController::hardwareOf(const QString &testId) const
+{
+    if (!m_run)
+        return {};
+    for (const TestResult &t : m_run->tests)
+        if (t.testId == testId)
+            return storedHardware(*m_run, t);
+    return {};
+}
+
 QString ResultsController::title() const
 {
     return m_live ? tr("Results so far") : tr("Results");
@@ -296,28 +350,84 @@ QString ResultsController::rawSummary(const TestResult &t) const
 void ResultsController::rebuild()
 {
     m_rows.clear();
+    m_ring.clear();
     m_tabs.clear();
     m_batteryRun.reset();
     if (!m_run)
         return;
     bool hasBattery = false;
+    // The earlier runs of this machine, newest first, loaded only as far as a lookup needs them.
+    QVector<QUuid> earlierIds;
+    if (m_storage.isOpen()) {
+        RunRepository repo(m_storage.connection());
+        for (const auto &s : repo.listRuns(0, 200)) {
+            if (s.uuid != m_run->uuid && s.startedAt < m_run->startedAt && s.machineLabel == m_run->system.machineLabel)
+                earlierIds.append(s.uuid);
+        }
+    }
+    QHash<int, std::optional<RunRecord>> loaded;
+    double highest = 0;
+    for (const TestResult &t : std::as_const(m_run->tests))
+        if (t.score)
+            highest = std::max(highest, *t.score);
     for (const TestResult &t : std::as_const(m_run->tests)) {
         const QString token = m_runController.testColor(t.testId);
         const bool na = t.status == Status::NotAvailable;
+        const bool ok = t.status == Status::Ok || t.status == Status::Partial;
+        const bool sample = t.score && m_runController.isPlaceholder(t.testId);
+        int at = 0;
+        const ChangeSince change = changeSince(
+            t, *m_run,
+            [&]() -> std::optional<RunRecord> {
+                if (at >= earlierIds.size())
+                    return std::nullopt;
+                const int i = at++;
+                if (!loaded.contains(i)) {
+                    RunRepository repo(m_storage.connection());
+                    loaded.insert(i, repo.load(earlierIds[i]));
+                }
+                return loaded.value(i);
+            });
+        const QString toneName = change.kind == ChangeSince::Kind::Up ? QStringLiteral("good")
+                                 : change.kind == ChangeSince::Kind::Down ? QStringLiteral("bad") : QStringLiteral("muted");
+        const QString raw = rawSummary(t);
+        const QString hardware = storedHardware(*m_run, t);
+        // The line under the name: the part and the headline numbers, or why there is no score.
+        QStringList second;
+        if (ok) {
+            if (!hardware.isEmpty())
+                second << hardware;
+            if (!raw.isEmpty())
+                second << raw;
+        } else {
+            second << (t.statusReason.isEmpty() || t.statusReason == defaultStoppedReason() ? QString() : raw);
+        }
+        const QString stateTone = t.score ? QString() : (t.status == Status::Error || t.status == Status::TimedOut || t.status == Status::Interrupted)
+                                                          ? QStringLiteral("bad") : t.status == Status::Cancelled ? QStringLiteral("warn") : QStringLiteral("muted");
         m_rows.append(QVariantMap{{QStringLiteral("testId"), t.testId},
                                   {QStringLiteral("name"), m_runController.testName(t.testId)},
                                   {QStringLiteral("colorToken"), token},
                                   {QStringLiteral("score"), scoreText(t)},
-                                  {QStringLiteral("raw"), rawSummary(t)},
+                                  {QStringLiteral("raw"), raw},
+                                  {QStringLiteral("hardware"), hardware},
+                                  {QStringLiteral("second"), second.join(QStringLiteral(" · "))},
+                                  {QStringLiteral("bar"), (t.score && highest > 0) ? *t.score / highest : 0.0},
+                                  {QStringLiteral("hasScore"), t.score.has_value()},
+                                  {QStringLiteral("stateTone"), stateTone},
+                                  {QStringLiteral("sample"), sample},
+                                  {QStringLiteral("changeKind"), change.kind == ChangeSince::Kind::None ? QString() : toneName},
+                                  {QStringLiteral("change"), change.text},
                                   {QStringLiteral("na"), na || !t.score},
                                   {QStringLiteral("status"), toKey(t.status)}});
         m_tabs.append(QVariantMap{{QStringLiteral("id"), t.testId},
                                   {QStringLiteral("name"), m_runController.testName(t.testId)},
                                   {QStringLiteral("colorToken"), token},
+                                  {QStringLiteral("score"), t.score ? Units::format(*t.score, QStringLiteral("points"), false) : QString()},
                                   {QStringLiteral("na"), na},
                                   {QStringLiteral("separate"), false}});
         hasBattery = hasBattery || t.testId == kBattery;
     }
+    buildRing();
     // D4 + N4: a "Battery" tab with the newest Battery run on or before this
     // run's date, labelled as coming from a separate run.
     if (!hasBattery && m_storage.isOpen()) {
@@ -333,6 +443,62 @@ void ResultsController::rebuild()
             }
         }
     }
+}
+
+void ResultsController::buildRing()
+{
+    const auto counts = [this](const QString &id) {
+        const ITest *t = m_runController.registry().find(id);
+        return t && t->info().countsTowardOverall;
+    };
+    const RingModel ring = computeRing(m_run->tests, overallValue(), counts, m_live ? m_runController.plannedIds() : QStringList{},
+                                       [this](const TestResult &t) { return t.score && m_runController.isPlaceholder(t.testId); });
+    QVariantList arcs;
+    for (const RingArc &a : ring.arcs) {
+        arcs.append(QVariantMap{{QStringLiteral("testId"), a.testId},
+                                {QStringLiteral("colorToken"), a.sample || ring.neutral ? QStringLiteral("na") : m_runController.testColor(a.testId)},
+                                {QStringLiteral("start"), a.start},
+                                {QStringLiteral("sweep"), a.sweep},
+                                {QStringLiteral("share"), a.share},
+                                {QStringLiteral("sample"), a.sample}});
+    }
+    QString center = overallText(), caption;
+    switch (ring.kind) {
+    case RingModel::Kind::Scored:
+        caption = (m_live || isPartialRun(m_run->status)) ? tr("The sum of the tests that finished") : tr("The sum of your test scores");
+        break;
+    case RingModel::Kind::Nothing:
+        center = QStringLiteral("—");
+        caption = tr("No test gave a score");
+        break;
+    case RingModel::Kind::Battery: {
+        center = QStringLiteral("—");
+        for (const TestResult &t : std::as_const(m_run->tests)) {
+            if (const Metric *m = t.testId == kBattery ? t.metric(QStringLiteral("runtime")) : nullptr; m && m->isNumeric()) {
+                const qint64 min = qint64(std::llround(std::get<double>(m->value)));
+                center = QStringLiteral("%1 h %2 m").arg(min / 60).arg(min % 60, 2, 10, QLatin1Char('0'));
+            }
+        }
+        caption = tr("Battery life isn't part of the overall score");
+        break;
+    }
+    }
+    const QString count = ring.kind == RingModel::Kind::Scored ? (ring.expected == 1 ? tr("1 of 1 test") : tr("%1 of %2 tests").arg(ring.scored).arg(ring.expected))
+                          : QString();
+    const QString text = ringDescription(
+        ring, overallText(), [this](const QString &id) { return m_runController.testName(id); },
+        [this](const RingArc &a) { return Units::format(a.score, QStringLiteral("points"), false); });
+    m_ring = QVariantMap{{QStringLiteral("kind"), ring.kind == RingModel::Kind::Scored ? QStringLiteral("scored")
+                                                  : ring.kind == RingModel::Kind::Battery ? QStringLiteral("battery") : QStringLiteral("nothing")},
+                         {QStringLiteral("arcs"), arcs},
+                         {QStringLiteral("filled"), ring.filledSweep},
+                         {QStringLiteral("neutral"), ring.neutral},
+                         {QStringLiteral("scored"), ring.scored},
+                         {QStringLiteral("expected"), ring.expected},
+                         {QStringLiteral("center"), center},
+                         {QStringLiteral("caption"), caption},
+                         {QStringLiteral("count"), count},
+                         {QStringLiteral("text"), text}};
 }
 
 // ---------------------------------------------------------------- detail
@@ -364,6 +530,9 @@ void ResultsController::selectDetail(const QString &testId)
 void ResultsController::buildDetail()
 {
     m_detailBlocks.clear();
+    m_detailBreakdown.clear();
+    m_detailScore.clear();
+    m_detailHardware.clear();
     m_detailTitle.clear();
     m_detailSubtitle.clear();
     m_detailNote.clear();
@@ -394,6 +563,9 @@ void ResultsController::buildDetail()
         withNotAvailableState(test ? test->detail(*result) : genericDetailLayout(*result), *result, m_detailTitle);
     m_detailSubtitle = layout.subtitle;
     m_detailBlocks = buildDetailBlocks(layout, *result, m_detailColor);
+    m_detailBreakdown = buildBreakdown(layout);
+    m_detailScore = result->score ? Units::format(*result->score, QStringLiteral("points"), false) : scoreText(*result);
+    m_detailHardware = storedHardware(*source, *result);
     if (source != &*m_run) {
         const QString profile = profileName(result->options);
         m_detailNote = tr("From a separate run · %1%2")

@@ -39,6 +39,13 @@ class ResultsController : public QObject
     Q_PROPERTY(QVariantList rows READ rows NOTIFY runChanged)
     // The busy-PC line under the heading: {startedBusy, startLoad, laterTests, title, text}, empty for none (design §11).
     Q_PROPERTY(QVariantMap busyNote READ busyNote NOTIFY runChanged)
+    // The heading and the line under it ("Core Ultra 7 268V", "Today, 14:02 · 22 minutes · on AC power"), from the run's own
+    // stored snapshot, never this PC.
+    Q_PROPERTY(QString heading READ heading NOTIFY runChanged)
+    Q_PROPERTY(QString meta READ meta NOTIFY runChanged)
+    // The score ring: {kind: scored|nothing|battery, arcs: [{testId, colorToken, start, sweep, share, sample}], filled, neutral,
+    // scored, expected, center, caption, count, text}.
+    Q_PROPERTY(QVariantMap ring READ ring NOTIFY runChanged)
     // Detail
     Q_PROPERTY(QVariantList detailTabs READ detailTabs NOTIFY runChanged)
     Q_PROPERTY(QString detailTestId READ detailTestId NOTIFY detailChanged)
@@ -47,6 +54,10 @@ class ResultsController : public QObject
     Q_PROPERTY(QString detailNote READ detailNote NOTIFY detailChanged)
     Q_PROPERTY(QString detailColorToken READ detailColorToken NOTIFY detailChanged)
     Q_PROPERTY(QVariantList detailBlocks READ detailBlocks NOTIFY detailChanged)
+    // "What makes up the score" and the page's score and hardware line.
+    Q_PROPERTY(QVariantList detailBreakdown READ detailBreakdown NOTIFY detailChanged)
+    Q_PROPERTY(QString detailScore READ detailScore NOTIFY detailChanged)
+    Q_PROPERTY(QString detailHardware READ detailHardware NOTIFY detailChanged)
     Q_PROPERTY(bool detailOpen READ detailOpen NOTIFY detailOpenChanged)
 
 public:
@@ -55,6 +66,11 @@ public:
 
     bool valid() const { return m_run.has_value(); }
     QVariantMap busyNote() const;
+    QString heading() const;
+    QString meta() const;
+    QVariantMap ring() const { return m_ring; }
+    // The hardware line of one test of the open run, from the run's own snapshot (§8 item 5).
+    Q_INVOKABLE QString hardwareOf(const QString &testId) const;
     QString uuid() const;
     bool live() const { return m_live; }
     bool pinned() const { return m_pinned; }
@@ -74,6 +90,9 @@ public:
     QString detailNote() const { return m_detailNote; }
     QString detailColorToken() const { return m_detailColor; }
     QVariantList detailBlocks() const { return m_detailBlocks; }
+    QVariantList detailBreakdown() const { return m_detailBreakdown; }
+    QString detailScore() const { return m_detailScore; }
+    QString detailHardware() const { return m_detailHardware; }
 
     const std::optional<RunRecord> &run() const { return m_run; }
 
@@ -106,6 +125,8 @@ private:
     void setRun(RunRecord run, bool live);
     void rebuild();
     void buildDetail();
+    void buildRing();
+    QString storedHardware(const RunRecord &run, const TestResult &t) const;
     QString scoreText(const TestResult &t) const;
     QString rawSummary(const TestResult &t) const;
     std::optional<double> overallValue() const;
@@ -117,9 +138,11 @@ private:
     bool m_pinned = false;
     bool m_live = false;
     QVariantList m_rows, m_tabs;
+    QVariantMap m_ring;
     bool m_detailOpen = false;
     QString m_detailId, m_detailTitle, m_detailSubtitle, m_detailNote, m_detailColor;
-    QVariantList m_detailBlocks;
+    QVariantList m_detailBlocks, m_detailBreakdown;
+    QString m_detailScore, m_detailHardware;
     std::optional<RunRecord> m_batteryRun;  // the Detail Battery tab's own run
     std::unique_ptr<LogModel> m_logSource;
     std::unique_ptr<LogFilterModel> m_logFilter;

@@ -577,6 +577,12 @@ void RunController::refreshEta()
     }
 }
 
+bool RunController::isPlaceholder(const QString &testId) const
+{
+    const ITest *t = m_registry.find(testId);
+    return t && t->info().comingLater && t->info().testVersion == 0;
+}
+
 QString RunController::testName(const QString &id) const
 {
     const ITest *t = m_registry.find(id);

@@ -23,6 +23,10 @@ namespace sb {
 //   note      text, tone
 //   nastate   body
 //   custom    qmlType, data  (the escape hatch; unknown types show a note)
+// The "What makes up the score" rows for QML: {name, technical, weight, value, score, bar}; plain names first, the stored name beside
+// them (display only). Empty list when the test has none. `bar` is the part's sub-score against the highest one.
+QVariantList buildBreakdown(const DetailLayout &layout);
+
 QVariantList buildDetailBlocks(const DetailLayout &layout, const TestResult &result, const QString &colorToken);
 
 // A metric formatted for a cell: "7,012 MB/s", "AVX2", or "—" when missing.

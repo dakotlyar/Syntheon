@@ -168,6 +168,10 @@ public:
     QString stageText() const { return m_stageText; }
     int testNumber() const { return m_testNumber; }
     int testCount() const { return int(m_plannedIds.size()); }
+    // The tests the run in progress (or the last one) was started with, in order.
+    QStringList plannedIds() const { return m_plannedIds; }
+    // True for a placeholder (AI inference, Battery) whose numbers are made up.
+    bool isPlaceholder(const QString &testId) const;
     int stepNumber() const { return std::min(m_step, m_stepCount); }
     int stepCount() const { return m_stepCount; }
     QString timeLeftText() const { return m_etaText; }

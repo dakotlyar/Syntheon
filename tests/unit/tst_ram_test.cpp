@@ -765,6 +765,11 @@ private slots:
         QCOMPARE(d.headlineMetrics, (QStringList{QStringLiteral("latency.dram"), QStringLiteral("bandwidth.read")}));
         QCOMPARE(d.headlineLabels.value(QStringLiteral("latency.dram")), QStringLiteral("DRAM"));
         QCOMPARE(d.headlineLabels.value(QStringLiteral("bandwidth.read")), QStringLiteral("Read"));
+        QCOMPARE(d.breakdown.rows.size(), 3);  // "What makes up the score": latency 50%, bandwidth 35%, loaded latency 15%
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("50%"));
+        QCOMPARE(d.breakdown.rows[1].weight, QStringLiteral("35%"));
+        QCOMPARE(d.breakdown.rows[2].weight, QStringLiteral("15%"));
+        QVERIFY(d.breakdown.rows[0].score.has_value());
         // The mockup's blocks, in order (the renderer makes the rows).
         QCOMPARE(titles(d), (QStringList{QStringLiteral("[kpis]"), QStringLiteral("Sub-tests"),
                                          QStringLiteral("Latency by buffer size (CPU 4 · 2 MiB pages)"), QStringLiteral("Latency (CPU 4)"),

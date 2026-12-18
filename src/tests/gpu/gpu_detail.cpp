@@ -389,6 +389,8 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                 cells << DetailCell::literal(score.isEmpty() ? kDash : score);
             }
             groups.rows.append(cells);
+            d.breakdown.rows.append({name, QLatin1StringView(weight), QString(ran ? result : statusText(s)).replace(QLatin1Char('\n'), QStringLiteral(" · ")),
+                                     s ? s->score : std::nullopt});
         };
         QStringList scenes;
         for (const SceneId s : kScenes) {

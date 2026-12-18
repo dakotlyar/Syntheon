@@ -447,6 +447,26 @@ private slots:
         QVERIFY(!r.metric(QStringLiteral("crypto.aes_gcm")));
     }
 
+    // "What makes up the score": the seven groups with their weights, the sub-scores, and no total row.
+    void detailBreakdownListsTheGroups()
+    {
+        tests::CpuTest t;
+        const DetailLayout d = t.detail(mockupResult());
+        QCOMPARE(d.breakdown.rows.size(), 7);
+        QCOMPARE(d.breakdown.rows[0].name, QStringLiteral("Integer"));
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("25%"));
+        QCOMPARE(d.breakdown.rows[6].weight, QStringLiteral("5%"));
+        QVERIFY(!d.breakdown.rows[1].value.contains(QLatin1Char('\n')));
+        QVERIFY(d.breakdown.rows[0].score.has_value());
+        // A stopped run is never scored.
+        TestResult r = mockupResult();
+        r.status = Status::Cancelled;
+        for (SubResult &s : r.subResults)
+            s.score.reset();
+        for (const BreakdownRow &row : t.detail(r).breakdown.rows)
+            QVERIFY(!row.score.has_value());
+    }
+
     // The busy-PC level is 15% for the whole app (design §11): 14.9 gives no note, 15.0 does.
     void detailBackgroundLoadNoteStartsAtFifteenPercent()
     {
