@@ -1,5 +1,5 @@
 {
-  "description": "Qualcomm NPU model pack q1 (Phase 4d §9.2): ResNet-50 w8a8 (classify), YOLOv8n q1 (detect), TinyLlama 1.1B Chat Q4_0 (llm). Release tag qualcomm-1. 'source' is relative to the work folder make_pack.py is given.",
+  "description": "Qualcomm NPU model pack q1 (Phase 4d \u00a79.2): ResNet-50 w8a8 (classify), YOLOv8n q1 (detect), TinyLlama 1.1B Chat Q4_0 (llm). Release tag qualcomm-1. 'source' is relative to the work folder make_pack.py is given. 'inputs' are the downloaded files, each with the SHA-256 it must have (fetch_inputs.py and make_pack.py refuse any other); 'source_sha256' on a pack file is the SHA-256 that file must have as it comes from a download or from a recipe step.",
   "pack_version": "q1",
   "tag": "qualcomm-1",
   "models": [
@@ -9,10 +9,24 @@
       "precision": "W8A8",
       "version": "1",
       "files": [
-        {"name": "resnet50.onnx", "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.onnx"},
-        {"name": "resnet50.data", "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.data"},
-        {"name": "check.json", "source": "checks/classify/check.json"},
-        {"name": "check-input.bin", "source": "checks/classify/check-input.bin"}
+        {
+          "name": "resnet50.onnx",
+          "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.onnx",
+          "source_sha256": "d2a47f2e341c37e9720917d416294c048bc7a6b75eadf1c184114e23ca08a145"
+        },
+        {
+          "name": "resnet50.data",
+          "source": "rn/w8a8/resnet50-onnx-w8a8/resnet50_onnx/resnet50.data",
+          "source_sha256": "3a21dd1fb0de53cebda53bbaad2aceed03aa79877c81dba8561682541ad925f2"
+        },
+        {
+          "name": "check.json",
+          "source": "checks/classify/check.json"
+        },
+        {
+          "name": "check-input.bin",
+          "source": "checks/classify/check-input.bin"
+        }
       ]
     },
     {
@@ -21,9 +35,19 @@
       "precision": "W8A16",
       "version": "1",
       "files": [
-        {"name": "yolov8n.onnx", "source": "models/yolov8n-q1.onnx"},
-        {"name": "check.json", "source": "checks/detect/check.json"},
-        {"name": "check-input.bin", "source": "checks/detect/check-input.bin"}
+        {
+          "name": "yolov8n.onnx",
+          "source": "models/yolov8n-q1.onnx",
+          "source_sha256": "14375413af3683223029ddd596556353ad1ff2d4fdc5015a24774ece750f73e6"
+        },
+        {
+          "name": "check.json",
+          "source": "checks/detect/check.json"
+        },
+        {
+          "name": "check-input.bin",
+          "source": "checks/detect/check-input.bin"
+        }
       ]
     },
     {
@@ -32,9 +56,67 @@
       "precision": "Q4_0",
       "version": "1",
       "files": [
-        {"name": "tinyllama-1.1b-chat-v1.0.Q4_0.gguf", "source": "dl/tinyllama-1.1b-chat-v1.0.Q4_0.gguf"},
-        {"name": "check.json", "source": "out/llm-check.json"}
+        {
+          "name": "tinyllama-1.1b-chat-v1.0.Q4_0.gguf",
+          "source": "dl/tinyllama-1.1b-chat-v1.0.Q4_0.gguf",
+          "source_sha256": "da3087fb14aede55fde6eb81a0e55e886810e43509ec82ecdc7aa5d62a03b556"
+        },
+        {
+          "name": "check.json",
+          "source": "out/llm-check.json"
+        }
       ]
+    }
+  ],
+  "inputs": [
+    {
+      "file": "dl/yolov8n.pt",
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt",
+      "sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36"
+    },
+    {
+      "file": "dl/val2017.zip",
+      "url": "http://images.cocodataset.org/zips/val2017.zip",
+      "sha256": "4f7e2ccb2866ec5041993c9cf2a952bbed69647b115d0f74da7ce8f4bef82f05"
+    },
+    {
+      "file": "dl/annotations_trainval2017.zip",
+      "url": "http://images.cocodataset.org/annotations/annotations_trainval2017.zip",
+      "sha256": "113a836d90195ee1f884e704da6304dfaaecff1f023f49b6ca93c4aaae470268"
+    },
+    {
+      "file": "dl/resnet50-onnx-w8a8.zip",
+      "url": "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/resnet50/releases/v0.69.0/resnet50-onnx-w8a8.zip",
+      "sha256": "9f13e188ccc38774d71700dd0901926fd52ea9ac276d6c2316f95caa55867486",
+      "unpack": "rn/w8a8"
+    },
+    {
+      "file": "dl/resnet50-onnx-float.zip",
+      "url": "https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/resnet50/releases/v0.69.0/resnet50-onnx-float.zip",
+      "sha256": "702673625782158562153e5342f2da318430c016a8bf9a255c40c907276f24d0",
+      "unpack": "rn/float"
+    },
+    {
+      "file": "dl/tinyllama-1.1b-chat-v1.0.Q4_0.gguf",
+      "url": "https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_0.gguf",
+      "sha256": "da3087fb14aede55fde6eb81a0e55e886810e43509ec82ecdc7aa5d62a03b556"
+    },
+    {
+      "file": "inputs/golden-retriever.jpg",
+      "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Golden_Retriever_adult.jpg",
+      "sha256": "7b4cd5b81d8ff5bc36e4aa80682135715d5ad71a56705426ea28079e3a5ef8c3"
+    },
+    {
+      "file": "inputs/go-transit-bus.jpg",
+      "url": "https://commons.wikimedia.org/wiki/Special:FilePath/GO_Transit_Bus_July_2019_Toronto_02.jpg",
+      "sha256": "5a7df59f678a789c2e33de9d3b6e8d41b212da3300cbb6998f06bdf839c04500"
+    },
+    {
+      "file": "dl/imagenet-sample-images.zip",
+      "url": "https://github.com/EliSchwartz/imagenet-sample-images/archive/refs/heads/master.zip",
+      "sha256": "bb004c97beb293cd64522a5414e56d624646b3a67239298a207604cc56737026",
+      "optional": true,
+      "unpack": "imagenet-sample"
     }
   ]
 }

@@ -150,6 +150,12 @@ endif()
 # The qmllint gate (CI's "any QML warning fails") must itself fail on a planted
 # warning, with the real qmllint of this Qt.
 find_program(SYNTHEON_PYTHON3 NAMES python3 python)
+
+# The Qualcomm pack tools refuse a download or a source that isn't the pinned file (Phase 4d §14.3 S3).
+if(SYNTHEON_PYTHON3)
+    add_test(NAME npu_pack_tools_refuse_unpinned_inputs
+        COMMAND "${SYNTHEON_PYTHON3}" -I "${PROJECT_SOURCE_DIR}/tools/npu-pack/qualcomm/test_pack_tools.py")
+endif()
 if(UNIX AND SYNTHEON_PYTHON3 AND TARGET Qt6::qmllint)
     add_test(NAME qmllint_gate_selftest
         COMMAND bash "${PROJECT_SOURCE_DIR}/packaging/checks/test-qmllint-gate.sh"

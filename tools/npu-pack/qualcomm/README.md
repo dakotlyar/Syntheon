@@ -43,15 +43,21 @@ Accepted when mAP50 on the 500 held-out images is within 1.0 point of the float 
 with CPU fallback off on both Hexagon generations (spike S6). The model ships as `.onnx`, never as a context binary.
 COCO images (annotations CC BY 4.0, images under per-image Creative Commons terms) are only read here, to calibrate and score.
 
-## Steps (all in containers; the network is needed only to fetch the inputs and the images)
+## Steps (every container step runs with `--network none`; only fetching the inputs and building the images use the network)
 
 ```
 docker build -t npu-pack-tools -f Dockerfile .            # ONNX Runtime 1.30.0, onnx, pycocotools, gguf
 docker build -t npu-pack-export -f Dockerfile.export .    # Ultralytics + torch (CPU), for the float export only
 docker build -t npu-pack-llm -f Dockerfile.llm .          # llama.cpp (CPU), for the LLM's check tokens only
 ```
-Inputs in a work folder `W`: `yolov8n.pt`, COCO `val2017.zip` and `annotations_trainval2017.zip`, the ResNet zip, the GGUF, the two
-CC0 photographs. Then, with `W` mounted at `/w` and this folder at `/t`:
+Inputs in a work folder `W`: `fetch_inputs.py W` (on the host, stdlib only) downloads them and hashes each one against the SHA-256
+`config.json` pins for it (`yolov8n.pt`, COCO `val2017.zip` and `annotations_trainval2017.zip`, the two ResNet zips, the GGUF, the two
+CC0 photographs; `--optional` adds the ImageNet sample). A download with another hash is deleted and the script stops; a zip member
+with an absolute path, `..`, a drive or a link is refused, and each archive is unpacked into a folder of its own. `make_pack.py` checks
+the same hashes again, and each downloaded or recipe-made file's `source_sha256`, and refuses to build on any mismatch.
+After that nothing needs the network: run each step below as
+`docker run --rm --network none --user $(id -u):$(id -g) -e HOME=/tmp -v W:/w -v …/tools/npu-pack:/t:ro <image> python -I /t/qualcomm/<script> …`
+with `W` at `/w` and this folder at `/t`:
 
 1. `export_yolo.py` (export image): the float ONNX. Its bytes differ run to run only in metadata, which the next step strips.
 2. `prepare_coco.py`: the 500 + 500 letterboxed `.npy` files.
@@ -60,7 +66,7 @@ CC0 photographs. Then, with `W` mounted at `/w` and this folder at `/t`:
 4. `evaluate_yolo.py`: float against q1 (or q2), exit 1 if outside 1.0 point.
 5. `evaluate_resnet.py` (optional): top-1 of the float and w8a8 ResNet on the ImageNet sample, below.
 6. `make_check_files.py` and `llm_check.py` (LLM image): the check files.
-7. `make_pack.py W OUT`: the flat release folder, `manifest.json`, `manifest.sha256`, `CONTENTS.md`.
+7. `make_pack.py W OUT` (on the host, stdlib only): the flat release folder, `manifest.json`, `manifest.sha256`, `CONTENTS.md`.
 8. `../verify.py --release-dir OUT`, `verify_cpu.py OUT` and `llm_check.py … --verify` (LLM image): the pack against its manifest,
    and the CPU-side answers from the built pack. The NPU side is the Qualcomm gate's (§7.1).
 
@@ -73,3 +79,5 @@ ImageNet's terms make available for non-commercial research and education only. 
 input: unpacked into a folder of their own, read once by this script to compute top-1 on the CPU, and never copied, converted or
 shipped. The check files above deliberately come from CC0 photographs instead. If that use isn't wanted, skip step 5: it is an
 extra check on the unmodified w8a8 model Qualcomm already publishes (result on 2026-12-18: float 89.2 %, w8a8 88.7 %, 98.5 % agree).
+
+`test_pack_tools.py` (a CTest) checks that a download or a source that isn't the pinned file is refused.

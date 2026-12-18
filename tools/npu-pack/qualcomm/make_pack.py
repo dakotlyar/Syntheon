@@ -15,6 +15,16 @@ ap.add_argument("work", type=Path); ap.add_argument("out", type=Path)
 ap.add_argument("--config", type=Path, default=Path(__file__).with_name("config.json"))
 a = ap.parse_args()
 cfg = json.loads(a.config.read_text())
+# Every downloaded input must be exactly the one config.json pins, before anything is built from it (an optional one only if present).
+for item in cfg.get("inputs", []):
+    p = a.work / item["file"]
+    if not p.is_file():
+        if item.get("optional"):
+            continue
+        sys.exit(f"missing input {item['file']}: run fetch_inputs.py")
+    got = sha256_of(p)
+    if got != item["sha256"]:
+        sys.exit(f"input {item['file']} has SHA-256 {got}, not the pinned {item['sha256']}: refused")
 a.out.mkdir(parents=True, exist_ok=True)
 models, rows, failed = [], [], 0
 for mo in cfg["models"]:
@@ -28,6 +38,8 @@ for mo in cfg["models"]:
         if not src.is_file():
             sys.exit(f"missing source {src}")
         digest, size = sha256_of(src), src.stat().st_size
+        if fo.get("source_sha256") and digest != fo["source_sha256"]:
+            sys.exit(f"{fo['source']} has SHA-256 {digest}, not the pinned {fo['source_sha256']}: refused")
         asset = rel.replace("/", "__")
         dest = a.out / asset
         if not (dest.is_file() and dest.stat().st_size == size and sha256_of(dest) == digest):
