@@ -67,16 +67,29 @@ public:
         if (!prepareQualcommCacheFolder(m_c.security, m_c.root, &why))
             return fail(why, error);
 
-        // Each model's cache key.
-        QString digestError;
+        // Each model's cache key comes from the manifest's pins, never from a read of the data folder's files.
         for (const char *id : {"classify", "detect"}) {
             const LoadedModel &m = m_context.models.at(QString::fromLatin1(id));
-            const QString dir = m.dir.isEmpty() ? QFileInfo(m.path).absolutePath() : m.dir;
-            const QString digest = qualcommModelDigest(dir, &digestError);
+            const QString digest = qualcommModelDigest(m);
             if (digest.isEmpty())
-                return fail(QStringLiteral("couldn't read the %1 model: %2").arg(QString::fromLatin1(id), digestError), error);
+                return fail(QStringLiteral("the %1 model's files aren't pinned, so its compile cache can't be named").arg(QString::fromLatin1(id)), error);
             m_modelDigest[QString::fromLatin1(id)] = digest;
         }
+
+        // The worker is elevated and parses its inputs, so it is only ever given COPIES in the administrator-only tree: each model's
+        // files are copied from the data folder, hashed there against the manifest's pins, and re-hashed on every start (S1).
+        m_staged.clear();
+        QStringList keepDirs;
+        for (const char *id : {"classify", "detect", "llm"}) {
+            const StagedModel st = stageQualcommModel(m_c.security, m_c.root, m_context.models.at(QString::fromLatin1(id)), m_context.cancelled);
+            if (st.stopped)
+                return fail(QStringLiteral("stopped"), error);
+            if (!st.ok)
+                return fail(QStringLiteral("The %1 model can't be set up: %2").arg(QString::fromLatin1(id), st.error), error);
+            m_staged[QString::fromLatin1(id)] = st.model;
+            keepDirs << st.model.dir;
+        }
+        pruneQualcommStaging(m_c.root, keepDirs);
 
         if (!startWorker(error))
             return false;
@@ -85,13 +98,13 @@ public:
         init["cmd"] = w::Value::ofString("init");
         init["runtime_dir"] = w::Value::ofString(nativePath(m_c.runtimeDir));
         init["geniex_dir"] = w::Value::ofString(nativePath(m_c.geniexDir));
-        init["llm_model"] = w::Value::ofString(nativePath(llm->second.path));
+        init["llm_model"] = w::Value::ofString(nativePath(m_staged.value(QStringLiteral("llm")).path));
         init["arch"] = w::Value::ofNumber(arch);
         if (!send(init, error))
             return false;
         w::Object reply;
-        if (!await(&reply, m_c.initTimeoutMs, {}, error))
-            return false;
+        if (!await(&reply, m_c.initTimeoutMs, m_context.cancelled, error))
+            return cancelledNow() ? failStopped(error) : false;
         if (w::getString(reply, "ev") != "ready")
             return fail(QStringLiteral("the Qualcomm worker answered init with %1").arg(fromStd(w::getString(reply, "ev"))), error);
         m_ortVersion = fromStd(w::getString(reply, "ort_version"));
@@ -113,7 +126,7 @@ public:
         return true;
     }
 
-    bool runWindow(const QString &workload, const LoadedModel &model, Inference &out, QString *error,
+    bool runWindow(const QString &workload, const LoadedModel &, Inference &out, QString *error,
                    const std::function<bool()> &cancelled) override
     {
         out = Inference{};
@@ -124,9 +137,15 @@ public:
         cmd["cmd"] = w::Value::ofString("window");
         cmd["workload"] = w::Value::ofString(toStd(workload));
         cmd["seconds"] = w::Value::ofNumber(5.0);
-        const QString checkDir = model.dir.isEmpty() ? QFileInfo(model.path).absolutePath() : model.dir;
-        cmd["model"] = w::Value::ofString(nativePath(model.path));
-        cmd["check_dir"] = w::Value::ofString(nativePath(checkDir));
+        // Only the administrator-only copy is ever named to the worker, whatever model the caller holds (S1). Its folder's
+        // permissions are checked now, with the cache's, not trusted from when it was made.
+        const auto staged = m_staged.constFind(workload);
+        if (staged == m_staged.constEnd())
+            return fail(QStringLiteral("no model copy is set up for %1").arg(workload), error);
+        if (const QString problem = verifyQualcommStageFolder(m_c.security, m_c.root, staged.value()); !problem.isEmpty())
+            return fail(QStringLiteral("Syntheon's NPU model folder has the wrong permissions, so it isn't used. %1").arg(problem), error);
+        cmd["model"] = w::Value::ofString(nativePath(staged->path));
+        cmd["check_dir"] = w::Value::ofString(nativePath(staged->dir));
         if (workload == QLatin1String("classify") || workload == QLatin1String("detect")) {
             const QString cache = m_cachePath.value(workload);
             if (cache.isEmpty())
@@ -154,6 +173,9 @@ public:
     }
 
 private:
+    bool cancelledNow() const { return m_context.cancelled && m_context.cancelled(); }
+    bool failStopped(QString *error) { return fail(QStringLiteral("stopped"), error); }
+
     bool fail(const QString &message, QString *error)
     {
         m_lastFailure = message;
@@ -184,6 +206,10 @@ private:
         m_proc->setProgram(m_c.workerPath);
         m_proc->setArguments(m_c.workerArguments);
         m_proc->setProcessEnvironment(m_c.environment);
+        // The runtime's own folder, never whatever folder Syntheon was started from: a library asked for by name with no
+        // path can't be found in a folder a user can write.
+        if (!m_c.runtimeDir.isEmpty() && QFileInfo(m_c.runtimeDir).isDir())
+            m_proc->setWorkingDirectory(m_c.runtimeDir);
         m_proc->setProcessChannelMode(QProcess::SeparateChannels);
         m_proc->start(QIODevice::ReadWrite);
         if (!m_proc->waitForStarted(15000)) {
@@ -334,6 +360,7 @@ private:
     int m_arch = -1;
     bool m_ready = false;
     QMap<QString, QString> m_modelDigest;
+    QMap<QString, LoadedModel> m_staged;   // by workload: the copies in the administrator-only tree
     QMap<QString, QString> m_cachePath;
 };
 

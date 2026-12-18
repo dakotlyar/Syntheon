@@ -6,6 +6,7 @@
 #include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/npu/engine/qualcomm_engine.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -71,16 +72,24 @@ class TestNpuQualcommEngine : public QObject
 
     QTemporaryDir m_root;      // the per-machine folders' base
     QTemporaryDir m_models;    // the three models' folders
-    QString m_log;
+    QString m_log, m_paths, m_cwdFile;
+
+    // A model in the data folder: its file(s), pinned as a manifest would (bare names, sizes, SHA-256).
+    static PinnedFile pinned(const QString &name, const QByteArray &content)
+    {
+        return {name, content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex())};
+    }
 
     LoadedModel model(const QString &id, const QByteArray &content)
     {
         LoadedModel m;
         m.name = id;
         m.dir = m_models.filePath(id);
-        m.path = m.dir + (id == QLatin1String("llm") ? QStringLiteral("/model.gguf") : QStringLiteral("/model.onnx"));
+        const QString first = id == QLatin1String("llm") ? QStringLiteral("model.gguf") : QStringLiteral("model.onnx");
+        m.path = m.dir + QLatin1Char('/') + first;
         writeFile(m.path, content);
         writeFile(m.dir + QStringLiteral("/check.json"), "{}");
+        m.files = {pinned(first, content), pinned(QStringLiteral("check.json"), "{}")};
         return m;
     }
 
@@ -106,6 +115,8 @@ class TestNpuQualcommEngine : public QObject
         c.runtimeDigest = QStringLiteral("runtime-digest");
         c.environment = QProcessEnvironment::systemEnvironment();
         c.environment.insert(QStringLiteral("FAKE_NPU_LOG"), m_log);
+        c.environment.insert(QStringLiteral("FAKE_NPU_PATHS"), m_paths);
+        c.environment.insert(QStringLiteral("FAKE_NPU_CWD"), m_cwdFile);
         c.stopGraceMs = 400;
         c.initTimeoutMs = 20000;
         c.windowSlackMs = 20000;
@@ -123,8 +134,7 @@ class TestNpuQualcommEngine : public QObject
         in.providerVersion = QStringLiteral("2.9.0");
         in.qairtVersion = kQualcommQairtVersion;
         in.runtimeDigest = QStringLiteral("runtime-digest");
-        QString why;
-        in.modelDigest = qualcommModelDigest(ctx.models.at(workload).dir, &why);
+        in.modelDigest = qualcommModelDigest(ctx.models.at(workload));
         return qualcommCacheKey(in);
     }
 
@@ -143,6 +153,11 @@ private slots:
         QVERIFY(m_models.isValid());
         m_log = m_root.filePath(QStringLiteral("commands.log"));
         QFile::remove(m_log);
+        m_paths = m_root.filePath(QStringLiteral("paths.log"));
+        m_cwdFile = m_root.filePath(QStringLiteral("cwd.txt"));
+        QFile::remove(m_paths);
+        QFile::remove(m_cwdFile);
+        QDir(qualcommStageRoot(m_root.path())).removeRecursively();
         QDir(qualcommCacheDir(m_root.path())).removeRecursively();
     }
 
@@ -196,8 +211,11 @@ private slots:
         const QString before = expectedKey(ctx, QStringLiteral("classify"));
         ctx.driverVersion = QStringLiteral("30.0.228.10000");
         QVERIFY(expectedKey(ctx, QStringLiteral("classify")) != before);
+        // The key follows the manifest's pins, not what is on the disk: the file is changed, the key is not, and a new pin is.
         ctx = context();
-        QVERIFY(writeFile(ctx.models.at(QStringLiteral("classify")).path, "resnet, retrained"));
+        QVERIFY(writeFile(ctx.models.at(QStringLiteral("classify")).path, "resnet, swapped"));
+        QCOMPARE(expectedKey(ctx, QStringLiteral("classify")), before);
+        ctx.models[QStringLiteral("classify")].files[0].sha256 = QString(64, QLatin1Char('a'));
         QVERIFY(expectedKey(ctx, QStringLiteral("classify")) != before);
     }
 
@@ -413,6 +431,111 @@ private slots:
         QVERIFY(!engine->init({}, &error));
         QVERIFY2(error.contains(QLatin1String("can't be used")) || error.contains(QLatin1String("wrong permissions")), qPrintable(error));
         QVERIFY2(commandsReceived().isEmpty(), "the worker must not even be started");
+    }
+
+    void unfinishedDriverTextDoesNotSwallowTheAnswer()
+    {
+        // The driver's line has no newline; the worker's framed line starts with one, so the answer is still a line of its own.
+        const EngineContext ctx = context();
+        auto engine = makeQualcommEngine(config(QStringLiteral("partial")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY2(engine->init({}, &error), qPrintable(error));
+        Inference r;
+        QVERIFY2(engine->runWindow(QStringLiteral("classify"), ctx.models.at(QStringLiteral("classify")), r, &error), qPrintable(error));
+        QCOMPARE(r.units, std::int64_t(2500));
+    }
+
+    void theWorkerOnlyEverSeesTheCopies()
+    {
+        const EngineContext ctx = context();
+        auto engine = makeQualcommEngine(config(QStringLiteral("ok")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY2(engine->init({}, &error), qPrintable(error));
+        Inference r;
+        // Whatever model the caller passes in (here the user's own), the worker is told about the copy.
+        for (const QString &w : {QStringLiteral("classify"), QStringLiteral("detect"), QStringLiteral("llm")})
+            QVERIFY2(engine->runWindow(w, ctx.models.at(w), r, &error), qPrintable(error));
+        QFile f(m_paths);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QVERIFY(lines.size() >= 7);   // llm_model, then model and check_dir for each of three windows
+        const QString stage = QDir::toNativeSeparators(qualcommStageRoot(m_root.path()));
+        for (const QString &l : lines) {
+            const QString value = l.section(QLatin1Char('='), 1);
+            QVERIFY2(QDir::fromNativeSeparators(value).startsWith(QDir::fromNativeSeparators(stage) + QLatin1Char('/')), qPrintable(l));
+            QVERIFY2(!value.contains(m_models.path()), qPrintable(l));
+        }
+    }
+
+    void aModelSwappedAfterTheCheckNeverReachesTheWorkerOrTheKey()
+    {
+        const EngineContext ctx = context();
+        // The user's file is swapped (same size) before the engine starts: it is refused, not compiled and not cached under the real key.
+        QVERIFY(writeFile(ctx.models.at(QStringLiteral("classify")).path, "RESNET"));
+        auto engine = makeQualcommEngine(config(QStringLiteral("ok")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY(!engine->init({}, &error));
+        QVERIFY2(error.contains(QLatin1String("has changed")), qPrintable(error));
+        QVERIFY2(commandsReceived().isEmpty(), "the worker must not even be started");
+        QVERIFY(QDir(qualcommCacheDir(m_root.path())).entryList(QDir::Files).isEmpty());
+        // Swapped after the copy was made: the worker still gets the pinned bytes.
+        const EngineContext good = context();
+        auto engine2 = makeQualcommEngine(config(QStringLiteral("ok")));
+        engine2->setContext(good);
+        QVERIFY2(engine2->init({}, &error), qPrintable(error));
+        QVERIFY(writeFile(good.models.at(QStringLiteral("classify")).path, "RESNET"));
+        Inference r;
+        QVERIFY2(engine2->runWindow(QStringLiteral("classify"), good.models.at(QStringLiteral("classify")), r, &error), qPrintable(error));
+        const StagedModel st = stageQualcommModel(nullptr, m_root.path(), good.models.at(QStringLiteral("classify")));
+        QFile f(st.model.dir + QStringLiteral("/model.onnx"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("resnet"));
+    }
+
+    void theWorkerRunsInTheRuntimeFolder()
+    {
+        QTemporaryDir runtime;
+        QualcommEngineConfig c = config(QStringLiteral("ok"));
+        c.runtimeDir = runtime.path();
+        const EngineContext ctx = context();
+        auto engine = makeQualcommEngine(c);
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY2(engine->init({}, &error), qPrintable(error));
+        QFile f(m_cwdFile);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(QFileInfo(QString::fromUtf8(f.readAll())).canonicalFilePath(), QFileInfo(runtime.path()).canonicalFilePath());
+    }
+
+    void stopDuringInitEndsItAtOnce()
+    {
+        // The worker never answers init and ignores Stop: the engine kills it and says it was stopped.
+        EngineContext ctx = context();
+        QElapsedTimer t;
+        t.start();
+        ctx.cancelled = [&] { return t.elapsed() > 150; };
+        auto engine = makeQualcommEngine(config(QStringLiteral("slow-init")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY(!engine->init({}, &error));
+        QVERIFY2(t.elapsed() < 6000, qPrintable(QString::number(t.elapsed())));
+        QCOMPARE(error, QStringLiteral("stopped"));
+        QVERIFY(engine->notAvailableReason().isEmpty());
+    }
+
+    void stopBeforeTheWorkerStartsEndsTheCopy()
+    {
+        EngineContext ctx = context();
+        ctx.cancelled = [] { return true; };
+        auto engine = makeQualcommEngine(config(QStringLiteral("ok")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY(!engine->init({}, &error));
+        QCOMPARE(error, QStringLiteral("stopped"));
+        QVERIFY2(commandsReceived().isEmpty(), "no worker is started after Stop");
     }
 
     void lotsOfNoiseDoesNotHideTheAnswer()

@@ -8,6 +8,7 @@
 // header or .lib is ever compiled in.
 #include <QByteArray>
 #include <QString>
+#include <QVector>
 #include <functional>
 #include <map>
 #include <memory>
@@ -32,6 +33,13 @@ namespace sb::npu {
 // hand-written C shim; no vendor header or .lib is compiled in.
 enum class EngineVendor { Intel, Amd, Qualcomm, Null };
 
+// One file of a model as the pack's manifest pins it. `name` is the bare file name inside the model's folder.
+struct PinnedFile {
+    QString name;
+    qint64 size = 0;
+    QString sha256;   // 64 lower-case hex
+};
+
 struct LoadedModel {
     QString name;      // "resnet50-int8", "yolov8n-int8", "llm-1b-int4"
     QString precision; // "INT8" / "INT4" / "FP16" (text, for display + model.<w> metrics)
@@ -42,6 +50,9 @@ struct LoadedModel {
     // name the whole model; the LLM decoder is found by name inside `dir`.
     // Empty when the engine has no directory (classify/detect use `path`).
     QString dir;
+    // The model's files as the manifest pins them (size and SHA-256), first file first. Filled for every vendor; only the
+    // Qualcomm engine uses it, to copy them into the administrator-only folder and to name its compile cache.
+    QVector<PinnedFile> files;
 };
 
 // One inference's outcome, for the correctness sentinel (§2).
@@ -67,6 +78,9 @@ struct EngineContext {
     // Dev-hooks builds only (SYNTHEON_NPU_LLM_BASIS=decode): count the LLM rate as decode-only (§13.8). Always false in
     // a release build.
     bool decodeBasis = false;
+    // Polled by an engine's own long steps (copying and checking the model files, starting its worker): true means the person
+    // pressed Stop. Empty = never.
+    std::function<bool()> cancelled;
 };
 
 class INpuEngine {

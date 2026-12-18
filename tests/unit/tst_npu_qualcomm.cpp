@@ -10,6 +10,7 @@
 #include "tests/npu/worker/protocol.h"
 #include "tests/npu/workloads/decode_rate.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -84,6 +85,26 @@ public:
     }
 };
 
+PinnedFile pin(const QString &name, const QByteArray &content)
+{
+    return {name, content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex())};
+}
+
+struct SrcModel {
+    QTemporaryDir dir;
+    LoadedModel model;
+};
+void makeSource(SrcModel &s, const QString &name, const QByteArray &onnx, const QByteArray &data)
+{
+    s.model.name = name;
+    s.model.dir = s.dir.path();
+    s.model.path = s.dir.filePath(QStringLiteral("m.onnx"));
+    QVERIFY(writeFile(s.model.path, onnx));
+    QVERIFY(writeFile(s.dir.filePath(QStringLiteral("m.data")), data));
+    QVERIFY(writeFile(s.dir.filePath(QStringLiteral("check.json")), "{}"));
+    s.model.files = {pin(QStringLiteral("m.onnx"), onnx), pin(QStringLiteral("m.data"), data), pin(QStringLiteral("check.json"), "{}")};
+}
+
 } // namespace
 
 class TestNpuQualcomm : public QObject
@@ -147,6 +168,28 @@ private slots:
     {
         const std::string line = "SYNNPU1 {\"a\":\"" + std::string(w::kMaxLine, 'x') + "\"}";
         QVERIFY(w::parseLine(line).kind == w::LineKind::Malformed);
+    }
+
+    void aProtocolLineIsFramedAndStaysOneLineAfterUnfinishedNoise()
+    {
+        w::Object o;
+        o["ev"] = w::Value::ofString("ready");
+        const std::string text = w::frameLine(w::encodeLine(o));
+        QVERIFY(text.size() > 2 && text.front() == '\n' && text.back() == '\n');
+        // What arrives when the driver's text was cut off: "...(unfinished" + the framed line. Split on newlines, the answer is a
+        // line of its own, and the leftover is noise.
+        const std::string stream = "Error sending IOCTL (unfinished" + text + "more noise\n";
+        std::vector<w::LineKind> kinds;
+        std::size_t start = 0;
+        for (std::size_t nl; (nl = stream.find('\n', start)) != std::string::npos; start = nl + 1)
+            kinds.push_back(w::parseLine(stream.substr(start, nl - start)).kind);
+        QCOMPARE(int(kinds.size()), 3);   // the unfinished text, the message, the next noise line
+        QVERIFY(kinds[0] == w::LineKind::Noise);
+        QVERIFY(kinds[1] == w::LineKind::Message);
+        QVERIFY(kinds[2] == w::LineKind::Noise);
+        // Without the leading newline the same bytes would have hidden the message in the noise.
+        const std::string glued = "Error sending IOCTL (unfinished" + w::encodeLine(o) + "\n";
+        QVERIFY(w::parseLine(glued.substr(0, glued.size() - 1)).kind == w::LineKind::Noise);
     }
 
     void checkFileParses()
@@ -404,31 +447,209 @@ private slots:
         QVERIFY(qualcommCacheKey(a) != qualcommCacheKey(b));
     }
 
-    void modelDigestFollowsTheModelFilesOnly()
+    void modelDigestFollowsThePinsOnly()
     {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("model.onnx")), "onnx bytes"));
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("model.data")), "weights"));
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("check.json")), "{\"class\":1}"));
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("check-input.bin")), "image"));
-        QString why;
-        const QString d1 = qualcommModelDigest(dir.path(), &why);
+        LoadedModel m;
+        m.name = QStringLiteral("resnet50-w8a8");
+        m.files = {pin(QStringLiteral("resnet50.onnx"), "onnx bytes"), pin(QStringLiteral("resnet50.data"), "weights"),
+                   pin(QStringLiteral("check.json"), "{\"class\":1}"), pin(QStringLiteral("check-input.bin"), "image")};
+        const QString d1 = qualcommModelDigest(m);
         QCOMPARE(d1.size(), 64);
-        // The check files aren't part of the model: changing them doesn't change the digest.
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("check.json")), "{\"class\":2}"));
-        QCOMPARE(qualcommModelDigest(dir.path(), &why), d1);
-        // A changed model file, or the .data file, does.
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("model.data")), "weightz"));
-        const QString d2 = qualcommModelDigest(dir.path(), &why);
-        QVERIFY(d2 != d1);
-        QVERIFY(writeFile(dir.filePath(QStringLiteral("model.onnx")), "onnx bytez"));
-        QVERIFY(qualcommModelDigest(dir.path(), &why) != d2);
-        // A folder with no model, or none at all.
-        QTemporaryDir empty;
-        QVERIFY(qualcommModelDigest(empty.path(), &why).isEmpty());
+        // The check files aren't part of the model, and the order the manifest lists files in doesn't matter.
+        LoadedModel other = m;
+        other.files[2] = pin(QStringLiteral("check.json"), "{\"class\":2}");
+        std::swap(other.files[0], other.files[1]);
+        QCOMPARE(qualcommModelDigest(other), d1);
+        // A model file's pin, or its size, changes it.
+        other = m;
+        other.files[1].sha256 = QString(64, QLatin1Char('b'));
+        QVERIFY(qualcommModelDigest(other) != d1);
+        other = m;
+        other.files[0].size += 1;
+        QVERIFY(qualcommModelDigest(other) != d1);
+        // Nothing is read from the disk: a model whose folder doesn't exist has a digest all the same.
+        m.dir = QStringLiteral("/no/such/folder");
+        QCOMPARE(qualcommModelDigest(m), d1);
+        // No model file, or a pin that isn't 64 lower-case hex characters, has none (the engine then refuses).
+        LoadedModel none;
+        none.name = QStringLiteral("x");
+        none.files = {pin(QStringLiteral("check.json"), "{}")};
+        QVERIFY(qualcommModelDigest(none).isEmpty());
+        QVERIFY(qualcommModelDigest(LoadedModel{}).isEmpty());
+        other = m;
+        other.files[0].sha256 = QStringLiteral("ABC");
+        QVERIFY(qualcommModelDigest(other).isEmpty());
+        other = m;
+        other.files[0].sha256 = QString(64, QLatin1Char('A'));
+        QVERIFY(qualcommModelDigest(other).isEmpty());
+    }
+
+    // ---- the model copies (S1)
+
+    void aModelIsCopiedIntoTheAdministratorOnlyTreeAndVerifiedThere()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("resnet50-w8a8"), "onnx bytes", QByteArray(3 << 20, 'w'));
+        FakeSecurity host;
+        const StagedModel st = stageQualcommModel(&host, root.path(), s.model);
+        QVERIFY2(st.ok, qPrintable(st.error));
+        QVERIFY(st.model.dir.startsWith(qualcommStageRoot(root.path()) + QLatin1Char('/')));
+        QVERIFY(st.model.path.endsWith(QStringLiteral("/m.onnx")));
+        QVERIFY(st.model.dir != s.model.dir);
+        for (const PinnedFile &f : s.model.files) {
+            QFile a(s.dir.filePath(f.name)), b(st.model.dir + QLatin1Char('/') + f.name);
+            QVERIFY(a.open(QIODevice::ReadOnly) && b.open(QIODevice::ReadOnly));
+            QCOMPARE(b.readAll(), a.readAll());
+        }
+        QVERIFY(verifyQualcommStageFolder(&host, root.path(), s.model).isEmpty());
+        // The user's file is changed (same size) after the copy: the copy is what the worker gets, and it is still the pinned one.
+        QVERIFY(writeFile(s.dir.filePath(QStringLiteral("m.onnx")), "onnx BYTES"));
+        const StagedModel again = stageQualcommModel(&host, root.path(), s.model);
+        QVERIFY2(again.ok, qPrintable(again.error));   // the copy still matches the pin, so the source isn't even read
+        QFile c(again.model.path);
+        QVERIFY(c.open(QIODevice::ReadOnly));
+        QCOMPARE(c.readAll(), QByteArray("onnx bytes"));
+    }
+
+    void aSourceThatIsNotThePinnedFileIsRefused()
+    {
+        QTemporaryDir root;
+        // Same size, other bytes.
+        {
+            SrcModel s;
+            makeSource(s, QStringLiteral("m1"), "onnx bytes", "weights");
+            QVERIFY(writeFile(s.dir.filePath(QStringLiteral("m.onnx")), "onnx BYTES"));
+            const StagedModel st = stageQualcommModel(nullptr, root.path(), s.model);
+            QVERIFY(!st.ok);
+            QVERIFY2(st.error.contains(QLatin1String("has changed")), qPrintable(st.error));
+            QVERIFY(!QFileInfo::exists(qualcommStageDir(s.model, root.path()) + QStringLiteral("/m.onnx")));
+            QVERIFY(!QFileInfo::exists(qualcommStageDir(s.model, root.path()) + QStringLiteral("/m.onnx.part")));
+        }
+        // Longer (a file that grew), shorter, missing.
+        for (const char *what : {"longer", "shorter", "missing"}) {
+            SrcModel s;
+            makeSource(s, QStringLiteral("m2"), "onnx bytes", "weights");
+            const QString p = s.dir.filePath(QStringLiteral("m.data"));
+            if (QLatin1String(what) == QLatin1String("missing"))
+                QVERIFY(QFile::remove(p));
+            else
+                QVERIFY(writeFile(p, QLatin1String(what) == QLatin1String("longer") ? QByteArray("weights, and more") : QByteArray("wei")));
+            const StagedModel st = stageQualcommModel(nullptr, root.path(), s.model);
+            QVERIFY2(!st.ok, what);
+            QVERIFY2(!st.error.isEmpty(), what);
+        }
+    }
+
+    void aSourceThatIsALinkIsRefused()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("m3"), "onnx bytes", "weights");
+        QTemporaryDir elsewhere;
+        QVERIFY(writeFile(elsewhere.filePath(QStringLiteral("real.onnx")), "onnx bytes"));   // the right bytes, behind a link
+        QVERIFY(QFile::remove(s.model.path));
+        QVERIFY(QFile::link(elsewhere.filePath(QStringLiteral("real.onnx")), s.model.path));
+        const StagedModel st = stageQualcommModel(nullptr, root.path(), s.model);
+        QVERIFY(!st.ok);
+        QVERIFY2(st.error.contains(QLatin1String("link")), qPrintable(st.error));
+        QVERIFY(!QFileInfo::exists(qualcommStageDir(s.model, root.path()) + QStringLiteral("/m.onnx")));
+    }
+
+    void aDamagedCopyIsReplacedFromTheSourceAndALinkInTheTreeIsNeverWrittenThrough()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("m4"), "onnx bytes", "weights");
+        StagedModel st = stageQualcommModel(nullptr, root.path(), s.model);
+        QVERIFY(st.ok);
+        // The copy is changed in place (same size): the next start re-hashes it and copies again.
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/m.data"), "WEIGHTS"));
+        st = stageQualcommModel(nullptr, root.path(), s.model);
+        QVERIFY2(st.ok, qPrintable(st.error));
+        QFile f(st.model.dir + QStringLiteral("/m.data"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), QByteArray("weights"));
+        // A link put where a copy goes is removed as a link; what it points to is left alone.
+        QTemporaryDir elsewhere;
+        QVERIFY(writeFile(elsewhere.filePath(QStringLiteral("victim")), "precious"));
+        QVERIFY(QFile::remove(st.model.dir + QStringLiteral("/m.data")));
+        QVERIFY(QFile::link(elsewhere.filePath(QStringLiteral("victim")), st.model.dir + QStringLiteral("/m.data")));
+        st = stageQualcommModel(nullptr, root.path(), s.model);
+        QVERIFY2(st.ok, qPrintable(st.error));
+        QVERIFY(!QFileInfo(st.model.dir + QStringLiteral("/m.data")).isSymLink());
+        QFile v(elsewhere.filePath(QStringLiteral("victim")));
+        QVERIFY(v.open(QIODevice::ReadOnly));
+        QCOMPARE(v.readAll(), QByteArray("precious"));
+        // A file nobody listed is cleared out of the folder.
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/stray.bin"), "x"));
+        st = stageQualcommModel(nullptr, root.path(), s.model);
+        QVERIFY(!QFileInfo::exists(st.model.dir + QStringLiteral("/stray.bin")));
+    }
+
+    void stopEndsTheCopy()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("m5"), "onnx bytes", QByteArray(9 << 20, 'w'));
+        int polls = 0;
+        const StagedModel st = stageQualcommModel(nullptr, root.path(), s.model, [&] { return ++polls > 3; });
+        QVERIFY(!st.ok);
+        QVERIFY(st.stopped);
+        QVERIFY(!QFileInfo::exists(qualcommStageDir(s.model, root.path()) + QStringLiteral("/m.data.part")));
+    }
+
+    void theModelFolderIsCheckedAndOldPinsArePruned()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("m6"), "onnx bytes", "weights");
+        FakeSecurity host;
+        QVERIFY(stageQualcommModel(&host, root.path(), s.model).ok);
+        // Wrong permissions on the models' folder: refused, with the chain's own words, and nothing is copied in.
+        SecurityInfo foreign = FakeSecurity::good(false);
+        foreign.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        host.info[QDir::cleanPath(qualcommStageRoot(root.path()))] = foreign;
+        QVERIFY(!verifyQualcommStageFolder(&host, root.path(), s.model).isEmpty());
+        const StagedModel bad = stageQualcommModel(&host, root.path(), s.model);
+        QVERIFY(!bad.ok);
+        QVERIFY2(bad.error.contains(QLatin1String("wrong permissions")), qPrintable(bad.error));
+        host.info.remove(QDir::cleanPath(qualcommStageRoot(root.path())));
+        // An older pin's folder, a loose file and a link under the models folder go; the current copy stays.
+        const QString keep = qualcommStageDir(s.model, root.path());
+        QVERIFY(QDir().mkpath(qualcommStageRoot(root.path()) + QStringLiteral("/m6-0123456789abcdef")));
+        QVERIFY(writeFile(qualcommStageRoot(root.path()) + QStringLiteral("/loose.bin"), "x"));
+        QTemporaryDir outside;
+        QVERIFY(QFile::link(outside.path(), qualcommStageRoot(root.path()) + QStringLiteral("/linked")));
+        QCOMPARE(pruneQualcommStaging(root.path(), {keep}), 3);
+        QVERIFY(QFileInfo::exists(keep + QStringLiteral("/m.onnx")));
+        QVERIFY(QFileInfo::exists(outside.path()));
+    }
+
+    void removeClearsTheCopiesToo()
+    {
+        QTemporaryDir root;
+        SrcModel s;
+        makeSource(s, QStringLiteral("m7"), "onnx bytes", "weights");
+        FakeSecurity host;
+        QVERIFY(stageQualcommModel(&host, root.path(), s.model).ok);
+        QVERIFY(QFileInfo(qualcommStageRoot(root.path())).isDir());
+        QString why;
+        // Permissions that aren't right: nothing is deleted with elevated rights, and it says so.
+        SecurityInfo foreign = FakeSecurity::good(false);
+        foreign.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        host.info[QDir::cleanPath(qualcommStageRoot(root.path()))] = foreign;
+        QVERIFY(!removeQualcommStaging(&host, root.path(), &why));
         QVERIFY(!why.isEmpty());
-        QVERIFY(qualcommModelDigest(dir.filePath(QStringLiteral("nope")), &why).isEmpty());
+        QVERIFY(QFileInfo(qualcommStageRoot(root.path())).isDir());
+        host.info.remove(QDir::cleanPath(qualcommStageRoot(root.path())));
+        QVERIFY(removeQualcommStaging(&host, root.path(), &why));
+        QVERIFY(!QFileInfo::exists(qualcommStageRoot(root.path())));
+        QVERIFY(removeQualcommStaging(&host, root.path(), &why));   // nothing there is fine
+        // The compile cache is left alone: it isn't a model copy.
+        QVERIFY(prepareQualcommCacheFolder(nullptr, root.path(), &why));
+        QVERIFY(removeQualcommStaging(&host, root.path(), &why));
+        QVERIFY(QFileInfo(qualcommCacheDir(root.path())).isDir());
     }
 
     void runtimeDigestFollowsThePinnedFiles()

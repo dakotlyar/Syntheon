@@ -19,6 +19,7 @@
 // worker thread (it spins a local event loop). No settings or storage
 // dependency: the caller passes the source and the cache root.
 
+#include "tests/npu/engine/engine.h"
 #include "tests/npu/models/packs.h"
 
 #include <QDateTime>
@@ -69,6 +70,10 @@ struct PackStatus {
     qint64 missingBytes = 0;
     QStringList damagedPaths;        // check(): files that are there but fail their hash (full paths)
 };
+
+// The engine's view of one pack model: its id, precision, the first file's path and folder, and every file as the manifest pins it
+// (bare name, size, SHA-256). Nothing is read from the disk.
+LoadedModel loadedModelFor(const class PackFetcher &fetcher, const ManifestModel &model);
 
 class PackFetcher
 {

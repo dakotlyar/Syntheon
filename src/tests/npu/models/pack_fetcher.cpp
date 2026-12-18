@@ -688,4 +688,18 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
     return ok;
 }
 
+LoadedModel loadedModelFor(const PackFetcher &fetcher, const ManifestModel &model)
+{
+    LoadedModel lm;
+    lm.name = model.id;
+    lm.precision = model.precision;
+    if (model.files.isEmpty())
+        return lm;
+    lm.path = fetcher.localPath(model.files.first());
+    lm.dir = QFileInfo(lm.path).absolutePath();
+    for (const ManifestFile &f : model.files)
+        lm.files.append({f.path.section(QLatin1Char('/'), -1), f.size, f.sha256});
+    return lm;
+}
+
 } // namespace sb::npu

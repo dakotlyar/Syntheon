@@ -13,9 +13,13 @@
 //     crash         ready, then an abnormal end at the first window (abort)
 //     init-na       an error event with na true at init, exit code 1
 //     init-fail     an error event with na false at init, exit code 1
+//     partial       like ok, but the driver's text before each answer is left without its newline (the worker's leading newline ends it)
+//     slow-init     init is never answered and Stop is ignored (the app must kill it)
 //     slow          ready; a window runs until `stop` arrives, then answers with stopped true and a short span
 //     ignore-stop   ready; a window never answers and `stop` is ignored (the app must kill it)
 // FAKE_NPU_LOG=<file>: every command received is appended as "<cmd> <workload>".
+// FAKE_NPU_PATHS=<file>: the model, check_dir and llm_model paths of init and window commands are appended, one "key=value" a line.
+// FAKE_NPU_CWD=<file>: the worker's working folder is written to it at init.
 #include "tests/npu/worker/protocol.h"
 
 #include <atomic>
@@ -25,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mutex>
@@ -43,7 +48,14 @@ void put(const std::string &line)
     std::fputc('\n', stdout);
     std::fflush(stdout);
 }
-void emit(const Object &o) { put(encodeLine(o)); }
+// As the real worker writes a protocol line: framed, so it starts a line of its own even after unfinished driver text.
+void emit(const Object &o)
+{
+    std::lock_guard<std::mutex> l(g_out);
+    const std::string text = frameLine(encodeLine(o));
+    std::fwrite(text.data(), 1, text.size(), stdout);
+    std::fflush(stdout);
+}
 void noise(int n = 2)
 {
     for (int i = 0; i < n; ++i)
@@ -126,6 +138,14 @@ int main(int argc, char **argv)
         if (name == "quit")
             finish(0);
         if (name == "init") {
+            if (const char *p = std::getenv("FAKE_NPU_CWD"))
+                std::ofstream(p) << std::filesystem::current_path().string();
+            if (const char *p = std::getenv("FAKE_NPU_PATHS")) {
+                std::ofstream f(p, std::ios::app);
+                f << "llm_model=" << getString(cmd, "llm_model") << '\n';
+            }
+            if (mode == "slow-init")
+                std::this_thread::sleep_for(std::chrono::seconds(30));
             noise();
             if (mode == "init-na" || mode == "init-fail") {
                 Object e = ev("error");
@@ -145,6 +165,10 @@ int main(int argc, char **argv)
         if (name != "window")
             finish(2);
         const std::string workload = getString(cmd, "workload");
+        if (const char *p = std::getenv("FAKE_NPU_PATHS")) {
+            std::ofstream f(p, std::ios::app);
+            f << "model=" << getString(cmd, "model") << '\n' << "check_dir=" << getString(cmd, "check_dir") << '\n';
+        }
         g_stop = false;
         if (mode == "exit3")
             finish(3);
@@ -187,8 +211,12 @@ int main(int argc, char **argv)
             emit(r);
             continue;
         }
-        // ok / noisy
-        if (mode == "noisy")
+        // ok / noisy / partial
+        if (mode == "partial") {
+            std::lock_guard<std::mutex> l(g_out);
+            std::fputs("Error sending IOCTL to KMDF driver. Err: 0x5 (unfinished", stdout);
+            std::fflush(stdout);
+        } else if (mode == "noisy")
             noise(300);
         else
             noise(2);

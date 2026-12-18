@@ -320,9 +320,7 @@ TestResult NpuRun::run()
         const sb::npu::ManifestModel *mm = findModel(packModels, w);
         if (!mm)
             return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
-        sb::npu::LoadedModel lm;
-        lm.name = mm->id;
-        lm.precision = mm->precision;
+        sb::npu::LoadedModel lm = sb::npu::loadedModelFor(fetcher, *mm);
         // `path` is the primary .xml/.bin for classify/detect, taken from the
         // FIRST manifest file. The fragile files.first() ORDERING is retired
         // for the OpenVINO engine (4c-5): a stateful LLM is multi-file
@@ -330,8 +328,6 @@ TestResult NpuRun::run()
         // its decoder by name inside `dir` — the model's cache directory — not
         // via path/first(). `dir` is set for every workload; classify/detect
         // still use `path` directly.
-        lm.path = mm->files.isEmpty() ? QString() : fetcher.localPath(mm->files.first());
-        lm.dir = mm->files.isEmpty() ? QString() : QFileInfo(fetcher.localPath(mm->files.first())).absolutePath();
         m_loaded[w] = lm;
     }
 
@@ -383,6 +379,7 @@ TestResult NpuRun::run()
         for (sb::npu::Workload w : sb::npu::kWorkloads)
             ec.models[sb::npu::workloadId(w)] = m_loaded[w];
         ec.decodeBasis = llmBasisDecode();
+        ec.cancelled = cancelFn();
         engine->setContext(ec);
     }
 
@@ -394,6 +391,8 @@ TestResult NpuRun::run()
     if (!engine->init(m_loaded[sb::npu::Workload::Classify], &engineError)) {
         // An engine can say the NPU test can't run here at all (the Qualcomm NPU can't be opened from this session):
         // that is the N/A, in the engine's own words, not "the runtime failed to load".
+        if (cancelled())   // Stop pressed while the engine was starting: not a failure of the runtime
+            return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
         if (const QString na = engine->notAvailableReason(); !na.isEmpty())
             return TestResult::notAvailable(na);
         return TestResult::notAvailable(

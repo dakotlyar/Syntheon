@@ -12,6 +12,7 @@
 // chip silently accepts a Gen 6 cache and runs 8.5-30% slower, and ONNX Runtime's own compatibility call can't tell. The
 // worker checks the architecture inside the file as well, as a second gate.
 
+#include "tests/npu/engine/engine.h"
 #include "tests/npu/runtime/runtime_pins.h"
 #include "tests/npu/runtime/runtime_security.h"
 
@@ -38,9 +39,10 @@ struct QualcommCacheKeyInputs {
 // 64 lower-case hex: SHA-256 over every input, each with its name and length, so no two inputs can run together.
 QString qualcommCacheKey(const QualcommCacheKeyInputs &inputs);
 
-// SHA-256 over the model's files: every regular file in `modelDir` except the pack's check files (check*), in name order,
-// each with its name and size. "" and *error if the folder can't be read or has no model file.
-QString qualcommModelDigest(const QString &modelDir, QString *error);
+// SHA-256 over the model's files as the manifest PINS them: every file except the pack's check files (check*), in name order, each with
+// its name, size and pinned SHA-256. Nothing is read from the disk, so the key can't be steered by what a user-writable folder holds
+// (a swapped model compiled under the real key). "" if the model has no pinned model file or a pin that isn't 64 hex characters.
+QString qualcommModelDigest(const LoadedModel &model);
 
 // SHA-256 over the pinned files that decide what the provider compiles to: onnxruntime.dll, the QNN provider and the QAIRT
 // HTP libraries, by their pinned digests. "" if the pin table doesn't have them.
@@ -57,6 +59,33 @@ QString qualcommCacheFile(const QString &key, const QString &root = {});
 bool prepareQualcommCacheFolder(SecurityHost *host, const QString &root, QString *error);
 // The same chain check without making anything: "" if fine, else what is wrong. Run before every load.
 QString verifyQualcommCacheFolder(SecurityHost *host, const QString &root);
+
+// ---- the model copies (Phase 4d §14.3 S1)
+//
+// The worker is elevated and parses what it is given (ONNX Runtime and QNN compile the .onnx, llama.cpp reads the GGUF, the app's own
+// parser reads the check files), but the pack's files sit in the data folder, which the signed-in user's unelevated programs can write.
+// So each model's files are COPIED into <machineNpuCacheRoot>/models/<model>-<pin digest>/ (the administrator-only tree, made with
+// ensureSecureFolder and verified again before every window), hashed there against the pin, and the worker is only ever given the copy.
+// The copy is read at most to the pinned size, from a source that isn't a link, and written under a .part name then renamed. A copy
+// that is already there is re-hashed against the pin on every start (a size check alone would trust the folder's permissions only):
+// ~750 MB for the three models, once per run, outside every timed window. All copies stay; Remove deletes them.
+struct StagedModel {
+    bool ok = false;
+    QString error;       // a sentence for the person, when !ok
+    bool stopped = false;   // Stop ended it
+    LoadedModel model;   // the same model with `path` and `dir` pointing at the copy
+};
+// <machineNpuCacheRoot>/models
+QString qualcommStageRoot(const QString &root = {});
+// The folder of one model's copy (its name is the model's id and the first 16 hex characters of the digest of every pinned file).
+QString qualcommStageDir(const LoadedModel &model, const QString &root = {});
+StagedModel stageQualcommModel(SecurityHost *host, const QString &root, const LoadedModel &model, const std::function<bool()> &cancelled = {});
+// Chain check of the models folder (and the model's folder) like verifyQualcommCacheFolder: "" if fine.
+QString verifyQualcommStageFolder(SecurityHost *host, const QString &root, const LoadedModel &model);
+// Removes folders under the models folder that aren't any of `keepDirs` (older pins), never following a link.
+int pruneQualcommStaging(const QString &root, const QStringList &keepDirs);
+// Removes every copy (Settings > Remove). Refuses, and says so, if the folders' permissions aren't what they should be.
+bool removeQualcommStaging(SecurityHost *host, const QString &root, QString *error);
 
 // Removes every file in the cache folder that isn't named for one of `keepKeys` (older drivers, runtimes and models,
 // another chip's copy, a half-written .tmp). Never follows a link. Returns how many it removed.
