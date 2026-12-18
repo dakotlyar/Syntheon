@@ -445,7 +445,7 @@ private slots:
         QVERIFY(rows.isEmpty() || rows.size() == 2);
     }
 
-    // --- §14 (AP-5 M1): the data folder can't move while models download or are checked ---
+    // --- §14 (review finding M1): the data folder can't move while models download or are checked ---
 
     void theDataFolderIsLockedForTheWholeDownload()
     {

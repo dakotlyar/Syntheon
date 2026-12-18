@@ -69,7 +69,7 @@ NpuPackController::~NpuPackController()
     unlockData();
 }
 
-// The data folder can't be moved or cleared while the models download or are checked (§14, AP-5 M1).
+// The data folder can't be moved or cleared while the models download or are checked (§14, review finding M1).
 void NpuPackController::lockData(const QString &reason)
 {
     m_storageController.lock(QStringLiteral("npu-pack"), reason);
