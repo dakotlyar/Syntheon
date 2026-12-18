@@ -289,6 +289,75 @@ private slots:
         QVERIFY(!rec.value("ran_anyway").toBool());
     }
 
+    // The run Wait started is recorded with the load at the moment it really started: quiet, so no "busy" line (bug 4).
+    void aRunWaitStartedOnAQuietPcIsNotCalledBusy()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 40;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        rc().requestStart();
+        rc().busyWait();
+        pc.cpu = 6;
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        seconds(pc, 12);
+        if (finished.isEmpty())
+            QVERIFY(finished.wait(60000));
+        const QJsonObject rec = storedBusyRecord();
+        QVERIFY(rec.value("warned").toBool());                      // that the warning was shown stays on record
+        QVERIFY(rec.value("load_percent").toDouble() < kBusyLevelPercent);  // the load when it started, not the 40% before
+        RunRepository repo(m_rt->storage().connection());
+        const auto run = repo.load(QUuid::fromString(rc().runUuid()));
+        QVERIFY(run);
+        QVERIFY(!busyNoteFor(*run, {}).startedBusy);
+        QVERIFY(busyNoteMap(*run, {}).value("title").toString().isEmpty());
+    }
+
+    // Run anyway on a PC that is still busy does record it.
+    void aRunStartedAnywayOnABusyPcSaysSo()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 33;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        rc().requestStart();
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        rc().busyRunAnyway();
+        QVERIFY(finished.wait(60000));
+        RunRepository repo(m_rt->storage().connection());
+        const auto run = repo.load(QUuid::fromString(rc().runUuid()));
+        QVERIFY(run);
+        QVERIFY(busyNoteFor(*run, {}).startedBusy);
+        QCOMPARE(busyNoteFor(*run, {}).startLoad, 33);
+    }
+
+    // What the Welcome window says beside a test (bug 7).
+    void theHardwareCheckSaysWhatItActuallyIs()
+    {
+        Availability ready;
+        ready.capabilities.append({QStringLiteral("runtime 2026.4"), Tone::Neutral});
+        QCOMPARE(RunController::hardwareRow(ready, true).word, QStringLiteral("Ready"));
+        Availability npu = ready;
+        npu.capabilities.append({QStringLiteral("model pack not configured"), Tone::Warn});
+        const auto n = RunController::hardwareRow(npu, true);
+        QCOMPARE(n.word, QStringLiteral("Needs its models"));
+        QCOMPARE(n.state, QStringLiteral("partial"));
+        QVERIFY(n.detail.contains(QStringLiteral("model pack not configured")));
+        Availability gpu;
+        gpu.capabilities.append({QStringLiteral("Little video memory (128 MB)"), Tone::Warn});
+        QCOMPARE(RunController::hardwareRow(gpu, true).word, QStringLiteral("Limited"));
+        const auto na = RunController::hardwareRow(Availability::unavailable(QStringLiteral("an Intel NPU is present but its driver isn't installed")), true);
+        QCOMPARE(na.word, QStringLiteral("Not available"));
+        QCOMPARE(na.detail, QStringLiteral("An Intel NPU is present but its driver isn't installed"));
+        QCOMPARE(RunController::hardwareRow({}, false).detail, QStringLiteral("Checking…"));
+    }
+
     void waitGivesUpAfterFiveMinutesAndCancelClosesTheDialog()
     {
         startRuntime();

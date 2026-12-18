@@ -174,6 +174,21 @@ private slots:
         QCOMPARE(machineSubtitle(d), QString("Made-up Linux"));
     }
 
+    void formFactorsAndSmallSizesAreTidy()
+    {
+        QCOMPARE(tidyFormFactor("Row Of Chips"), QString("soldered"));
+        QCOMPARE(tidyFormFactor("row of chips"), QString("soldered"));
+        QCOMPARE(tidyFormFactor("SODIMM"), QString("SODIMM"));
+        QCOMPARE(tidyFormFactor("dimm"), QString("DIMM"));
+        QCOMPARE(tidyFormFactor("Chip"), QString("chip"));
+        QCOMPARE(tidyFormFactor("  "), QString());
+        QCOMPARE(smallSizeText(128LL << 20), QString("128 MB"));
+        QCOMPARE(smallSizeText(1LL << 30), QString("1 GB"));
+        QCOMPARE(smallSizeText(16LL << 30), QString("16 GB"));
+        QCOMPARE(smallSizeText(1536LL << 20), QString("1.5 GB"));
+        QCOMPARE(smallSizeText(0), QString());
+    }
+
     void sizes()
     {
         QCOMPARE(sizeText(1'000'204'886'016.0), QString("1 TB"));

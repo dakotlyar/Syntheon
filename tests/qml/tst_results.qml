@@ -367,6 +367,30 @@ TestCase {
         Results.closeDetail()
     }
 
+    // Bug 1: a long measured value is cut at the end or wrapped, never at the front.
+    function test_longBreakdownValueIsNeverCutAtTheFront() {
+        Fixtures.setStubScale(0.02)
+        runAndWait(["gpu"])
+        const screen = createTemporaryObject(screenComponent, test, { width: 760, height: 700 })
+        Results.openRun("")
+        Results.showDetail("gpu")
+        tick()
+        const values = []
+        const walk = function(item) {
+            if (item.objectName === "partValue") values.push(item)
+            for (const c of item.children) walk(c)
+            if (item.contentItem) walk(item.contentItem)
+        }
+        walk(screen)
+        verify(values.length > 0)
+        for (const v of values) {
+            compare(v.elide, Text.ElideRight)
+            verify(v.width > 0)
+            verify(v.text.indexOf("…") !== 0, v.text)
+        }
+        Results.closeDetail()
+    }
+
     // From Results: the run the person came from is "This run", the older one they tick is the baseline.
     function test_compareFromResultsReadsFromTheOlderRun() {
         const screen = createTemporaryObject(screenComponent, test)

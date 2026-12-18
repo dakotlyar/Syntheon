@@ -122,6 +122,30 @@ TestCase {
         tryCompare(findChild(screen, "optionsButton"), "activeFocus", true)
     }
 
+    // Enter and the keypad's Enter press a focused button as Space does (QA bug 5).
+    function test_enterPressesAFocusedButton() {
+        const screen = createTemporaryObject(runComponent, test)
+        RunController.clearSelection()
+        const btn = findChild(screen, "optionsButton")
+        verify(btn !== null)
+        const one = createTemporaryObject(plainButton, test)
+        const hits = []
+        one.clicked.connect(function() { hits.push(1) })
+        one.forceActiveFocus()
+        keyClick(Qt.Key_Return)
+        wait(250)
+        keyClick(Qt.Key_Enter)
+        wait(250)
+        keyClick(Qt.Key_Space)
+        wait(250)
+        compare(hits.length, 3)
+        one.enabled = false
+        keyClick(Qt.Key_Return)
+        wait(50)
+        compare(hits.length, 3)
+    }
+    Component { id: plainButton; SbButton { text: "Go" } }
+
     // ---- the busy dialog ----
     function busyDialogFocus(state) {
         Fixtures.fakeBusy(31)
@@ -139,6 +163,8 @@ TestCase {
 
     function test_busyDialogDefaultsAndEscInEveryState() {
         let screen = busyDialogFocus()
+        // QA bug 6: the default button shows its focus ring as the dialog opens, before any Tab.
+        tryVerify(function() { return findChild(screen, "busyWait") && findChild(screen, "busyWait").visualFocus })
         // Busy: Wait is the default.
         tryVerify(function() { return findChild(screen, "busyWait") && findChild(screen, "busyWait").activeFocus })
         for (let i = 0; i < 8; ++i) {

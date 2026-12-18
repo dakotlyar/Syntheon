@@ -119,6 +119,55 @@ private slots:
         QVERIFY(a.headerDetail().endsWith(QStringLiteral("no battery")));
     }
 
+    // The System page's memory and graphics text: the SMBIOS form factor in words, and a size that is written once.
+    void systemRowsTidyTheMemoryAndTheGraphicsSize()
+    {
+        QTemporaryDir dir;
+        AppRuntime::Options o;
+        o.smoke = true;
+        o.settingsFile = dir.filePath(QStringLiteral("settings.ini"));
+        o.dataFolder = dir.filePath(QStringLiteral("data"));
+        AppRuntime rt(o);
+        AppController &a = rt.app();
+        SystemInfo i;
+        i.cpu.name = QStringLiteral("Intel(R) Core(TM) Ultra 7 268V");
+        i.cpu.cores = 8;
+        i.cpu.threads = 8;
+        i.memory.totalBytes = qint64(31) << 30;
+        i.memory.modulesKnown = true;
+        for (int n = 0; n < 2; ++n) {
+            MemoryModule m;
+            m.sizeBytes = qint64(16) << 30;
+            m.type = QStringLiteral("LPDDR5");
+            m.formFactor = QStringLiteral("Row Of Chips");
+            m.speedMts = 8533;
+            i.memory.modules.append(m);
+        }
+        GpuInfo g;
+        g.name = QStringLiteral("Intel(R) Arc(TM) 140V GPU (16GB)");
+        g.vramBytes = qint64(128) << 20;
+        g.driverVersion = QStringLiteral("32.0.101.6078");
+        i.gpus.append(g);
+        a.setSystemInfoForTest(i);
+        QString memory, graphics;
+        for (const QVariant &v : a.systemRows()) {
+            if (v.toMap().value(QStringLiteral("label")).toString() == QLatin1String("Memory"))
+                memory = v.toMap().value(QStringLiteral("value")).toString();
+            if (v.toMap().value(QStringLiteral("label")).toString() == QLatin1String("Graphics"))
+                graphics = v.toMap().value(QStringLiteral("value")).toString();
+        }
+        QVERIFY2(!memory.contains(QStringLiteral("Row Of Chips"), Qt::CaseInsensitive), qPrintable(memory));
+        QVERIFY2(memory.contains(QStringLiteral("LPDDR5 soldered")), qPrintable(memory));
+        QVERIFY2(memory.startsWith(QStringLiteral("32 GB")), qPrintable(memory));  // the Test page's size, not the 31 GiB total
+        // One size in brackets, and the dedicated memory in MB, not "0.1 GB".
+        QVERIFY2(graphics.contains(QStringLiteral("(16GB)")), qPrintable(graphics));
+        QVERIFY2(!graphics.contains(QStringLiteral(") (")), qPrintable(graphics));
+        QVERIFY2(graphics.contains(QStringLiteral("128 MB dedicated")), qPrintable(graphics));
+        QVERIFY2(!graphics.contains(QStringLiteral("0.1 GB")), qPrintable(graphics));
+        // The modules' own lines say "soldered" as well.
+        QVERIFY(a.memoryModules().first().contains(QStringLiteral("soldered")));
+    }
+
     // Startup recovery (design 3): a run left 'running' by a crash is finished
     // off, a one-time notice is built, and the history stays locked only while
     // that happens.

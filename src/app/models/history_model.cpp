@@ -175,10 +175,12 @@ QVariantMap HistoryModel::latest() const
     if (!m_storage.isOpen())
         return {};
     RunRepository repo(m_storage.connection());
-    const auto rows = repo.listRuns(0, 1);
-    if (rows.isEmpty())
+    // The newest run that has an overall score (a stopped run with nothing scored has none): its tests, and "partial" if it was.
+    const auto rows = repo.listRuns(0, 50);
+    const auto found = std::find_if(rows.cbegin(), rows.cend(), [](const RunRepository::RunSummary &r) { return r.overall.has_value(); });
+    if (found == rows.cend())
         return {};
-    const auto &s = rows.first();
+    const auto &s = *found;
     return {{QStringLiteral("uuid"), s.uuid.toString(QUuid::WithoutBraces)},
             {QStringLiteral("date"), ResultsController::formatDate(s.startedAt)},
             {QStringLiteral("overall"), overallText(s)},

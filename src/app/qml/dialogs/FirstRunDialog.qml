@@ -65,7 +65,7 @@ SbDialog {
                     SbText {
                         // A placeholder says so, as on the Test page, whatever its (made-up) probe said.
                         text: check.modelData.comingLater ? qsTr("Coming later")
-                              : check.modelData.state === "na" ? qsTr("Not available") : check.modelData.state === "partial" ? qsTr("Partly") : qsTr("Ready")
+                              : check.modelData.word
                         kind: "small"
                         font.weight: Font.DemiBold
                         color: check.modelData.comingLater || check.modelData.state === "na" ? Theme.muted : check.modelData.state === "partial" ? Theme.warn : Theme.good

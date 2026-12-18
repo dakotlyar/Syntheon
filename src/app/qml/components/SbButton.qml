@@ -41,5 +41,9 @@ Button {
         border.color: Theme.outline
     }
 
+    // Enter and the keypad's Enter press a focused button as Space does (Qt Quick's own buttons answer only to Space).
+    Keys.onReturnPressed: event => { if (root.enabled) { root.animateClick(); event.accepted = true } }
+    Keys.onEnterPressed: event => { if (root.enabled) { root.animateClick(); event.accepted = true } }
+
     FocusRing { active: root.visualFocus; controlRadius: root.height / 2 }
 }

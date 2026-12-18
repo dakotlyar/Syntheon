@@ -207,6 +207,32 @@ QString sizeText(double bytes)
     return QString::number(qint64(std::llround(bytes / 1e9))) + QStringLiteral(" GB");
 }
 
+QString tidyFormFactor(const QString &smbios)
+{
+    const QString f = smbios.simplified();
+    if (f.isEmpty())
+        return {};
+    if (f.compare(QLatin1String("Row Of Chips"), Qt::CaseInsensitive) == 0)
+        return QStringLiteral("soldered");
+    static const QStringList acronyms{QStringLiteral("DIMM"),  QStringLiteral("SODIMM"), QStringLiteral("SIMM"),  QStringLiteral("SIP"),
+                                      QStringLiteral("DIP"),   QStringLiteral("ZIP"),    QStringLiteral("SOJ"),   QStringLiteral("TSOP"),
+                                      QStringLiteral("RIMM"),  QStringLiteral("SORIMM"), QStringLiteral("FB-DIMM")};
+    for (const QString &a : acronyms)
+        if (f.compare(a, Qt::CaseInsensitive) == 0)
+            return a;
+    return f.toLower();
+}
+
+QString smallSizeText(qint64 bytes)
+{
+    if (bytes <= 0)
+        return {};
+    constexpr double kMiB = 1024.0 * 1024.0;
+    if (double(bytes) < kGiB)
+        return QStringLiteral("%1 MB").arg(qint64(std::llround(double(bytes) / kMiB)));
+    return number(double(bytes) / kGiB) + QStringLiteral(" GB");
+}
+
 QString memorySizeText(const QJsonObject &d)
 {
     return ramText(d.value(QLatin1String("memory")).toObject(), false);

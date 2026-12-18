@@ -89,6 +89,8 @@ Popup {
                     leftPadding: 12; rightPadding: 14
                     activeFocusOnTab: true
                     Accessible.role: Accessible.PageTab
+                    Keys.onReturnPressed: event => { animateClick(); event.accepted = true }  // Enter presses it as Space does
+                    Keys.onEnterPressed: event => { animateClick(); event.accepted = true }
                     Accessible.name: text
                     Accessible.selected: active
                     onClicked: RunController.activeTab = modelData.id

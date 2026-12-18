@@ -42,6 +42,8 @@ ScreenFrame {
                 leftPadding: 11; rightPadding: 11
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTab
+                Keys.onReturnPressed: event => { animateClick(); event.accepted = true }  // Enter presses it as Space does
+                Keys.onEnterPressed: event => { animateClick(); event.accepted = true }
                 Accessible.name: text + (modelData.separate ? qsTr(", from a separate run") : "")
                 Accessible.selected: active
                 onClicked: Results.selectDetail(modelData.id)
@@ -160,12 +162,17 @@ ScreenFrame {
                                 Accessible.ignored: true
                             }
                             SbText { objectName: "partWeight"; text: part.modelData.weight; kind: "caption"; Accessible.ignored: true }
-                            Item { Layout.fillWidth: true }
+                            // What was measured: it takes the room that is left, wraps to a second line and, if that's still too
+                            // little, is cut at the end ("…"), never at the start.
                             SbText {
-                                Layout.maximumWidth: 260
+                                objectName: "partValue"
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 text: part.modelData.value
                                 kind: "caption"
-                                elide: Text.ElideLeft
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignRight
                                 Accessible.ignored: true
                             }

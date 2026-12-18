@@ -726,6 +726,37 @@ void RunController::onSelectionChanged()
     updatePreconditions();
 }
 
+RunController::HardwareRow RunController::hardwareRow(const Availability &a, bool probed)
+{
+    HardwareRow r;
+    r.state = QStringLiteral("good");
+    if (!probed) {
+        r.state = QStringLiteral("partial");
+        r.detail = tr("Checking…");
+    } else if (a.state == Availability::State::Unavailable) {
+        r.state = QStringLiteral("na");
+        r.detail = Units::sentenceCase(a.reason);
+    } else {
+        if (a.state == Availability::State::Partial)
+            r.state = QStringLiteral("partial");
+        QStringList caps;
+        for (const CapabilityItem &c : a.capabilities) {
+            caps << c.label;
+            // Something that needs attention isn't "Ready": the NPU without its model pack, a GPU with little video memory.
+            if (c.tone == Tone::Warn) {
+                r.state = QStringLiteral("partial");
+                r.word = c.label.contains(QLatin1String("model pack"), Qt::CaseInsensitive) ? tr("Needs its models") : tr("Limited");
+            }
+        }
+        r.detail = caps.isEmpty() ? a.reason : caps.join(QStringLiteral(", "));
+        if (a.state == Availability::State::Partial && !a.reason.isEmpty() && !r.detail.contains(a.reason))
+            r.detail += r.detail.isEmpty() ? a.reason : QStringLiteral(" (%1)").arg(a.reason);
+    }
+    if (r.word.isEmpty())
+        r.word = r.state == QStringLiteral("na") ? tr("Not available") : r.state == QStringLiteral("partial") ? tr("Partly") : tr("Ready");
+    return r;
+}
+
 QVariantList RunController::hardwareCheck() const
 {
     QVariantList out;
@@ -733,33 +764,19 @@ QVariantList RunController::hardwareCheck() const
         const TestState *st = stateOf(id);
         if (!st)
             continue;
-        const Availability &a = st->availability;
         const ITest *t = m_registry.find(id);
-        QString state = QStringLiteral("good"), detail;
-        if (!st->probed) {
-            state = QStringLiteral("partial");
-            detail = tr("Checking…");
-        } else if (a.state == Availability::State::Unavailable) {
-            state = QStringLiteral("na");
-            detail = Units::sentenceCase(a.reason);
-        } else {
-            if (a.state == Availability::State::Partial)
-                state = QStringLiteral("partial");
-            QStringList caps;
-            for (const CapabilityItem &c : a.capabilities)
-                caps << c.label;
-            detail = caps.isEmpty() ? a.reason : caps.join(QStringLiteral(", "));
-            if (a.state == Availability::State::Partial && !a.reason.isEmpty() && !detail.contains(a.reason))
-                detail += detail.isEmpty() ? a.reason : QStringLiteral(" (%1)").arg(a.reason);
-        }
+        const HardwareRow row = hardwareRow(st->availability, st->probed);
+        const QString &state = row.state, &detail = row.detail, &word = row.word;
         out.append(QVariantMap{{QStringLiteral("id"), id},
                                {QStringLiteral("name"), testName(id)},
                                {QStringLiteral("colorToken"), testColor(id)},
                                {QStringLiteral("state"), state},
                                {QStringLiteral("detail"), detail},
+                               // What the Welcome window says beside the test ("Ready", "Needs its models", "Limited"...).
+                               {QStringLiteral("word"), word},
                                // A placeholder (AI inference, Battery) is "Coming later", as on the Test page.
                                {QStringLiteral("comingLater"), t && t->info().comingLater},
-                               {QStringLiteral("hint"), a.hint ? a.hint->text : QString()}});
+                               {QStringLiteral("hint"), st->availability.hint ? st->availability.hint->text : QString()}});
     }
     return out;
 }
@@ -967,10 +984,10 @@ bool RunController::startRun(bool recordBusy)
     meta.system = m_app.snapshotForRun();
     // The load at the start goes into the run's own system information (free-form JSON), no schema
     // change. A start with no reading (nothing was watching) records nothing.
-    BusyReading busy = m_busyMonitor.reading();
+    // The load at the moment the run actually starts (not the one the dialog showed minutes before): a run that Wait started
+    // after things settled records the quiet one. That the warning was shown is recorded separately.
+    const BusyReading busy = m_busyMonitor.reading();
     if (recordBusy && (m_busyGate.warned() || busy.haveCpu || busy.haveDisk)) {
-        if (m_busyGate.warned() || m_busyGate.ranAnyway())
-            busy = m_busyGate.shown();
         meta.system.data = withBusyRecord(meta.system.data, busy, m_busyGate.warned(), m_busyGate.waited(), m_busyGate.ranAnyway());
         if (busy.haveCpu)
             qCInfo(lcRun) << "PC load at start:" << qRound(busy.cpuPercent) << "% of the processor"

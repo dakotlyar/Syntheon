@@ -2,6 +2,8 @@
 #include "app/controllers/app_controller.h"
 #include "sysinfo/hardware_text.h"
 
+#include <QRegularExpression>
+
 #include "core/units.h"
 
 #include <QVariantMap>
@@ -331,7 +333,7 @@ QStringList AppController::memoryModules() const
         if (!m.type.isEmpty())
             parts << m.type;
         if (!m.formFactor.isEmpty())
-            parts << m.formFactor;
+            parts << tidyFormFactor(m.formFactor);
         if (m.configuredSpeedMts > 0 || m.speedMts > 0)
             parts << Units::format(m.configuredSpeedMts > 0 ? m.configuredSpeedMts : m.speedMts, QStringLiteral("MT/s"));
         if (m.rank > 0)
@@ -400,7 +402,7 @@ QVariantList AppController::systemRows() const
         const MemoryModule &m = i.memory.modules.first();
         QStringList d;
         if (!m.type.isEmpty())
-            d << (m.formFactor.isEmpty() ? m.type : m.type + QLatin1Char(' ') + m.formFactor);
+            d << (m.formFactor.isEmpty() ? m.type : m.type + QLatin1Char(' ') + tidyFormFactor(m.formFactor));
         if (m.configuredSpeedMts > 0 || m.speedMts > 0)
             d << Units::format(m.configuredSpeedMts > 0 ? m.configuredSpeedMts : m.speedMts, QStringLiteral("MT/s"));
         d << (i.memory.modules.size() == 1 ? tr("1 module") : tr("%1 modules").arg(i.memory.modules.size()));
@@ -419,8 +421,12 @@ QVariantList AppController::systemRows() const
     for (const GpuInfo &g : i.gpus) {
         const QString tidy = tidyHardwareName(g.name);
         QString t = tidy;
+        // A name that already carries a size ("… (16GB)", a Windows adapter's shared total) keeps it; the dedicated memory
+        // then follows after a comma instead of in a second pair of brackets.
+        static const QRegularExpression sized(QStringLiteral(R"(\(\s*\d+(\.\d+)?\s*[GM]B\s*\))"), QRegularExpression::CaseInsensitiveOption);
         if (g.vramBytes > 0)
-            t += QStringLiteral(" (%1)").arg(gibText(g.vramBytes));
+            t += sized.match(tidy).hasMatch() ? QStringLiteral(", ") + tr("%1 dedicated").arg(smallSizeText(g.vramBytes))
+                                              : QStringLiteral(" (%1)").arg(smallSizeText(g.vramBytes));
         if (!g.driverVersion.isEmpty())
             t += QStringLiteral(", ") + g.driverVersion;
         if (tidy != g.name)

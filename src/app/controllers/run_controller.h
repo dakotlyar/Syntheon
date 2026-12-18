@@ -229,6 +229,11 @@ public:
     // The first-run "hardware check": one row per test from its probe:
     // {id, name, colorToken, state: good|partial|na, detail, hint}.
     QVariantList hardwareCheck() const;
+    // One test's line of the hardware check: its state (good|partial|na), the detail text and the word the Welcome window says.
+    struct HardwareRow {
+        QString state, detail, word;
+    };
+    static HardwareRow hardwareRow(const Availability &availability, bool probed);
     QString scratchRoot() const { return m_scratchRoot; }
 
     Q_INVOKABLE QStringList lastStartErrors() const { return m_startErrors; }

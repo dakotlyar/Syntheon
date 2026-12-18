@@ -122,6 +122,8 @@ private:
 struct BusyNote {
     bool startedBusy = false;
     int startLoad = 0;              // percent, rounded
+    bool startDiskBusy = false;     // the drive rule tripped at the start (Storage picked)
+    int startDiskMBps = 0;
     QStringList laterTests;         // names of tests after the first that began busy, in run order
     bool isEmpty() const { return !startedBusy && laterTests.isEmpty(); }
 };

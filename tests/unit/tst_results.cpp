@@ -968,6 +968,28 @@ private slots:
         QCOMPARE(c.rawRows().first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Single-thread mark"));
     }
 
+    // The Last run card is the newest run that has an overall score; a stopped run with nothing scored is skipped (QA bug 3).
+    void lastRunCardSkipsARunWithoutAnOverallScore()
+    {
+        startRuntime();
+        HistoryModel &h = m_rt->history();
+        h.reload();
+        QVERIFY(h.latest().isEmpty());
+        const QDateTime t0 = QDateTime(QDate(2026, 10, 1), QTime(12, 0), QTimeZone::UTC);
+        const auto done = seed(RunStatus::Completed, t0, {cpuResult(1000)});
+        const auto partial = seed(RunStatus::Stopped, t0.addDays(1), {cpuResult(900)});
+        TestResult none = cpuResult(0);
+        none.status = Status::Cancelled;
+        none.score.reset();
+        const auto empty = seed(RunStatus::Stopped, t0.addDays(2), {none});
+        QVERIFY(!empty.overall.has_value());
+        QCOMPARE(h.latest().value(QStringLiteral("uuid")).toString(), partial.uuid.toString(QUuid::WithoutBraces));
+        QCOMPARE(h.latest().value(QStringLiteral("partial")).toBool(), true);
+        QCOMPARE(h.latest().value(QStringLiteral("testCount")).toInt(), 1);
+        QVERIFY(h.latest().value(QStringLiteral("overall")).toString() != QStringLiteral("—"));
+        Q_UNUSED(done)
+    }
+
     void compareFourRunsMissingTestsAndScoringChange()
     {
         startRuntime();

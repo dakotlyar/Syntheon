@@ -176,6 +176,7 @@ QJsonObject withBusyRecord(QJsonObject systemData, const BusyReading &r, bool wa
     rec.insert(QStringLiteral("load_percent"), r.haveCpu ? QJsonValue(r.cpuPercent) : QJsonValue());
     rec.insert(QStringLiteral("disk_mbps"), r.haveDisk ? QJsonValue(r.diskMBps) : QJsonValue());
     rec.insert(QStringLiteral("level_percent"), kBusyLevelPercent);
+    rec.insert(QStringLiteral("disk_busy"), r.diskBusy);
     rec.insert(QStringLiteral("warned"), warned);
     rec.insert(QStringLiteral("waited"), waited);
     rec.insert(QStringLiteral("ran_anyway"), ranAnyway);
@@ -186,17 +187,19 @@ QJsonObject withBusyRecord(QJsonObject systemData, const BusyReading &r, bool wa
 BusyNote busyNoteFor(const RunRecord &run, const TestNameFn &nameOf)
 {
     BusyNote n;
-    // The run's own record, kept with its system information. "Busy" is what the dialog judged
-    // (warned), or a stored load at or above the level.
+    // The run's own record, kept with its system information. It holds the load at the moment the run really started and
+    // whether the warning was shown. The Results line is only for a start that was busy: that load at or above the level,
+    // or the drive rule tripped. A run that Wait started on a PC that had gone quiet was warned about, but wasn't busy.
     const QJsonObject rec = run.system.data.value(QLatin1String(kRecordKey)).toObject();
     if (!rec.isEmpty()) {
         const QJsonValue load = rec.value(QStringLiteral("load_percent"));
         if (load.isDouble())
             n.startLoad = int(std::lround(load.toDouble()));
         const QJsonValue disk = rec.value(QStringLiteral("disk_mbps"));
-        n.startedBusy = rec.value(QStringLiteral("warned")).toBool()
-            || (load.isDouble() && load.toDouble() >= kBusyLevelPercent);
-        Q_UNUSED(disk)
+        if (disk.isDouble())
+            n.startDiskMBps = int(std::lround(disk.toDouble()));
+        n.startDiskBusy = rec.value(QStringLiteral("disk_busy")).toBool();
+        n.startedBusy = (load.isDouble() && load.toDouble() >= kBusyLevelPercent) || n.startDiskBusy;
     }
     // Later tests: the load each of the CPU, RAM and GPU tests measured as it began. The first
     // test's own reading is the start of the run, which the line above already covers.
@@ -222,7 +225,9 @@ QVariantMap busyNoteMap(const RunRecord &run, const TestNameFn &nameOf)
     m.insert(QStringLiteral("laterTests"), n.laterTests);
     QString title, text;
     if (n.startedBusy) {
-        title = QObject::tr("This PC was busy when the run started (%1%)").arg(n.startLoad);
+        title = n.startLoad >= int(kBusyLevelPercent) || !n.startDiskBusy
+            ? QObject::tr("This PC was busy when the run started (%1%)").arg(n.startLoad)
+            : QObject::tr("The drive was busy when the run started (%1 MB/s)").arg(n.startDiskMBps);
         text = QObject::tr("Scores may be lower than usual.");
         if (!n.laterTests.isEmpty())
             text += QLatin1Char(' ') + (n.laterTests.size() == 1

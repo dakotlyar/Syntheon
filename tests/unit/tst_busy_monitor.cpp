@@ -342,6 +342,30 @@ private slots:
         QVERIFY(!map.value("text").toString().contains("quiet"));  // never claims the PC was quiet
     }
 
+    // A record of a warning that was shown but a start that wasn't busy says nothing; a busy drive says so.
+    void theLineNeedsABusyStartNotJustAShownWarning()
+    {
+        RunRecord run;
+        BusyMonitor quiet;
+        feed(quiet, 10, 6);
+        run.system.data = withBusyRecord({}, quiet.reading(), true, true, false);  // warned, waited, started at 6%
+        QVERIFY(!busyNoteFor(run, {}).startedBusy);
+        QVERIFY(busyNoteMap(run, {}).isEmpty());
+        BusyMonitor disk;
+        disk.setDiskRule(true);
+        feed(disk, 10, 3, 140);
+        run.system.data = withBusyRecord({}, disk.reading(), true, false, true);
+        const BusyNote n = busyNoteFor(run, {});
+        QVERIFY(n.startedBusy);
+        QVERIFY(n.startDiskBusy);
+        QVERIFY(busyNoteMap(run, {}).value("title").toString().contains("drive was busy"));
+        // Exactly at the level counts.
+        BusyMonitor edge;
+        feed(edge, 10, 15);
+        run.system.data = withBusyRecord({}, edge.reading(), false, false, false);
+        QVERIFY(busyNoteFor(run, {}).startedBusy);
+    }
+
     void laterTestsAloneAndOlderRuns()
     {
         const auto name = [](const QString &id) { return id.toUpper(); };

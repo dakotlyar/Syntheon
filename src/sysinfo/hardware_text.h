@@ -31,6 +31,13 @@ QString hardwareText(const QString &testId, const QJsonObject &snapshotData, con
 // The memory's size by the one rule the Test page uses: the modules' sum when they are known, else the total ("32 GB", "31.5 GB").
 QString memorySizeText(const QJsonObject &snapshotData);
 
+// An SMBIOS form factor for display: "SODIMM" and "DIMM" stay as they are, "Row Of Chips" (memory soldered to the board) is
+// "soldered", anything else is lower case ("Chip" -> "chip"). Empty stays empty.
+QString tidyFormFactor(const QString &smbios);
+
+// A size under 1 GB in MB ("128 MB"), else in GB with one decimal when it isn't whole ("16 GB", "1.5 GB").
+QString smallSizeText(qint64 bytes);
+
 // "1 TB", "512 GB", "31.5 GB" (decimal units, as drives and memory are sold).
 QString sizeText(double bytes);
 
