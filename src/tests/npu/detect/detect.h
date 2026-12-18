@@ -29,6 +29,7 @@ enum class NaReason {
     UnsupportedVendor, // "… isn't supported on …"
     RuntimeLoadFailed, // "the … runtime failed to load: …"
     RuntimeDamaged,    // "some of the … runtime's files are missing or changed" (Syntheon's own copy; Phase 4d §4.4)
+    RuntimeUnsafeFolder, // Windows: a runtime folder's owner or permissions let others change it, so it isn't loaded from (Phase 4d §4.2)
     NoDeviceAccess,    // Linux: the NPU's device file can't be opened by this account (the render group; §4.5)
 };
 QString reasonKey(NaReason);
@@ -51,6 +52,7 @@ struct NpuDetect {
     QString runtimePath;                  // where the runtime was found ("" if missing)
     QString runtimeVersion = QString();   // resolved from the runtime, "" if unknown
     NaReason reason = NaReason::None;     // None = present and runnable
+    QString problemPath;                  // RuntimeUnsafeFolder: the folder, as Windows shows it
     bool pinnedRuntime = false;           // runtimePath is Syntheon's own pinned copy (Phase 4d §4.4), not another install
 };
 

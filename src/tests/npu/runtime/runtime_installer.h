@@ -136,6 +136,7 @@ enum class RuntimeState {
     NotInstalled,   // no folder: look for a runtime installed the old way
     Ready,
     Damaged,        // a file is missing, the wrong size (or SHA-256), or not a plain file
+    UnsafeFolder,   // Windows: a folder's owner or permissions let accounts that aren't administrators change it
 };
 
 struct RuntimeCheck {
@@ -143,10 +144,12 @@ struct RuntimeCheck {
     QString folder;        // the install folder
     QString engineDir;     // where the engine loads its libraries from (folder + the pin's engineDir)
     QString problem;       // the first thing wrong (for the log)
+    QString problemFolder; // UnsafeFolder: the folder whose owner or permissions are wrong
 };
 
 // Windows: the folders' owner and ACL are read and checked on every call (a wrong one is "Damaged"): with no
-// `root` the system's check is used; a `root` (tests) checks only if `security` is given.
+// `root` the system's check is used; a `root` (tests) checks only if `security` is given. A wrong one is
+// UnsafeFolder (not Damaged: reinstalling into the same folder would be refused again).
 // With `hashFiles` false only the files' presence and sizes are looked at (cheap: for detection and the
 // Test page). True also re-hashes every file (before a load: the engine must never load a file that
 // isn't the pinned one) and, for the links, that each still points where it should.

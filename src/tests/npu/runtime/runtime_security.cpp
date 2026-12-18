@@ -60,7 +60,7 @@ bool ensureSecureFolder(SecurityHost &host, const QString &path, bool requirePro
     return true;
 }
 
-QString verifyFolderChain(SecurityHost &host, const QString &top, const QString &leaf, int protectedLevels)
+QString verifyFolderChain(SecurityHost &host, const QString &top, const QString &leaf, int protectedLevels, QString *badFolder)
 {
     const QString t = QDir::cleanPath(top), l = QDir::cleanPath(leaf);
     // The folder that was created protected, and each folder from it down to the leaf.
@@ -73,12 +73,16 @@ QString verifyFolderChain(SecurityHost &host, const QString &top, const QString 
     for (int i = 0; i < chain.size(); ++i) {
         SecurityInfo info;
         QString err;
+        if (badFolder)
+            *badFolder = chain.at(i);
         if (!host.read(chain.at(i), &info, &err))
             return QStringLiteral("%1: %2").arg(chain.at(i), err.isEmpty() ? QStringLiteral("its permissions couldn't be read") : err);
         const QString why = checkSecurity(info, i < protectedLevels);
         if (!why.isEmpty())
             return QStringLiteral("%1 %2").arg(chain.at(i), why);
     }
+    if (badFolder)
+        badFolder->clear();
     return {};
 }
 
@@ -174,6 +178,10 @@ public:
 
 } // namespace
 
+static SecurityHost *g_testHost = nullptr;
+void setSecurityHostForTest(SecurityHost *host) { g_testHost = host; }
+SecurityHost *securityHostForTest() { return g_testHost; }
+
 SecurityHost *systemSecurityHost()
 {
     static WinSecurityHost host;
@@ -181,6 +189,10 @@ SecurityHost *systemSecurityHost()
 }
 
 #else
+
+static SecurityHost *g_testHost = nullptr;
+void setSecurityHostForTest(SecurityHost *host) { g_testHost = host; }
+SecurityHost *securityHostForTest() { return g_testHost; }
 
 SecurityHost *systemSecurityHost()
 {

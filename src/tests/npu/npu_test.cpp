@@ -14,6 +14,7 @@
 #include "tests/npu/runtime/runtime_installer.h"
 #include "tests/npu/workloads/workloads.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
 
@@ -72,6 +73,9 @@ QString naText(const sb::npu::NpuDetect &det)
         break;
     case NaReason::UnsupportedVendor:
         s = reasonString(NaReason::UnsupportedVendor, {vendorName(det.vendor), platformText()});
+        break;
+    case NaReason::RuntimeUnsafeFolder:
+        s = reasonString(det.reason, {vendorName(det.vendor), platformText(), det.problemPath});
         break;
     default:
         s = reasonString(det.reason, {vendorName(det.vendor)});
@@ -352,8 +356,12 @@ TestResult NpuRun::run()
                 if (cancelled())
                     return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
                 if (rc.state != sb::npu::RuntimeState::Ready) {
-                    m_ctx.log(LogLevel::Error, QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem));
-                    return TestResult::notAvailable(naText({det.vendor, det.deviceName, det.driver, {}, {}, sb::npu::NaReason::RuntimeDamaged}));
+                    const bool unsafe = rc.state == sb::npu::RuntimeState::UnsafeFolder;
+                    m_ctx.log(LogLevel::Error, unsafe ? QStringLiteral("The runtime's folder isn't safe to load from: %1").arg(rc.problem)
+                                                      : QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem));
+                    sb::npu::NpuDetect why{det.vendor, det.deviceName, det.driver, {}, {}, unsafe ? sb::npu::NaReason::RuntimeUnsafeFolder : sb::npu::NaReason::RuntimeDamaged};
+                    why.problemPath = QDir::toNativeSeparators(rc.problemFolder);
+                    return TestResult::notAvailable(naText(why));
                 }
             }
         }

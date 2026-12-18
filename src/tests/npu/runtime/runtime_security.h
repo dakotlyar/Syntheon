@@ -58,6 +58,10 @@ public:
     virtual bool read(const QString &path, SecurityInfo *info, QString *error) = 0;
 };
 
+// Tests: use this host for the folder checks even when a `root` is given (nullptr = back to normal).
+void setSecurityHostForTest(SecurityHost *host);
+SecurityHost *securityHostForTest();
+
 // The real one on Windows; nullptr elsewhere (the app doesn't run as root there, and the folder is the person's own).
 SecurityHost *systemSecurityHost();
 
@@ -65,7 +69,7 @@ SecurityHost *systemSecurityHost();
 bool ensureSecureFolder(SecurityHost &host, const QString &path, bool requireProtected, QString *error);
 // Verifies every folder from `top` down to `leaf` (both included). The first `protectedLevels` of them were created
 // with inheritance off (Syntheon, then runtimes) and must still be; the ones below inherit. Returns "" if all are
-// fine, else the first thing wrong, with the folder's name.
-QString verifyFolderChain(SecurityHost &host, const QString &top, const QString &leaf, int protectedLevels);
+// fine, else the first thing wrong, with the folder's name; *badFolder (if given) is that folder's path.
+QString verifyFolderChain(SecurityHost &host, const QString &top, const QString &leaf, int protectedLevels, QString *badFolder = nullptr);
 
 } // namespace sb::npu

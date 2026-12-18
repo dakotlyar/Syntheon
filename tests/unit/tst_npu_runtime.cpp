@@ -907,14 +907,79 @@ private slots:
         bad.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true});
         sec.info.insert(dest(f), bad);
         const RuntimeCheck c = checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec);
-        QCOMPARE(c.state, RuntimeState::Damaged);
+        QCOMPARE(c.state, RuntimeState::UnsafeFolder);   // not "Damaged": reinstalling into it would be refused again
+        QCOMPARE(c.problemFolder, dest(f));
         QVERIFY2(c.problem.contains(QLatin1StringView("permissions")) && c.problem.contains(QLatin1StringView("S-1-5-32-545")), qPrintable(c.problem));
         // Same with the owner changed on the runtimes folder itself.
         sec.info.remove(dest(f));
         SecurityInfo owned = FakeSecurity::good(true);
         owned.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
         sec.info.insert(runtimesRoot(m_root->path()), owned);
+        const RuntimeCheck ownedCheck = checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec);
+        QCOMPARE(ownedCheck.state, RuntimeState::UnsafeFolder);
+        QCOMPARE(ownedCheck.problemFolder, runtimesRoot(m_root->path()));
+        // Missing or changed files are still plain damage, with the folder's permissions fine.
+        sec.info.insert(runtimesRoot(m_root->path()), FakeSecurity::good(true));
+        QVERIFY(QFile::remove(dest(f) + QStringLiteral("/lib/plugin.bin")));
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec).state, RuntimeState::Damaged);
+    }
+
+    // Detection says which: an unsafe folder is named, with what to do; damaged files are told to reinstall.
+    void detectionNamesAnUnsafeFolderAndKeepsDamagedForFiles()
+    {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        Fixture f = makeFixture(
+#  if defined(Q_OS_WIN)
+            QStringLiteral("windows")
+#  else
+            QStringLiteral("linux")
+#  endif
+        );
+        f.pin.arch = QSysInfo::currentCpuArchitecture() == QLatin1String("arm64") ? QStringLiteral("arm64") : QStringLiteral("x86_64");
+        const QVector<RuntimePin> pins = {f.pin};
+        setRuntimePinsForTest(&pins);
+        FakeSecurity sec;
+        const auto restore = qScopeGuard([] {
+            setRuntimePinsForTest(nullptr);
+            setSecurityHostForTest(nullptr);
+        });
+        serve(f);
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+#  if !defined(Q_OS_WIN)
+        for (const char *lib : {"/usr/lib/libze_loader.so.1", "/usr/lib/libze_intel_npu.so.1"}) {
+            QVERIFY(QDir().mkpath(m_root->path() + QStringLiteral("/usr/lib")));
+            QFile file(m_root->path() + QLatin1String(lib));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+#  endif
+        QJsonObject npu{{QStringLiteral("name"), QStringLiteral("Intel(R) AI Boost")}, {QStringLiteral("vendor"), QStringLiteral("Intel")},
+                        {QStringLiteral("driver"), QStringLiteral("intel_vpu")}};
+        sb::SystemSnapshot snap;
+        snap.data.insert(QStringLiteral("npus"), QJsonArray{npu});
+
+        setSecurityHostForTest(&sec);
+        sec.info.insert(syntheonBase(m_root->path()), FakeSecurity::good(true));   // made as they should be
+        sec.info.insert(runtimesRoot(m_root->path()), FakeSecurity::good(true));
+        QCOMPARE(detect(snap, m_root->path()).reason, NaReason::None);
+        SecurityInfo open = FakeSecurity::good(true);
+        open.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        sec.info.insert(runtimesRoot(m_root->path()), open);
+        const NpuDetect d = detect(snap, m_root->path());
+        QCOMPARE(d.reason, NaReason::RuntimeUnsafeFolder);
+        QCOMPARE(d.problemPath, QDir::toNativeSeparators(runtimesRoot(m_root->path())));
+        QCOMPARE(reasonKey(NaReason::RuntimeUnsafeFolder), QStringLiteral("runtime_unsafe_folder"));
+        const QString text = reasonString(NaReason::RuntimeUnsafeFolder, {QStringLiteral("Intel"), QStringLiteral("Windows"), d.problemPath});
+        QVERIFY(text.contains(d.problemPath));
+        QVERIFY(text.contains(QLatin1StringView("Delete that folder as an administrator")));
+        QVERIFY(text.contains(QLatin1StringView("Download and install")));
+        QVERIFY(!text.contains(QLatin1StringView("Reinstall")));
+        // With the folder right again, a missing file is damage, and says to reinstall.
+        sec.info.insert(runtimesRoot(m_root->path()), FakeSecurity::good(true));
+        QVERIFY(QFile::remove(installFolder(f.pin, m_root->path()) + QStringLiteral("/lib/helper.bin")));
+        QCOMPARE(detect(snap, m_root->path()).reason, NaReason::RuntimeDamaged);
+#else
+        QSKIP("no pinned Intel runtime on this system");
+#endif
     }
 
     void aFolderSomeoneElseMadeFirstIsRefusedAndNothingIsDownloaded_data()

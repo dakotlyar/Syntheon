@@ -497,12 +497,17 @@ RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, b
         return c;
     };
     // Windows: only Administrators and SYSTEM may own or write these folders, every time, not only when they were made.
-    if (!security && root.isEmpty())
-        security = systemSecurityHost();
+    if (!security)
+        security = securityHostForTest() ? securityHostForTest() : (root.isEmpty() ? systemSecurityHost() : nullptr);
     if (security) {
-        const QString why = verifyFolderChain(*security, syntheonBase(root), c.folder, 2);
-        if (!why.isEmpty())
-            return damaged(QStringLiteral("the folder's permissions are wrong: %1").arg(why));
+        QString bad;
+        const QString why = verifyFolderChain(*security, syntheonBase(root), c.folder, 2, &bad);
+        if (!why.isEmpty()) {
+            c.state = RuntimeState::UnsafeFolder;
+            c.problem = QStringLiteral("the folder's permissions are wrong: %1").arg(why);
+            c.problemFolder = bad;
+            return c;
+        }
     }
     // No link on the way to the files, or at them.
     for (QString cur = c.folder; ; ) {

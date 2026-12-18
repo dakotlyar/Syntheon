@@ -6,6 +6,7 @@
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/runtime/runtime_installer.h"
 
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -20,6 +21,7 @@ QString keyModelMissing() { return QStringLiteral("model_missing"); }
 QString keyUnsupported() { return QStringLiteral("unsupported_vendor"); }
 QString keyLoadFailed() { return QStringLiteral("runtime_load_failed"); }
 QString keyNoAccess() { return QStringLiteral("no_device_access"); }
+QString keyUnsafeFolder() { return QStringLiteral("runtime_unsafe_folder"); }
 QString keyDamaged() { return QStringLiteral("runtime_damaged"); }
 
 // The user strings (§3.3), exactly. %1 = vendor, %2 = platform, %3 = error.
@@ -40,6 +42,10 @@ QString templateFor(NaReason r)
         return QStringLiteral("the %1 runtime failed to load: %3");
     case NaReason::RuntimeDamaged:
         return QStringLiteral("some of the %1 runtime's files are missing or changed. Reinstall it.");
+    case NaReason::RuntimeUnsafeFolder:
+        // %3 is the folder. The app doesn't remove it for you: it isn't the folder Syntheon made, so what is in it is not Syntheon's to delete.
+        return QStringLiteral("the folder %3 can be changed by accounts that aren't administrators, so Syntheon won't load the %1 runtime from it. "
+                              "Delete that folder as an administrator (in File Explorer), then use Download and install.");
     case NaReason::NoDeviceAccess:
         return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then sign out and back in.");
     case NaReason::None:
@@ -132,6 +138,8 @@ QString reasonKey(NaReason r)
         return keyLoadFailed();
     case NaReason::RuntimeDamaged:
         return keyDamaged();
+    case NaReason::RuntimeUnsafeFolder:
+        return keyUnsafeFolder();
     case NaReason::NoDeviceAccess:
         return keyNoAccess();
     case NaReason::None:
@@ -237,6 +245,11 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
             out.runtimePath = c.engineDir;
             out.pinnedRuntime = true;
             out.reason = NaReason::None;
+            return out;
+        }
+        if (c.state == RuntimeState::UnsafeFolder) {
+            out.reason = NaReason::RuntimeUnsafeFolder;
+            out.problemPath = QDir::toNativeSeparators(c.problemFolder);
             return out;
         }
         if (c.state == RuntimeState::Damaged) {
