@@ -16,6 +16,7 @@ qt_add_library(syntheon_core STATIC
     orchestrator.h orchestrator.cpp
     result_rules.h result_rules.cpp
     fs_util.h fs_util.cpp
+    busy_monitor.h busy_monitor.cpp
     memory_channels.h memory_channels.cpp
 )
 

@@ -6,6 +6,7 @@
 #include "app/models/options_model.h"
 #include "app/models/run_queue_model.h"
 #include "storage/run_repository.h"
+#include "core/busy_monitor.h"
 #include "tests/common/stub_clock.h"
 #include "core/units.h"
 
@@ -166,6 +167,178 @@ private slots:
     }
 
     void init() { tests::setStubTimeScale(0.03); }
+
+    // ---------------------------------------------------------------- the busy-PC check (design §11)
+
+private:
+    // Made-up readings and a made-up clock, one tick a second.
+    struct FakePc {
+        double cpu = 3;
+        double now = 0;
+    };
+    void useFakePc(FakePc &pc)
+    {
+        rc().setBusySamplerForTest([&pc] { return BusySample{pc.cpu, -1}; }, [&pc] { return pc.now; });
+    }
+    void seconds(FakePc &pc, int n)
+    {
+        for (int i = 0; i < n; ++i) {
+            pc.now += 1;
+            rc().busyTick();
+        }
+    }
+    QJsonObject storedBusyRecord()
+    {
+        RunRepository repo(m_rt->storage().connection());
+        const auto run = repo.load(QUuid::fromString(rc().runUuid()));
+        return run ? run->system.data.value(QStringLiteral("busy_at_start")).toObject() : QJsonObject{};
+    }
+
+private slots:
+    void startNeverAsksEvenOnABusyPc()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 60;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        QCOMPARE(rc().busyState(), QString());
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        QVERIFY(rc().start());  // unattended, smoke and command-line paths call this: no dialog, no wait
+        QCOMPARE(rc().busyState(), QString());
+        QVERIFY(finished.wait(60000));
+        // Recorded, with "warned" false: nobody was asked.
+        const QJsonObject rec = storedBusyRecord();
+        QCOMPARE(int(rec.value("load_percent").toDouble()), 60);
+        QVERIFY(!rec.value("warned").toBool());
+        QVERIFY(!rec.value("ran_anyway").toBool());
+    }
+
+    void aQuietPcStartsAtOnce()
+    {
+        startRuntime();
+        FakePc pc;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        rc().requestStart();
+        QCOMPARE(rc().busyState(), QString());
+        QVERIFY(rc().running());
+        QVERIFY(finished.wait(60000));
+        QVERIFY(!storedBusyRecord().value("warned").toBool());
+        QVERIFY(!rc().busyMonitor().reading().haveCpu);  // sampling stopped with the run
+    }
+
+    void aBusyPcAsksAndRunAnywayStarts()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 31;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        QSignalSpy changed(&rc(), &RunController::busyChanged);
+        rc().requestStart();
+        QCOMPARE(rc().busyState(), QStringLiteral("busy"));
+        QCOMPARE(rc().busyPercent(), 31);
+        QVERIFY(!rc().busyDisk());
+        QVERIFY(!rc().running());
+        QVERIFY(changed.count() >= 1);
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        rc().busyRunAnyway();
+        QVERIFY(rc().running());
+        QCOMPARE(rc().busyState(), QString());
+        QVERIFY(finished.wait(60000));
+        const QJsonObject rec = storedBusyRecord();  // survives save and load
+        QCOMPARE(int(rec.value("load_percent").toDouble()), 31);
+        QVERIFY(rec.value("warned").toBool());
+        QVERIFY(rec.value("ran_anyway").toBool());
+        QVERIFY(!rec.value("waited").toBool());
+        QCOMPARE(rec.value("level_percent").toDouble(), 15.0);
+    }
+
+    void waitStartsByItselfWhenThingsSettle()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 40;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        rc().requestStart();
+        rc().busyWait();
+        QCOMPARE(rc().busyState(), QStringLiteral("waiting"));
+        seconds(pc, 3);
+        QVERIFY(!rc().running());  // still busy on average: never starts by itself
+        pc.cpu = 1;
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        seconds(pc, 10);
+        QVERIFY(rc().running() || finished.count() > 0 || rc().hasRun());
+        QCOMPARE(rc().busyState(), QString());
+        if (finished.isEmpty())
+            QVERIFY(finished.wait(60000));
+        const QJsonObject rec = storedBusyRecord();
+        QVERIFY(rec.value("warned").toBool());
+        QVERIFY(rec.value("waited").toBool());
+        QVERIFY(!rec.value("ran_anyway").toBool());
+    }
+
+    void waitGivesUpAfterFiveMinutesAndCancelClosesTheDialog()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 28;
+        useFakePc(pc);
+        rc().toggle(QStringLiteral("ai"));
+        rc().setBusyWatching(true);
+        seconds(pc, 10);
+        rc().requestStart();
+        rc().busyWait();
+        seconds(pc, kBusyGiveUpSeconds);
+        QCOMPARE(rc().busyState(), QStringLiteral("gaveup"));
+        QVERIFY(!rc().running());
+        rc().busyKeepWaiting();
+        QCOMPARE(rc().busyState(), QStringLiteral("waiting"));
+        rc().busyCancel();
+        QCOMPARE(rc().busyState(), QString());
+        QVERIFY(!rc().running());
+    }
+
+    void hardwareCheckDropsTheReadings()
+    {
+        startRuntime();
+        FakePc pc;
+        pc.cpu = 50;
+        useFakePc(pc);
+        rc().setBusyWatching(true);
+        seconds(pc, 5);
+        QCOMPARE(rc().busyMonitor().reading().seconds, 5);
+        rc().refreshProbes();
+        QVERIFY(rc().probing());
+        seconds(pc, 1);
+        QCOMPARE(rc().busyMonitor().reading().seconds, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!rc().probing(), 20000);
+    }
+
+    void hardwareLineFollowsThePick()
+    {
+        startRuntime();
+        QVERIFY(!rc().hardwareOf(QStringLiteral("cpu")).isEmpty());
+        QCOMPARE(rc().hardwareOf(QStringLiteral("ai")), QStringLiteral("LLM, vision, speech"));
+        QCOMPARE(rc().hardwareOf(QStringLiteral("nonsense")), QString());
+        // A change of the system information or of a pick bumps the revision the cards watch.
+        const int before = rc().hardwareRevision();
+        rc().refreshProbes();
+        QTRY_VERIFY_WITH_TIMEOUT(!rc().probing(), 20000);
+        QVERIFY(rc().hardwareRevision() > before);
+    }
+
     void cleanup()
     {
         m_rt.reset();

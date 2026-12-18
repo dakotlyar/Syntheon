@@ -37,6 +37,8 @@ class ResultsController : public QObject
     Q_PROPERTY(double scoredFraction READ scoredFraction NOTIFY runChanged)
     Q_PROPERTY(QString overallNote READ overallNote NOTIFY runChanged)
     Q_PROPERTY(QVariantList rows READ rows NOTIFY runChanged)
+    // The busy-PC line under the heading: {startedBusy, startLoad, laterTests, title, text}, empty for none (design §11).
+    Q_PROPERTY(QVariantMap busyNote READ busyNote NOTIFY runChanged)
     // Detail
     Q_PROPERTY(QVariantList detailTabs READ detailTabs NOTIFY runChanged)
     Q_PROPERTY(QString detailTestId READ detailTestId NOTIFY detailChanged)
@@ -52,6 +54,7 @@ public:
     ~ResultsController() override;
 
     bool valid() const { return m_run.has_value(); }
+    QVariantMap busyNote() const;
     QString uuid() const;
     bool live() const { return m_live; }
     bool pinned() const { return m_pinned; }

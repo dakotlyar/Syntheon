@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/results_controller.h"
+#include "core/busy_monitor.h"
 
 #include "app/controllers/run_controller.h"
 #include "app/controllers/storage_controller.h"
@@ -167,6 +168,13 @@ QString ResultsController::statusLabelFor(RunStatus s)
 QString ResultsController::uuid() const
 {
     return m_run ? m_run->uuid.toString(QUuid::WithoutBraces) : QString();
+}
+
+QVariantMap ResultsController::busyNote() const
+{
+    if (!m_run)
+        return {};
+    return busyNoteMap(*m_run, [this](const QString &id) { return m_runController.testName(id); });
 }
 
 QString ResultsController::title() const

@@ -4,6 +4,7 @@
 // single-thread core wording of 2026-10-18), built only from the existing
 // blocks, for a completed, a Partial and a Stopped result. Pure over the
 // stored result.
+#include "core/busy_monitor.h"
 #include "core/units.h"
 #include "tests/cpu/compress/codec.h"
 #include "tests/cpu/cpu_test.h"
@@ -435,7 +436,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
                                        Tone::Warn}});
     if (text(r, QStringLiteral("power.source")) == QLatin1StringView("Battery"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("On battery"), Tone::Warn}});
-    if (const auto load = number(r, QStringLiteral("background.load")); load && *load >= 10)
+    if (const auto load = number(r, QStringLiteral("background.load")); load && *load >= kBusyLevelPercent)
         d.blocks.append({{}, NoteBlock{QStringLiteral("Background load %1% before the run").arg(std::lround(*load)), Tone::Warn}});
     return d;
 }

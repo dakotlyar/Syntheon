@@ -1384,6 +1384,18 @@ private slots:
     }
 
     // An API that drew a scene differently: the note names it ("No GPU score: DirectX 11 drew …").
+    // The busy-PC level is 15% for the whole app (design §11): 14.9 gives no note, 15.0 does.
+    void detailBackgroundLoadNoteStartsAtFifteenPercent()
+    {
+        GpuTest t;
+        for (const auto &[load, expectNote] : {std::pair{14.9, false}, std::pair{15.0, true}, std::pair{9.9, false}}) {
+            TestResult r = windowsRun(t);
+            addNumber(r, QStringLiteral("background.load"), load, QStringLiteral("%"));
+            const DetailLayout d = t.detail(r);
+            QCOMPARE(noteContaining(d, QStringLiteral("Background load")) != nullptr, expectNote);
+        }
+    }
+
     void detailOutlierAndOtherWarnings()
     {
         GpuTest t;
@@ -1396,7 +1408,7 @@ private slots:
                 m.value = QStringLiteral("Error: drew Particles + post differently from Vulkan (mean 9.3/255)");
         }
         addText(r, QStringLiteral("api.vulkan.layers"), QStringLiteral("VK_LAYER_OBS_HOOK"));
-        addNumber(r, QStringLiteral("background.load"), 12, QStringLiteral("%"));
+        addNumber(r, QStringLiteral("background.load"), 18, QStringLiteral("%"));
         addText(r, QStringLiteral("power.source"), QStringLiteral("Battery"));
         const DetailLayout d = t.detail(r);
         const NoteBlock *o = noteContaining(d, QStringLiteral("DirectX 11 drew"));
@@ -1404,7 +1416,7 @@ private slots:
         QCOMPARE(o->text, QStringLiteral("No GPU score: DirectX 11 drew Particles + post differently from Vulkan (mean 9.3/255)."));
         QVERIFY(o->tone == Tone::Warn);
         QCOMPARE(cell(tableOf(d, QStringLiteral("APIs")), 2, 5), QStringLiteral("drew Particles + post differently from Vulkan (mean 9.3/255)"));
-        for (const char *part : {"Vulkan layers were active (VK_LAYER_OBS_HOOK)", "On battery", "Background load 12% before the run"}) {
+        for (const char *part : {"Vulkan layers were active (VK_LAYER_OBS_HOOK)", "On battery", "Background load 18% before the run"}) {
             const NoteBlock *n = noteContaining(d, QLatin1StringView(part));
             QVERIFY2(n, part);
             QVERIFY(n->tone == Tone::Warn);

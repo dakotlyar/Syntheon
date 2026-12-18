@@ -3,6 +3,7 @@
 # App-side controllers and models, in a library so they can be unit-tested.
 qt_add_library(syntheon_appcore STATIC
     app_runtime.h app_runtime.cpp
+    busy_sources.h busy_sources.cpp
     fonts.h fonts.cpp
     controllers/app_controller.h controllers/app_controller.cpp
     controllers/settings_controller.h controllers/settings_controller.cpp
@@ -41,6 +42,9 @@ target_link_libraries(syntheon_appcore
     PUBLIC syntheon_core syntheon_storage syntheon_sysinfo syntheon_privileged syntheon_builtin_tests syntheon_power Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
     PRIVATE syntheon_version)
 target_include_directories(syntheon_appcore PUBLIC "${PROJECT_SOURCE_DIR}/src")
+if(WIN32)
+    target_link_libraries(syntheon_appcore PRIVATE pdh)
+endif()
 if(SYNTHEON_DEV_HOOKS)
     target_sources(syntheon_appcore PRIVATE screenshot_tour.h screenshot_tour.cpp)
 endif()

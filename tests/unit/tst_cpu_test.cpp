@@ -447,6 +447,26 @@ private slots:
         QVERIFY(!r.metric(QStringLiteral("crypto.aes_gcm")));
     }
 
+    // The busy-PC level is 15% for the whole app (design §11): 14.9 gives no note, 15.0 does.
+    void detailBackgroundLoadNoteStartsAtFifteenPercent()
+    {
+        tests::CpuTest t;
+        for (const auto &[load, expectNote] : {std::pair{14.9, false}, std::pair{15.0, true}, std::pair{9.9, false}}) {
+            TestResult r = mockupResult();
+            r.metrics.erase(std::remove_if(r.metrics.begin(), r.metrics.end(),
+                                           [](const Metric &m) { return m.key == QLatin1StringView("background.load"); }),
+                            r.metrics.end());
+            r.metrics.append({QStringLiteral("background.load"), {}, QStringLiteral("Background load"), load, QStringLiteral("%"),
+                              Direction::LowerIsBetter, false});
+            bool found = false;
+            for (const DetailBlock &b : t.detail(r).blocks) {
+                const auto *n = std::get_if<NoteBlock>(&b.content);
+                found = found || (n && n->text.startsWith(QStringLiteral("Background load")));
+            }
+            QCOMPARE(found, expectNote);
+        }
+    }
+
     // Task 16: the Detail page of the approved mockup, from the mockup's
     // own (illustrative) numbers.
     void detailCompleted()

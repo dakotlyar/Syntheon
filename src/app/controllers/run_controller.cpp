@@ -919,6 +919,11 @@ QVariantList RunController::preconditions() const
 
 bool RunController::start()
 {
+    return startRun(true);
+}
+
+bool RunController::startRun(bool recordBusy)
+{
     if (!m_startErrors.isEmpty()) {
         m_startErrors.clear();
         emit startErrorsChanged();
@@ -938,6 +943,17 @@ bool RunController::start()
     meta.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
     meta.appBuild = QStringLiteral(SYNTHEON_BUILD_ID);
     meta.system = m_app.snapshotForRun();
+    // The load at the start goes into the run's own system information (free-form JSON), no schema
+    // change. A start with no reading (nothing was watching) records nothing.
+    BusyReading busy = m_busyMonitor.reading();
+    if (recordBusy && (m_busyGate.warned() || busy.haveCpu || busy.haveDisk)) {
+        if (m_busyGate.warned() || m_busyGate.ranAnyway())
+            busy = m_busyGate.shown();
+        meta.system.data = withBusyRecord(meta.system.data, busy, m_busyGate.warned(), m_busyGate.waited(), m_busyGate.ranAnyway());
+        if (busy.haveCpu)
+            qCInfo(lcRun) << "PC load at start:" << qRound(busy.cpuPercent) << "% of the processor"
+                          << (m_busyGate.warned() ? "(warned)" : "(quiet)");
+    }
     meta.npuModelsBaseUrl = m_settings.npuModelsBaseUrl();
     meta.npuCacheRoot = m_storage.dataDir();
     const auto result = m_orchestrator.start(plan, meta);
@@ -947,8 +963,137 @@ bool RunController::start()
         emit startRefused(result.errors);
         return false;
     }
+    // Sampling stops with the run; the next one starts from nothing.
+    m_busyGate.reset();
+    m_busyMonitor.clear();
+    m_busySources.reset();
+    m_busyTimer.stop();
+    m_busyShown = {};
+    emit busyChanged();
     m_app.setSection(QStringLiteral("progress"));
     return true;
+}
+
+// ---------------------------------------------------------------- the busy-PC check
+
+QString RunController::busyState() const
+{
+    switch (m_busyGate.state()) {
+    case BusyGate::State::Checking: return QStringLiteral("checking");
+    case BusyGate::State::Busy: return QStringLiteral("busy");
+    case BusyGate::State::Waiting: return QStringLiteral("waiting");
+    case BusyGate::State::GaveUp: return QStringLiteral("gaveup");
+    case BusyGate::State::Idle: break;
+    }
+    return {};
+}
+
+double RunController::busyNowSec() const
+{
+    return m_busyNow ? m_busyNow() : double(m_busyClock.elapsed()) / 1000.0;
+}
+
+QString RunController::busyDriveMount() const
+{
+    if (!m_selection.isSelected(QStringLiteral("storage")))
+        return {};
+    return const_cast<RunController *>(this)->valuesFor(QStringLiteral("storage")).value(QStringLiteral("drive")).toString();
+}
+
+void RunController::setBusySamplerForTest(std::function<BusySample()> sampler, std::function<double()> nowSec)
+{
+    m_busySampler = std::move(sampler);
+    m_busyNow = std::move(nowSec);
+}
+
+void RunController::setBusyWatching(bool watching)
+{
+    m_busyWatching = watching;
+    if (watching && !running() && !m_smoke) {
+        if (!m_busyClock.isValid())
+            m_busyClock.start();
+        if (!m_busyTimer.isActive()) {
+            m_busyTimer.setInterval(1000);
+            connect(&m_busyTimer, &QTimer::timeout, this, &RunController::busyTick, Qt::UniqueConnection);
+            m_busyTimer.start();
+        }
+    } else if (!watching && m_busyGate.state() == BusyGate::State::Idle) {
+        m_busyTimer.stop();
+        m_busyMonitor.clear();
+        m_busySources.reset();
+    }
+}
+
+void RunController::busyTick()
+{
+    if (running()) {
+        m_busyTimer.stop();
+        return;
+    }
+    // Readings taken while the hardware is being checked are dropped.
+    if (probing()) {
+        m_busyMonitor.clear();
+        m_busySources.reset();
+        return;
+    }
+    m_busyMonitor.setDiskRule(!busyDriveMount().isEmpty());
+    m_busyMonitor.addSample(m_busySampler ? m_busySampler() : m_busySources.sample(busyDriveMount(), 1.0));
+    applyBusyOutcome(m_busyGate.tick(busyNowSec()));
+}
+
+void RunController::applyBusyOutcome(BusyGate::Outcome outcome)
+{
+    m_busyShown = m_busyGate.state() == BusyGate::State::Idle ? m_busyMonitor.reading() : m_busyGate.shown();
+    emit busyChanged();
+    if (outcome == BusyGate::Outcome::StartNow && !startRun(true)) {
+        // Refused (the reasons show in the run bar): close the dialog, stay on the page.
+        m_busyGate.cancel();
+        m_busyShown = {};
+        emit busyChanged();
+    }
+}
+
+void RunController::requestStart()
+{
+    // The unattended and smoke paths never come through here, and a PC with no readable load starts at once.
+    if (m_smoke || running()) {
+        start();
+        return;
+    }
+    m_busyMonitor.setDiskRule(!busyDriveMount().isEmpty());
+    if (!m_busyClock.isValid())
+        m_busyClock.start();
+    const auto outcome = m_busyGate.press(busyNowSec());
+    if (outcome == BusyGate::Outcome::Changed && !m_busyTimer.isActive()) {
+        m_busyTimer.setInterval(1000);
+        connect(&m_busyTimer, &QTimer::timeout, this, &RunController::busyTick, Qt::UniqueConnection);
+        m_busyTimer.start();
+    }
+    applyBusyOutcome(outcome);
+}
+
+void RunController::busyWait()
+{
+    applyBusyOutcome(m_busyGate.wait(busyNowSec()));
+}
+
+void RunController::busyKeepWaiting()
+{
+    applyBusyOutcome(m_busyGate.keepWaiting(busyNowSec()));
+}
+
+void RunController::busyRunAnyway()
+{
+    applyBusyOutcome(m_busyGate.runAnyway());
+}
+
+void RunController::busyCancel()
+{
+    m_busyGate.cancel();
+    m_busyShown = {};
+    if (!m_busyWatching)
+        m_busyTimer.stop();
+    emit busyChanged();
 }
 
 void RunController::stop()

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "app/busy_sources.h"
 #include "app/models/live_model.h"
+#include "core/busy_monitor.h"
 #include "core/orchestrator.h"
 #include "core/registry.h"
 #include "core/selection_model.h"
@@ -16,6 +18,9 @@
 #include <QVector>
 #include <QVariantList>
 
+#include <functional>
+
+#include <cmath>
 #include <map>
 #include <memory>
 #include <optional>
@@ -61,6 +66,14 @@ class RunController : public QObject
     Q_PROPERTY(bool probing READ probing NOTIFY probingChanged)
     // Bumps when a pick (drive, GPU) or the system information changes, so a card re-reads hardwareOf().
     Q_PROPERTY(int hardwareRevision READ hardwareRevision NOTIFY hardwareChanged)
+    // --- the busy-PC check (design §11): Start asks through requestStart(); start() never waits ---
+    // "" (no dialog), "checking", "busy", "waiting" or "gaveup".
+    Q_PROPERTY(QString busyState READ busyState NOTIFY busyChanged)
+    // The processor share other programs used, averaged over the last 10 seconds, in percent.
+    Q_PROPERTY(int busyPercent READ busyPercent NOTIFY busyChanged)
+    // The drive rule (Storage picked, about 100 MB/s from other programs) is what tripped, not the processor.
+    Q_PROPERTY(bool busyDisk READ busyDisk NOTIFY busyChanged)
+    Q_PROPERTY(int busyDiskMBps READ busyDiskMBps NOTIFY busyChanged)
     // --- the live run ---
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(bool stopping READ stopping NOTIFY runningChanged)
@@ -132,6 +145,10 @@ public:
     QVariantList preconditions() const;
     bool probing() const { return m_probesPending > 0; }
     int hardwareRevision() const { return m_hardwareRevision; }
+    QString busyState() const;
+    int busyPercent() const { return int(std::lround(m_busyShown.cpuPercent)); }
+    bool busyDisk() const { return m_busyShown.diskBusy && !m_busyShown.cpuBusy; }
+    int busyDiskMBps() const { return int(std::lround(m_busyShown.diskMBps)); }
 
     bool running() const;
     bool stopping() const { return m_orchestrator.state() == Orchestrator::State::Stopping; }
@@ -182,7 +199,23 @@ public:
     Q_INVOKABLE void toggle(const QString &testId);
     Q_INVOKABLE void selectAll();
     Q_INVOKABLE void clearSelection();
+    // Starts at once. The unattended, smoke and command-line paths call this one, so they never
+    // wait or ask. It records the processor load if the monitor has a reading.
     Q_INVOKABLE bool start();
+    // What the Start button calls: starts at once on a quiet PC, or when the load can't be read;
+    // otherwise opens the busy dialog (busyState) and waits for busyWait / busyRunAnyway / busyCancel.
+    Q_INVOKABLE void requestStart();
+    Q_INVOKABLE void busyWait();
+    Q_INVOKABLE void busyKeepWaiting();
+    Q_INVOKABLE void busyRunAnyway();
+    Q_INVOKABLE void busyCancel();
+    // The Test page is showing: read the machine once a second so Start usually has an answer ready.
+    Q_INVOKABLE void setBusyWatching(bool watching);
+    // One second's reading (the timer calls it; tests call it with their own readings and clock).
+    void busyTick();
+    // For the tests: made-up readings and a made-up clock instead of the machine.
+    void setBusySamplerForTest(std::function<BusySample()> sampler, std::function<double()> nowSec);
+    const BusyMonitor &busyMonitor() const { return m_busyMonitor; }
     Q_INVOKABLE void stop();
     Q_INVOKABLE void refreshProbes();
     Q_INVOKABLE void setOption(const QString &testId, const QString &key, const QVariant &value);
@@ -202,6 +235,7 @@ public:
     void runSmoke();
 
 signals:
+    void busyChanged();
     void hardwareChanged();
     void selectionChanged();
     void estimateChanged();
@@ -245,6 +279,10 @@ private:
     void connectOrchestrator();
     std::unique_ptr<ProbeContext> makeProbeContext() const;
     QStringList validationErrors() const;
+    bool startRun(bool recordBusy);
+    void applyBusyOutcome(BusyGate::Outcome outcome);
+    double busyNowSec() const;
+    QString busyDriveMount() const;
 
     Storage &m_storage;
     StorageController &m_storageController;
@@ -267,6 +305,15 @@ private:
     bool m_preconditionsBlocking = false;
     int m_probesPending = 0;
     int m_hardwareRevision = 0;
+    BusyMonitor m_busyMonitor;
+    BusyGate m_busyGate{m_busyMonitor};
+    BusySources m_busySources;
+    QTimer m_busyTimer;
+    QElapsedTimer m_busyClock;
+    BusyReading m_busyShown;
+    bool m_busyWatching = false;
+    std::function<BusySample()> m_busySampler;
+    std::function<double()> m_busyNow;
     QTimer m_ticker;
     QString m_stage, m_stageColor;
     QDateTime m_runStarted;

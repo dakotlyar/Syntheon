@@ -11,6 +11,7 @@
 // The numbers in the summaries are formatted exactly as the same numbers in
 // the cells (`value()` below is the app's formatMetric without the unit; the
 // tests library cannot link the app library).
+#include "core/busy_monitor.h"
 #include "core/units.h"
 #include "tests/gpu/gpu_test.h"
 #include "tests/gpu/model/ids.h"
@@ -768,7 +769,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
                                        Tone::Warn}});
     if (text(r, QStringLiteral("power.source")) == QLatin1StringView("Battery"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("On battery"), Tone::Warn}});
-    if (const auto load = number(r, QStringLiteral("background.load")); load && *load >= 10)
+    if (const auto load = number(r, QStringLiteral("background.load")); load && *load >= kBusyLevelPercent)
         d.blocks.append({{}, NoteBlock{QStringLiteral("Background load %1% before the run").arg(std::lround(*load)), Tone::Warn}});
     return d;
 }
