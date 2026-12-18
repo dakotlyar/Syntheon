@@ -18,6 +18,30 @@ Item {
     property string titleKind: "title"
     readonly property real viewportHeight: flick.height
 
+    // A control that takes the keyboard focus is scrolled into view, with room for its focus ring (a Tab press never
+    // leaves the focus on something off the screen). Controls in a popup (the options sheet, a dialog) are not on this page.
+    function ensureVisible(item) {
+        if (!item || !flick.visible)
+            return
+        let p = item
+        while (p && p !== body)
+            p = p.parent
+        if (!p)
+            return
+        const pos = item.mapToItem(flick.contentItem, 0, 0)
+        const room = 8  // the ring is 2 px, 2 px outside the control
+        const top = pos.y - room, bottom = pos.y + item.height + room
+        const maxY = Math.max(0, flick.contentHeight - flick.height)
+        if (top < flick.contentY)
+            flick.contentY = Math.max(0, top)
+        else if (bottom > flick.contentY + flick.height)
+            flick.contentY = Math.min(maxY, bottom - flick.height)
+    }
+    Connections {
+        target: root.Window.window
+        function onActiveFocusItemChanged() { root.ensureVisible(root.Window.window.activeFocusItem) }
+    }
+
     // Anchors, not an outer layout: the scrolling area has its size at once.
     RowLayout {
         id: header

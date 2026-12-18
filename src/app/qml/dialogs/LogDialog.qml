@@ -35,6 +35,7 @@ SbDialog {
             SbCombo {
                 id: testFilter
                 objectName: "logTestFilter"
+                accessibleName: qsTr("Show test")
                 Layout.preferredWidth: 200
                 items: [{ value: "", label: qsTr("All tests") }].concat(Results.logTests())
                 onChosen: value => { current = value; if (dialog.model) dialog.model.testFilter = value }
@@ -42,6 +43,7 @@ SbDialog {
             SbCombo {
                 id: levelFilter
                 objectName: "logLevelFilter"
+                accessibleName: qsTr("Show lines")
                 Layout.preferredWidth: 160
                 items: [{ value: "", label: qsTr("All levels") }, { value: "warning", label: qsTr("Warnings and errors") },
                         { value: "error", label: qsTr("Errors only") }]

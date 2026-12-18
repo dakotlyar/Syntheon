@@ -18,6 +18,8 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <functional>
+
 namespace sb {
 
 ScreenshotTour::ScreenshotTour(QQuickWindow *window, AppRuntime &runtime, QString folder, QObject *parent)
@@ -58,6 +60,10 @@ void ScreenshotTour::prepare()
     // leaves it up (the tour then shows the Run screen behind it).
     if (qEnvironmentVariable("SYNTHEON_TOUR_FIRSTRUN").isEmpty())
         m_runtime.settings().setFirstRunDone(true);
+    if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_GALLERY") != 0) {
+        gallery();
+        return;
+    }
     for (const QString &id : qEnvironmentVariable("SYNTHEON_TOUR_SELECT").split(QLatin1Char(','), Qt::SkipEmptyParts))
         m_runtime.run().selection().setSelected(id, true);
     const QString tab = qEnvironmentVariable("SYNTHEON_TOUR_TAB");
@@ -175,6 +181,7 @@ void ScreenshotTour::openDialog(const QString &name)
         return;
     }
     dialog->setParent(this);
+    m_dialog = dialog;
     QMetaObject::invokeMethod(dialog, "open");
 }
 

@@ -58,6 +58,7 @@ ScreenFrame {
         SbText { text: qsTr("Compare against"); kind: "label" }
         SbCombo {
             objectName: "baselinePicker"
+            accessibleName: qsTr("Compare against")
             Layout.preferredWidth: Math.min(460, root.width - 180)
             popupMinimumWidth: 520
             items: root.runs.map(function(r, i) {
@@ -368,6 +369,7 @@ ScreenFrame {
                 SbText { text: qsTr("Showing"); kind: "small" }
                 SbCombo {
                     objectName: "rawTestPicker"
+                    accessibleName: qsTr("Show measurements of")
                     Layout.preferredWidth: 180
                     items: Compare.rawTests
                     current: Compare.rawTestId

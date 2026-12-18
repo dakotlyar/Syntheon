@@ -13,6 +13,8 @@ ComboBox {
     // The list can be wider than the closed combo (long labels aren't cut there).
     property real popupMinimumWidth: 0
     property string current
+    // What the select is for ("Compare against"); a screen reader says it with the chosen value.
+    property string accessibleName
     signal chosen(string value)
 
     model: items
@@ -26,7 +28,7 @@ ComboBox {
     onActivated: index => root.chosen(items[index].value)
     implicitHeight: 34
     hoverEnabled: true
-    Accessible.name: displayText
+    Accessible.name: accessibleName.length > 0 ? accessibleName + ": " + displayText : displayText
 
     background: Rectangle {
         radius: Theme.radiusInner

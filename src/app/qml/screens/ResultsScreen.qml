@@ -138,7 +138,7 @@ Item {
                             objectName: "overallNote"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: Results.overallPartial ? Results.overallNote : Results.ring.caption
+                            text: Results.overallPartial ? Results.overallNote : (Results.ring.caption !== undefined ? Results.ring.caption : "")
                             kind: "small"
                             wrapMode: Text.WordWrap
                         }

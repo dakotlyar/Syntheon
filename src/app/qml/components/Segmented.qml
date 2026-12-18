@@ -18,7 +18,7 @@ Rectangle {
     implicitHeight: 36
     radius: height / 2
     color: Theme.raised
-    Accessible.role: Accessible.RadioButton
+    Accessible.role: Accessible.Grouping  // the choices are the radio buttons inside
     Accessible.name: accessibleName
 
     RowLayout {

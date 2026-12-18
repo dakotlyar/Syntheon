@@ -102,6 +102,7 @@ ScreenFrame {
                     border.color: hrow.checked ? Theme.accent : Theme.outline
                     border.width: 1.5
                     activeFocusOnTab: true
+                    onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(hrow.index, ListView.Contain)
                     Accessible.role: Accessible.CheckBox
                     Accessible.name: qsTr("Pick %1 for compare").arg(hrow.date)
                     Accessible.checkable: true
@@ -196,6 +197,8 @@ ScreenFrame {
                 SbButton {
                     objectName: "open"
                     text: qsTr("Open")
+                    Accessible.name: qsTr("Open the results of %1").arg(hrow.date)
+                    onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(hrow.index, ListView.Contain)
                     onClicked: {
                         if (Results.openFromHistory(hrow.uuid))
                             AppController.section = "results"

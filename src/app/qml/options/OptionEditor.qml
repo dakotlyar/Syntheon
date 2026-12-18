@@ -89,6 +89,7 @@ ColumnLayout {
         spacing: 6
         SbCombo {
             objectName: "combo"
+            accessibleName: root.label
             Layout.fillWidth: true
             items: root.kind === "single" || root.kind === "dynamic" ? root.items : []
             current: root.value

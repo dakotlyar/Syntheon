@@ -47,7 +47,7 @@ if(WIN32)
     target_link_libraries(syntheon_appcore PRIVATE pdh)
 endif()
 if(SYNTHEON_DEV_HOOKS)
-    target_sources(syntheon_appcore PRIVATE screenshot_tour.h screenshot_tour.cpp)
+    target_sources(syntheon_appcore PRIVATE screenshot_tour.h screenshot_tour.cpp screenshot_gallery.cpp)
 endif()
 
 # Theme.qml and DetailState.qml are singletons (set before the module is declared).
