@@ -133,6 +133,46 @@ public:
     }
 };
 
+// The Windows folder-permission calls, faked: a folder's owner and ACL are whatever the test says.
+class FakeSecurity : public SecurityHost
+{
+public:
+    QMap<QString, SecurityInfo> info;   // by cleaned path; a folder not listed here reads as one made right
+    QStringList created;
+    int reads = 0;
+
+    static SecurityInfo good(bool isProtected)
+    {
+        SecurityInfo i;
+        i.ownerSid = QStringLiteral("S-1-5-32-544");
+        i.daclPresent = true;
+        i.daclProtected = isProtected;
+        i.aces = {{QStringLiteral("S-1-5-32-544"), 0x1f01ff, true}, {QStringLiteral("S-1-5-18"), 0x1f01ff, true}, {QStringLiteral("S-1-5-32-545"), 0x1200a9, true}};
+        return i;
+    }
+
+    bool createSecure(const QString &path, QString *) override
+    {
+        created << QDir::cleanPath(path);
+        if (!QFileInfo::exists(path))
+            QDir().mkpath(path);
+        if (!info.contains(QDir::cleanPath(path)))
+            info.insert(QDir::cleanPath(path), good(true));
+        return true;
+    }
+    bool read(const QString &path, SecurityInfo *out, QString *error) override
+    {
+        ++reads;
+        const QString p = QDir::cleanPath(path);
+        if (!QFileInfo::exists(p)) {
+            *error = QStringLiteral("not there");
+            return false;
+        }
+        *out = info.contains(p) ? info.value(p) : good(false);
+        return true;
+    }
+};
+
 class FakeHeld : public HeldFile
 {
 public:
@@ -838,6 +878,161 @@ private slots:
         QVERIFY(reasonString(NaReason::RuntimeDamaged, {QStringLiteral("Intel")}).contains(QLatin1StringView("Reinstall it")));
 #else
         QSKIP("no pinned Intel runtime on this system");
+#endif
+    }
+
+    // --- Windows: only Administrators and SYSTEM may write where the elevated app loads code from (§4.2, §14) -----------
+
+    void theRuntimesFoldersAreMadeSecureAndCheckedAgain()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        FakeSecurity sec;
+        InstallOptions o = options();
+        o.security = &sec;
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QVERIFY2(r.ok, qPrintable(r.message + r.detail));
+        // Syntheon's folder, then runtimes: made with the protected ACL, in that order, and nothing else is.
+        QCOMPARE(sec.created, (QStringList{syntheonBase(m_root->path()), runtimesRoot(m_root->path())}));
+        QVERIFY(sec.reads > 0);
+        // Every load checks the owner and the ACL again: three folders (Syntheon, runtimes, vendor) and the install folder.
+        sec.reads = 0;
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true, {}, &sec).state, RuntimeState::Ready);
+        const int perCheck = sec.reads;
+        QVERIFY(perCheck >= 4);
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec).state, RuntimeState::Ready);
+        QCOMPARE(sec.reads, 2 * perCheck);
+        // After the install, somebody gives Users write access to the install folder: refuse to load from it.
+        SecurityInfo bad = FakeSecurity::good(false);
+        bad.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true});
+        sec.info.insert(dest(f), bad);
+        const RuntimeCheck c = checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec);
+        QCOMPARE(c.state, RuntimeState::Damaged);
+        QVERIFY2(c.problem.contains(QLatin1StringView("permissions")) && c.problem.contains(QLatin1StringView("S-1-5-32-545")), qPrintable(c.problem));
+        // Same with the owner changed on the runtimes folder itself.
+        sec.info.remove(dest(f));
+        SecurityInfo owned = FakeSecurity::good(true);
+        owned.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        sec.info.insert(runtimesRoot(m_root->path()), owned);
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false, {}, &sec).state, RuntimeState::Damaged);
+    }
+
+    void aFolderSomeoneElseMadeFirstIsRefusedAndNothingIsDownloaded_data()
+    {
+        QTest::addColumn<QString>("which");
+        QTest::addColumn<QString>("why");
+        QTest::newRow("Syntheon folder owned by a user") << "base-owner" << "owned by";
+        QTest::newRow("runtimes folder: Users can write") << "runtimes-users" << "can write";
+        QTest::newRow("runtimes folder: Authenticated Users can write") << "runtimes-auth" << "S-1-5-11";
+        QTest::newRow("runtimes folder: CREATOR OWNER can write") << "runtimes-creator" << "S-1-3-0";
+        QTest::newRow("runtimes folder: not protected") << "runtimes-unprotected" << "inherits";
+        QTest::newRow("runtimes folder: no access list") << "runtimes-nodacl" << "no access list";
+    }
+
+    void aFolderSomeoneElseMadeFirstIsRefusedAndNothingIsDownloaded()
+    {
+        QFETCH(QString, which);
+        QFETCH(QString, why);
+        const Fixture f = makeFixture();
+        serve(f);
+        FakeSecurity sec;
+        const QString base = syntheonBase(m_root->path()), runtimes = runtimesRoot(m_root->path());
+        QVERIFY(QDir().mkpath(runtimes));   // the folders are there already, as a user could have made them
+        SecurityInfo b = FakeSecurity::good(true), r = FakeSecurity::good(true);
+        if (which == QLatin1String("base-owner"))
+            b.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        else if (which == QLatin1String("runtimes-users"))
+            r.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true});
+        else if (which == QLatin1String("runtimes-auth"))
+            r.aces.append({QStringLiteral("S-1-5-11"), 0x1301bf, true});
+        else if (which == QLatin1String("runtimes-creator"))
+            r.aces.append({QStringLiteral("S-1-3-0"), 0x10000000, true});
+        else if (which == QLatin1String("runtimes-unprotected"))
+            r.daclProtected = false;
+        else
+            r.daclPresent = false;
+        sec.info.insert(base, b);
+        sec.info.insert(runtimes, r);
+        InstallOptions o = options();
+        o.security = &sec;
+        const InstallResult res = RuntimeInstaller(f.pin, o).install();
+        QVERIFY(!res.ok);
+        QCOMPARE(res.kind, InstallError::Local);
+        QVERIFY2(res.message.contains(why), qPrintable(res.message));
+        QVERIFY(res.message.contains(QLatin1StringView("can't be used")));
+        QCOMPARE(m_tar.lists, 0);
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/.dl")));
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/intel")));   // nothing at all was put in it
+        QVERIFY(nothingLeft(f));
+    }
+
+    // A good install whose finished folder comes out writable by others is removed, not left to be loaded.
+    void anInstallFolderWithTheWrongPermissionsIsNotKept()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        FakeSecurity sec;
+        SecurityInfo open = FakeSecurity::good(false);
+        open.aces.append({QStringLiteral("S-1-1-0"), 0x2, true});   // Everyone
+        sec.info.insert(dest(f), open);
+        InstallOptions o = options();
+        o.security = &sec;
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QVERIFY(!r.ok);
+        QVERIFY(r.message.contains(QLatin1StringView("wrong permissions")));
+        QVERIFY(!QFileInfo::exists(dest(f)));
+    }
+
+    void thePolicyOnlyLetsAdministratorsAndSystemWrite()
+    {
+        const auto base = [] { return FakeSecurity::good(true); };
+        QCOMPARE(checkSecurity(base(), true), QString());
+        QCOMPARE(checkSecurity(FakeSecurity::good(false), false), QString());
+        // Read and execute for Users is the intent; every kind of write is not.
+        for (const quint32 mask : {0x2u, 0x4u, 0x10u, 0x40u, 0x100u, 0x10000u, 0x40000u, 0x80000u, 0x40000000u, 0x10000000u, 0x1f01ffu, 0x1301bfu}) {
+            for (const char *sid : {"S-1-5-32-545", "S-1-5-11", "S-1-1-0", "S-1-3-0", "S-1-5-21-1-2-3-1001"}) {
+                SecurityInfo i = base();
+                i.aces.append({QLatin1String(sid), mask, true});
+                QVERIFY2(!checkSecurity(i, true).isEmpty(), qPrintable(QString::fromLatin1(sid) + QLatin1Char(' ') + QString::number(mask, 16)));
+            }
+        }
+        // A deny entry never counts as a grant; a read-only grant to anyone is fine.
+        SecurityInfo ok = base();
+        ok.aces.append({QStringLiteral("S-1-5-11"), 0x2, false});
+        ok.aces.append({QStringLiteral("S-1-5-11"), 0x1200a9, true});
+        QCOMPARE(checkSecurity(ok, true), QString());
+        // The owner must be Administrators or SYSTEM.
+        SecurityInfo o = base();
+        o.ownerSid = QStringLiteral("S-1-5-21-1-2-3-500");   // an administrator account, but not the group
+        QVERIFY(!checkSecurity(o, true).isEmpty());
+        o.ownerSid = QStringLiteral("S-1-5-18");
+        QCOMPARE(checkSecurity(o, true), QString());
+        // No ACL at all grants everyone everything.
+        SecurityInfo none = base();
+        none.daclPresent = false;
+        QVERIFY(!checkSecurity(none, false).isEmpty());
+        QVERIFY(!checkSecurity(SecurityInfo{}, false).isEmpty());
+        // The folders below the protected ones inherit and are not required to be protected.
+        SecurityInfo child = FakeSecurity::good(false);
+        QVERIFY(!checkSecurity(child, true).isEmpty());
+        QCOMPARE(checkSecurity(child, false), QString());
+    }
+
+    void whereTheRuntimesLiveByOs()
+    {
+        QCOMPARE(syntheonBase(QStringLiteral("/x")), QStringLiteral("/x/Syntheon"));
+        QCOMPARE(runtimesRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/runtimes"));
+        QCOMPARE(npuCacheRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/npu-cache"));
+#if defined(Q_OS_WIN)
+        // The per-machine folder: not the signed-in account's own, which unelevated programs can write.
+        const QString pd = QDir::fromNativeSeparators(qEnvironmentVariable("ProgramData"));
+        QVERIFY(!pd.isEmpty());
+        QCOMPARE(syntheonBase().toLower(), (pd + QStringLiteral("/Syntheon")).toLower());
+        QVERIFY(!runtimesRoot().toLower().contains(QStringLiteral("appdata")));
+        QVERIFY(systemSecurityHost());
+#else
+        QVERIFY(runtimesRoot().contains(QStringLiteral("/Syntheon/runtimes")));
+        QVERIFY(!systemSecurityHost());   // the app doesn't run as root here; the folder is the person's own
 #endif
     }
 

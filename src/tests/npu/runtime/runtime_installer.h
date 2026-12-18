@@ -16,6 +16,7 @@
 // interfaces, so the tests run local archives and never run a real command or installer.
 
 #include "tests/npu/runtime/runtime_pins.h"
+#include "tests/npu/runtime/runtime_security.h"
 
 #include <QString>
 #include <QStringList>
@@ -109,6 +110,9 @@ struct InstallOptions {
     std::function<QString(const RuntimeArchive &)> sourceFor;
     std::function<qint64(const QString &)> freeSpace;   // tests
     const VcRedistPin *vcPin = nullptr;                  // tests: instead of the pinned redistributable
+    // Who may write the runtimes' folders (Windows: Administrators and SYSTEM only, checked on creation and on every
+    // load). null with no `root` = the system's; with a `root` (tests) = no check unless one is given.
+    SecurityHost *security = nullptr;
     int progressIntervalMs = 1000;
 };
 
@@ -141,10 +145,13 @@ struct RuntimeCheck {
     QString problem;       // the first thing wrong (for the log)
 };
 
+// Windows: the folders' owner and ACL are read and checked on every call (a wrong one is "Damaged"): with no
+// `root` the system's check is used; a `root` (tests) checks only if `security` is given.
 // With `hashFiles` false only the files' presence and sizes are looked at (cheap: for detection and the
 // Test page). True also re-hashes every file (before a load: the engine must never load a file that
 // isn't the pinned one) and, for the links, that each still points where it should.
-RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled = {});
+RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled = {},
+                                   SecurityHost *security = nullptr);
 
 // Removes the install folder (never following a link).
 bool removeInstalledRuntime(const RuntimePin &pin, const QString &root = {});

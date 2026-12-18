@@ -3,9 +3,23 @@
 
 #include "tests/npu/models/manifest.h"
 
+#include <QDir>
 #include <QFile>
 #include <QStandardPaths>
 #include <QSysInfo>
+
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <knownfolders.h>
+#include <objbase.h>
+#include <shlobj.h>
+#endif
 
 namespace sb::npu {
 
@@ -162,10 +176,32 @@ const VcRedistPin *vcRedistPinFor(const QString &arch)
     return nullptr;
 }
 
+QString syntheonBase(const QString &root)
+{
+    if (!root.isEmpty())
+        return root + QStringLiteral("/Syntheon");
+#if defined(Q_OS_WIN)
+    // The per-machine folder, not the signed-in user's: the app is elevated.
+    PWSTR path = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_DEFAULT, nullptr, &path)) && path) {
+        const QString programData = QString::fromWCharArray(path);
+        CoTaskMemFree(path);
+        return QDir::fromNativeSeparators(programData) + QStringLiteral("/Syntheon");
+    }
+    return QDir::fromNativeSeparators(qEnvironmentVariable("ProgramData", QStringLiteral("C:/ProgramData"))) + QStringLiteral("/Syntheon");
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Syntheon");
+#endif
+}
+
 QString runtimesRoot(const QString &root)
 {
-    const QString base = root.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) : root;
-    return base + QStringLiteral("/Syntheon/runtimes");
+    return syntheonBase(root) + QStringLiteral("/runtimes");
+}
+
+QString npuCacheRoot(const QString &root)
+{
+    return syntheonBase(root) + QStringLiteral("/npu-cache");
 }
 
 QString installFolder(const RuntimePin &pin, const QString &root)

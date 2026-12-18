@@ -96,7 +96,11 @@ QStringList walk(const QString &top)
 
 } // namespace
 
-RuntimeInstaller::RuntimeInstaller(const RuntimePin &pin, InstallOptions options) : m_pin(pin), m_o(std::move(options)) {}
+RuntimeInstaller::RuntimeInstaller(const RuntimePin &pin, InstallOptions options) : m_pin(pin), m_o(std::move(options))
+{
+    if (!m_o.security && m_o.root.isEmpty())
+        m_o.security = systemSecurityHost();   // Windows: the real folders are checked; elsewhere nullptr
+}
 
 InstallResult RuntimeInstaller::install(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress)
 {
@@ -126,8 +130,20 @@ InstallResult RuntimeInstaller::run(const CancelFn &cancelled, const std::functi
 
     // --- the folder: no link anywhere on the way, and room for the files ---------------------------------
     const QString runtimes = runtimesRoot(m_o.root);
+    // Windows: the folders that hold code the elevated app will load are made with an ACL only Administrators and
+    // SYSTEM can write, or found already so; a folder someone else made first, or changed, is refused, not used.
+    if (m_o.security) {
+        QString why;
+        if (!ensureSecureFolder(*m_o.security, syntheonBase(m_o.root), true, &why) || !ensureSecureFolder(*m_o.security, runtimes, true, &why))
+            return failure(InstallError::Local, why, why);
+    }
     if (!QDir().mkpath(runtimes + QLatin1Char('/') + vendorId(m_pin.vendor)))
         return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), runtimes);
+    if (m_o.security) {
+        const QString why = verifyFolderChain(*m_o.security, syntheonBase(m_o.root), runtimes + QLatin1Char('/') + vendorId(m_pin.vendor), 2);
+        if (!why.isEmpty())
+            return failure(InstallError::Local, QStringLiteral("Syntheon's runtime folder has the wrong permissions, so nothing was installed."), why);
+    }
     {
         // Nothing from the runtimes folder down may be a link (the data folder above it is the person's own).
         QString cur = runtimes + QLatin1Char('/') + vendorId(m_pin.vendor);
@@ -363,6 +379,13 @@ InstallResult RuntimeInstaller::run(const CancelFn &cancelled, const std::functi
     removeAnything(old);
     removeAnything(staging);
     removeAnything(dlRoot);   // the archives have done their job
+    if (m_o.security) {
+        const QString why = verifyFolderChain(*m_o.security, syntheonBase(m_o.root), dest, 2);
+        if (!why.isEmpty()) {
+            removeAnything(dest);   // never leave code in a folder others can write
+            return failure(InstallError::Local, QStringLiteral("Syntheon's runtime folder has the wrong permissions, so nothing was installed."), why);
+        }
+    }
 
     InstallResult done;
     done.ok = true;
@@ -461,7 +484,7 @@ InstallResult RuntimeInstaller::vcStep(const CancelFn &cancelled, const std::fun
 
 // --------------------------------------------------------------------------- finding and checking
 
-RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled)
+RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled, SecurityHost *security)
 {
     RuntimeCheck c;
     c.folder = installFolder(pin, root);
@@ -473,6 +496,14 @@ RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, b
         c.problem = why;
         return c;
     };
+    // Windows: only Administrators and SYSTEM may own or write these folders, every time, not only when they were made.
+    if (!security && root.isEmpty())
+        security = systemSecurityHost();
+    if (security) {
+        const QString why = verifyFolderChain(*security, syntheonBase(root), c.folder, 2);
+        if (!why.isEmpty())
+            return damaged(QStringLiteral("the folder's permissions are wrong: %1").arg(why));
+    }
     // No link on the way to the files, or at them.
     for (QString cur = c.folder; ; ) {
         if (isLink(cur))

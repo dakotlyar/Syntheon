@@ -5,7 +5,8 @@ target_sources(syntheon_test_npu PRIVATE
     runtime_pins.h runtime_pins.cpp runtime_pins_data.inc
     runtime_installer.h runtime_installer.cpp
     runtime_system.cpp
+    runtime_security.h runtime_security.cpp
 )
 if(WIN32)
-    target_link_libraries(syntheon_test_npu PRIVATE wintrust crypt32 shell32)
+    target_link_libraries(syntheon_test_npu PRIVATE wintrust crypt32 shell32 ole32 advapi32)
 endif()

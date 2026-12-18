@@ -67,10 +67,15 @@ const RuntimePin *currentRuntimePin(NpuVendor vendor);
 // "ubuntu22", "ubuntu24", "rhel9" ... from the text of /etc/os-release ("" if it says nothing useful).
 QString distroFromOsRelease(const QString &osReleaseText);
 
-// Where runtimes are kept: <GenericDataLocation>/Syntheon/runtimes. Not the movable data folder:
-// it is program code, and doesn't belong on a network or synced folder. `root` (tests) replaces
-// the data location.
+// Where runtimes are kept. Windows: %ProgramData%\Syntheon\runtimes, which only Administrators and SYSTEM can write
+// (the app runs elevated, so what it loads must not be writable by programs that don't; see runtime_security.h).
+// Elsewhere: <GenericDataLocation>/Syntheon/runtimes. Never the movable data folder: it is program code, and
+// doesn't belong on a network or synced folder. `root` (tests) replaces the base on every OS.
 QString runtimesRoot(const QString &root = {});
+// The Qualcomm compile cache: next to the runtimes (Windows: %ProgramData%\Syntheon\npu-cache), for the same reason.
+QString npuCacheRoot(const QString &root = {});
+// <base>/Syntheon: the folder that is made first (with the protected ACL on Windows).
+QString syntheonBase(const QString &root = {});
 // <runtimesRoot>/<vendor id>/<id>-<version>
 QString installFolder(const RuntimePin &pin, const QString &root = {});
 
