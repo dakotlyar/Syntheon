@@ -996,8 +996,9 @@ private slots:
         // The N2 decision: no change % on a partial overall (no scary red delta).
         QCOMPARE(overall.value(QStringLiteral("cells")).toList().at(2).toMap().value(QStringLiteral("changeText")).toString(), QString());
         QCOMPARE(overall.value(QStringLiteral("cells")).toList().at(2).toMap().value(QStringLiteral("direction")).toString(), QStringLiteral("none"));
-        // D6 on the raw rows: against another formula version the % is still
-        // shown, with the "scoring changed" marker; a text row gets neither.
+        // D6, changed after the review of batch 7: against another formula version a measurement still carries the
+        // "scoring changed" marker, but shows no difference (a percentage across two scorings would be a made-up one);
+        // a text row gets neither.
         c.setBaseline(ids[0]);  // v1; the formula-2 run is column 0
         QCOMPARE(c.rawTestId(), QStringLiteral("cpu"));
         auto rawRow = [&](const QString &label) {
@@ -1008,7 +1009,7 @@ private slots:
         };
         const QVariantList mark = rawRow(QStringLiteral("Single-thread mark"));
         QCOMPARE(mark.size(), 4);
-        QVERIFY(mark.at(0).toMap().value(QStringLiteral("changeText")).toString().endsWith(QLatin1Char('%')));
+        QCOMPARE(mark.at(0).toMap().value(QStringLiteral("changeText")).toString(), QString());
         QVERIFY(mark.at(0).toMap().value(QStringLiteral("scoringChanged")).toBool());
         QVERIFY(mark.at(2).toMap().value(QStringLiteral("changeText")).toString().endsWith(QLatin1Char('%')));  // same versions
         QVERIFY(!mark.at(2).toMap().value(QStringLiteral("scoringChanged")).toBool());
