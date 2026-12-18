@@ -11,4 +11,5 @@ qt_add_resources(syntheon_test_npu "syntheon_npu_packs"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/packs"
     FILES
         packs/intel-2.json
+        packs/qualcomm-1.json
 )

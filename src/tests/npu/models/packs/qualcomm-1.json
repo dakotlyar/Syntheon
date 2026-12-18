@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "pack_version": "q1",
+  "models": [
+    {
+      "id": "resnet50-w8a8",
+      "vendor": "qualcomm",
+      "workload": "classify",
+      "precision": "W8A8",
+      "files": [
+        {
+          "path": "qualcomm/classify/resnet50-w8a8/1/resnet50.onnx",
+          "size": 129992,
+          "sha256": "d2a47f2e341c37e9720917d416294c048bc7a6b75eadf1c184114e23ca08a145"
+        },
+        {
+          "path": "qualcomm/classify/resnet50-w8a8/1/resnet50.data",
+          "size": 102378856,
+          "sha256": "3a21dd1fb0de53cebda53bbaad2aceed03aa79877c81dba8561682541ad925f2"
+        },
+        {
+          "path": "qualcomm/classify/resnet50-w8a8/1/check.json",
+          "size": 14,
+          "sha256": "331cfecda4367c0e93413f703e63295114d1a20a6966c34671cfd04bcf0d877c"
+        },
+        {
+          "path": "qualcomm/classify/resnet50-w8a8/1/check-input.bin",
+          "size": 150528,
+          "sha256": "a0c859233a4ee6bf628bca58fce51f71a3046fa95e38130f1a54357754cdf573"
+        }
+      ]
+    },
+    {
+      "id": "yolov8n-q1",
+      "vendor": "qualcomm",
+      "workload": "detect",
+      "precision": "W8A16",
+      "files": [
+        {
+          "path": "qualcomm/detect/yolov8n-q1/1/yolov8n.onnx",
+          "size": 6292819,
+          "sha256": "14375413af3683223029ddd596556353ad1ff2d4fdc5015a24774ece750f73e6"
+        },
+        {
+          "path": "qualcomm/detect/yolov8n-q1/1/check.json",
+          "size": 72,
+          "sha256": "c25690bb5515a383da2c4921e2c9966188c08ba959a26d43b0321ae319497dc9"
+        },
+        {
+          "path": "qualcomm/detect/yolov8n-q1/1/check-input.bin",
+          "size": 4915200,
+          "sha256": "08e07ff837efee9898ae5bc0d823639c681bc09d05082a8f9e9e2071349d4799"
+        }
+      ]
+    },
+    {
+      "id": "tinyllama-1.1b-q4-0",
+      "vendor": "qualcomm",
+      "workload": "llm",
+      "precision": "Q4_0",
+      "files": [
+        {
+          "path": "qualcomm/llm/tinyllama-1.1b-q4-0/1/tinyllama-1.1b-chat-v1.0.Q4_0.gguf",
+          "size": 637699456,
+          "sha256": "da3087fb14aede55fde6eb81a0e55e886810e43509ec82ecdc7aa5d62a03b556"
+        },
+        {
+          "path": "qualcomm/llm/tinyllama-1.1b-q4-0/1/check.json",
+          "size": 96,
+          "sha256": "f3c5cb323d92708d6d3308710acf21cde653f27a5e69d1058ce63821ee9852e1"
+        }
+      ]
+    }
+  ]
+}

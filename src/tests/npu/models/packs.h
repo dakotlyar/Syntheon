@@ -29,6 +29,9 @@ struct PackPin {
     QString manifestResource;  // ":/syntheon/npu-packs/intel-2.json", the exact manifest bytes
 };
 
+// A pack whose pin isn't frozen yet: 64 zeros. loadPack() fails closed on it, so the pack can't be fetched or used.
+bool isPlaceholderPin(const PackPin &pin);
+
 // The pin for a vendor, or nullptr when that vendor has no pack yet.
 const PackPin *packFor(NpuVendor vendor);
 

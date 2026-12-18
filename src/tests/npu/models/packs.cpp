@@ -11,15 +11,27 @@ namespace sb::npu {
 namespace {
 
 // The pins. The Intel line is the 4c calibration pin, unchanged (article 4).
+const QString kPlaceholderPin = QString(64, QLatin1Char('0'));
+
 const PackPin kPins[] = {
     {NpuVendor::Intel, QStringLiteral("intel-2"),
      QStringLiteral("49c667e586648da8e80f161e9173c4494f27452eb607221834a951a50e8bf6dd"),
      QStringLiteral(":/syntheon/npu-packs/intel-2.json")},
+    // Qualcomm's pack (built by tools/npu-pack/qualcomm, not published). Its pin is a PLACEHOLDER until the Qualcomm gate (Phase 4d
+    // §7.1): loadPack() refuses a placeholder, so nothing offers, downloads or runs this pack, and the test is N/A "model pack
+    // not downloaded". The manifest is the one the tool wrote; the gate's sign-off replaces the zeros with its SHA-256 in a
+    // one-line commit (constitution article 4).
+    {NpuVendor::Qualcomm, QStringLiteral("qualcomm-1"), kPlaceholderPin, QStringLiteral(":/syntheon/npu-packs/qualcomm-1.json")},
 };
 
 const auto kDefaultBase = QStringLiteral("https://github.com/dakotlyar/syntheon-packs/releases/download");
 
 } // namespace
+
+bool isPlaceholderPin(const PackPin &pin)
+{
+    return pin.manifestSha256 == kPlaceholderPin;
+}
 
 const PackPin *packFor(NpuVendor vendor)
 {
@@ -55,6 +67,11 @@ std::optional<Pack> packFromBytes(const QString &tag, const QByteArray &manifest
 
 std::optional<Pack> loadPack(const PackPin &pin, QString *error)
 {
+    if (isPlaceholderPin(pin)) {
+        if (error)
+            *error = QStringLiteral("the %1 pack isn't released yet (its pin isn't set)").arg(pin.tag);
+        return std::nullopt;
+    }
     const QByteArray bytes = embeddedManifest(pin);
     if (bytes.isEmpty()) {
         if (error)

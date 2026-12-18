@@ -116,9 +116,67 @@ private slots:
 
     void otherVendorsHaveNoPackYet()
     {
-        QVERIFY(!packFor(NpuVendor::Qualcomm));
         QVERIFY(!packFor(NpuVendor::Amd));
         QVERIFY(!packFor(NpuVendor::Null));
+    }
+
+    // --- Qualcomm's pack (qualcomm-1): built, not released. Its pin is a placeholder that fails closed. -------
+
+    void qualcommPinIsAPlaceholderAndFailsClosed()
+    {
+        const PackPin *pin = packFor(NpuVendor::Qualcomm);
+        QVERIFY(pin);
+        QCOMPARE(pin->tag, QStringLiteral("qualcomm-1"));
+        QVERIFY(isPlaceholderPin(*pin));
+        QCOMPARE(pin->manifestSha256, QString(64, QLatin1Char('0')));
+        QString error;
+        QVERIFY(!loadPack(*pin, &error));
+        QVERIFY2(error.contains(QLatin1String("isn't released yet")), qPrintable(error));
+        // The Intel pin is not a placeholder.
+        QVERIFY(!isPlaceholderPin(*packFor(NpuVendor::Intel)));
+        QVERIFY(currentPackTags().contains(QStringLiteral("qualcomm-1")));
+    }
+
+    void qualcommManifestIsWellFormedAndItsPathsPassTheStrictRule()
+    {
+        const PackPin *pin = packFor(NpuVendor::Qualcomm);
+        QVERIFY(pin);
+        QString error;
+        const std::optional<Pack> pack = packFromBytes(pin->tag, embeddedManifest(*pin), &error);
+        QVERIFY2(pack, qPrintable(error));
+        QCOMPARE(pack->manifest.pack_version, QStringLiteral("q1"));
+        QCOMPARE(pack->manifest.models.size(), 3);
+        const QStringList firstSuffix = {QStringLiteral(".onnx"), QStringLiteral(".onnx"), QStringLiteral(".gguf")};   // the file the engine opens
+        const QStringList workloads = {QStringLiteral("classify"), QStringLiteral("detect"), QStringLiteral("llm")};
+        qint64 total = 0;
+        QSet<QString> assets;
+        for (int i = 0; i < 3; ++i) {
+            const ManifestModel &m = pack->manifest.models.at(i);
+            QCOMPARE(m.vendor, QStringLiteral("qualcomm"));
+            QCOMPARE(m.workload, workloads.at(i));
+            QVERIFY2(m.files.first().path.endsWith(firstSuffix.at(i)), qPrintable(m.files.first().path));
+            QStringList names;
+            for (const ManifestFile &f : m.files) {
+                names << f.path.section(QLatin1Char('/'), -1);
+                QString why;
+                QVERIFY2(isStrictPackPath(f.path, &why), qPrintable(f.path + QStringLiteral(": ") + why));
+                const QString asset = assetName(f.path);
+                QVERIFY2(!asset.isEmpty(), qPrintable(f.path));
+                QVERIFY(!assets.contains(asset.toLower()));
+                assets.insert(asset.toLower());
+                total += f.size;
+            }
+            QVERIFY(names.contains(QStringLiteral("check.json")));                 // the known-answer files are in every model
+            if (i < 2)
+                QVERIFY(names.contains(QStringLiteral("check-input.bin")));
+        }
+        QCOMPARE(assets.size(), 9);
+        QCOMPARE(total, qint64(751567033));
+        // The classifier's weights file sits beside its .onnx, where the model names it.
+        QStringList classify;
+        for (const ManifestFile &f : pack->manifest.models.at(0).files)
+            classify << f.path.section(QLatin1Char('/'), -1);
+        QVERIFY(classify.contains(QStringLiteral("resnet50.data")));
     }
 
     // --- The asset-name rule ----------------------------------------------------
