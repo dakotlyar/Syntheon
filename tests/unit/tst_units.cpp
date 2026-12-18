@@ -10,6 +10,14 @@ class TestUnits : public QObject
     Q_OBJECT
 
 private slots:
+    void sentenceCaseStartsWithACapital()
+    {
+        QCOMPARE(Units::sentenceCase(QStringLiteral("an Intel NPU is present")), QStringLiteral("An Intel NPU is present"));
+        QCOMPARE(Units::sentenceCase(QStringLiteral("No GPU found")), QStringLiteral("No GPU found"));
+        QCOMPARE(Units::sentenceCase(QString()), QString());
+        QCOMPARE(Units::sentenceCase(QStringLiteral("3 drives")), QStringLiteral("3 drives"));
+    }
+
     void format_data()
     {
         QTest::addColumn<double>("value");

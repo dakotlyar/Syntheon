@@ -17,4 +17,8 @@ struct PlainName {
 
 PlainName plainMeasurementName(const QString &stored);
 
+// The name a metric is shown under: its stored label; if that is empty or just the key ("int.rate"), the key in words
+// ("Int rate") so no screen ever shows a raw key.
+QString metricDisplayName(const QString &label, const QString &key);
+
 } // namespace sb

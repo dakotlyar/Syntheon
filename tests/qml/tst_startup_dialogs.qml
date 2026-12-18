@@ -55,6 +55,31 @@ TestCase {
         d.close()
     }
 
+    // A placeholder is "Coming later" here too, and an unavailable reason starts with a capital.
+    function test_welcomeSaysComingLaterAndCapitalizesReasons() {
+        const d = createTemporaryObject(firstRun, test)
+        d.open()
+        waitForRendering(test)
+        const words = function(id) {
+            const row = findChild(d.contentItem, "check-" + id)
+            const out = []
+            const walk = function(item) { if (item.text !== undefined && item.visible) out.push(String(item.text)); for (const c of item.children) walk(c) }
+            walk(row)
+            return out
+        }
+        verify(words("ai").indexOf("Coming later") >= 0, words("ai").join("|"))
+        verify(words("battery").indexOf("Coming later") >= 0)
+        verify(words("ai").indexOf("Ready") < 0 && words("battery").indexOf("Ready") < 0)
+        for (const r of Startup.hardwareCheck)
+            if (r.detail.length > 0) verify(r.detail.charAt(0) === r.detail.charAt(0).toUpperCase(), r.detail)
+        for (let i = 0; i < RunController.catalog.rowCount(); ++i) {
+            const reason = RunController.catalog.data(RunController.catalog.index(i, 0), 263)  // UnavailableReasonRole
+            if (reason !== undefined && String(reason).length > 0)
+                verify(String(reason).charAt(0) === String(reason).charAt(0).toUpperCase(), String(reason))
+        }
+        d.close()
+    }
+
     // Every dialog's buttons are at the bottom right with the main one last.
     function test_dialogButtonsSitAtTheRightWithTheMainOneLast() {
         const d = createTemporaryObject(authC, test, { message: "m" })

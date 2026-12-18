@@ -168,7 +168,7 @@ void LiveModel::addSample(const QString &key, QPointF point)
 void LiveModel::addReading(const LiveValue &v)
 {
     // Plain name first, the stored one beside it (display only; the stored label is unchanged).
-    const PlainName name = plainMeasurementName(v.label);
+    const PlainName name = plainMeasurementName(metricDisplayName(v.label, v.key));
     const QVariantMap row{{QStringLiteral("key"), v.key},
                           {QStringLiteral("label"), name.plain},
                           {QStringLiteral("technical"), name.technical},

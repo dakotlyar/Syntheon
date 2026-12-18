@@ -21,4 +21,8 @@ bool isCanonical(const QString &unit);
 QString formatNumber(double value, const QString &unit = {});
 QString format(double value, const QString &unit, bool withUnit = true);
 
+// A reason or a note shown as a sentence starts with a capital ("an Intel NPU is present…" -> "An Intel NPU is present…").
+// Display only: the stored text is never changed.
+QString sentenceCase(const QString &text);
+
 } // namespace sb::Units

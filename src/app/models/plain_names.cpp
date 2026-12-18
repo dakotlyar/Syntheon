@@ -61,4 +61,15 @@ PlainName plainMeasurementName(const QString &stored)
     return {name, {}};
 }
 
+QString metricDisplayName(const QString &label, const QString &key)
+{
+    const QString l = label.trimmed();
+    if (!l.isEmpty() && l != key)
+        return l;
+    QString words = key;
+    words.replace(QLatin1Char('.'), QLatin1Char(' ')).replace(QLatin1Char('_'), QLatin1Char(' '));
+    words = words.simplified();
+    return words.isEmpty() ? key : words.at(0).toUpper() + words.mid(1);
+}
+
 } // namespace sb

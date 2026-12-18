@@ -12,6 +12,7 @@
 #include "tests/gpu/model/gl_env.h"
 #include "tests/gpu/model/hags.h"
 #include "tests/gpu/model/ids.h"
+#include "sysinfo/hardware_text.h"
 #include "sysinfo/system_info.h"
 #include "tests/gpu/model/render_size.h"
 
@@ -1288,7 +1289,7 @@ OptionSchema GpuTest::options(const ProbeContext &ctx, const Availability &) con
         }
         OptionItem item;
         item.value = g.id;
-        item.label = g.name;
+        item.label = tidyHardwareName(g.name);  // the tidy name, as everywhere else
         item.detail = QStringLiteral("%1 · %2 · %3").arg(kindName(g.kind), vramText(g.vramBytes), apis.isEmpty() ? QStringLiteral("no 3D API") : apis.join(QStringLiteral(", ")));
         item.enabled = !apis.isEmpty();
         if (!item.enabled)

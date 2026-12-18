@@ -28,6 +28,15 @@ private slots:
         QCOMPARE(plainMeasurementName("Random 4K Q32T1 write IOPS").plain, QString("Random, 32 at once · writes per second"));
     }
 
+    void aMetricIsNeverShownUnderItsKey()
+    {
+        QCOMPARE(metricDisplayName("Integer", "int.rate"), QString("Integer"));
+        QCOMPARE(metricDisplayName("int.rate", "int.rate"), QString("Int rate"));
+        QCOMPARE(metricDisplayName("", "seq1m_q8t1.read"), QString("Seq1m q8t1 read"));
+        QCOMPARE(metricDisplayName("  ", "x"), QString("X"));
+        QCOMPARE(metricDisplayName("", ""), QString(""));
+    }
+
     void unknownNamesPassThroughWithNoTechnicalPart()
     {
         for (const QString &name : {QString("Memory latency"), QString("Sequential read"), QString(), QString("Seq 1M Q8T1 sideways")}) {

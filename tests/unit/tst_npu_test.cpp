@@ -247,6 +247,8 @@ private slots:
         ctx.setNpuCacheRoot(cache.path());
         ctx.setNpuManifestPin(manifestPin);
         const TestResult r = t.run(ctx, {});
+        for (const Metric &m : r.metrics)
+            QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
 
         QVERIFY2(r.status == Status::Ok, qPrintable(r.statusReason));
         QCOMPARE(r.subResults.size(), 3);

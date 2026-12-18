@@ -60,4 +60,25 @@ TestCase {
         waitForRendering(screen)
         compare(findChild(screen, "systemCards").columns, 2)
     }
+
+    // The memory says what the Test page's RAM card says (one rule), and the names are the tidy ones.
+    function test_memoryAndNamesMatchTheTestPage() {
+        const hw = RunController.hardwareOf("ram")
+        const size = hw.split(" ").slice(0, 2).join(" ")  // "32 GB" of "32 GB LPDDR5X"
+        const screen = createTemporaryObject(screenComponent, test)
+        waitForRendering(screen)
+        verify(findChild(screen, "value-Memory").text.indexOf(size) === 0, findChild(screen, "value-Memory").text + " vs " + hw)
+        verify(findChild(screen, "value-Processor").text.indexOf("(R)") < 0)
+        verify(findChild(screen, "value-Processor").text.indexOf("(TM)") < 0)
+        verify(findChild(screen, "value-Graphics").text.indexOf("(R)") < 0)
+    }
+
+    // No empty "(, Qt )" in the version line.
+    function test_versionLineHasNoEmptyParts() {
+        for (const r of AppController.systemRows)
+            if (r.label === "Syntheon") {
+                verify(r.value.indexOf("(,") < 0 && r.value.indexOf("Qt )") < 0 && r.value.indexOf("()") < 0, r.value)
+                verify(r.value.indexOf(AppController.version) === 0)
+            }
+    }
 }

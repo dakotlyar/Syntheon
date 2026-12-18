@@ -207,6 +207,11 @@ QString sizeText(double bytes)
     return QString::number(qint64(std::llround(bytes / 1e9))) + QStringLiteral(" GB");
 }
 
+QString memorySizeText(const QJsonObject &d)
+{
+    return ramText(d.value(QLatin1String("memory")).toObject(), false);
+}
+
 QString machineTitle(const QJsonObject &d)
 {
     return elide(cpuName(text(d.value(QLatin1String("cpu")).toObject(), "name")), 40);

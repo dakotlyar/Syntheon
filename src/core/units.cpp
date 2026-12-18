@@ -63,6 +63,11 @@ QString formatNumber(double value, const QString &unit)
     return s;
 }
 
+QString sentenceCase(const QString &text)
+{
+    return text.isEmpty() || !text.at(0).isLower() ? text : text.at(0).toUpper() + text.mid(1);
+}
+
 QString format(double value, const QString &unit, bool withUnit)
 {
     const QString number = formatNumber(value, unit);

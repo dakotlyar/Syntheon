@@ -398,6 +398,9 @@ private slots:
         probed(t);
         Ctx ctx;
         const TestResult r = t.run(ctx, {});
+        // Every metric has its own label, never its key ("int.rate"): Compare and the pages show labels.
+        for (const Metric &m : r.metrics)
+            QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
         QCOMPARE(r.status, Status::Ok);
         QVERIFY2(r.statusReason.isEmpty(), qPrintable(r.statusReason));
         QCOMPARE(r.subResults.size(), 3);

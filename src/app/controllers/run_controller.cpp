@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/run_controller.h"
 #include "app/models/plain_names.h"
+#include "core/units.h"
 #include "sysinfo/hardware_text.h"
 
 #include "app/controllers/app_controller.h"
@@ -733,13 +734,14 @@ QVariantList RunController::hardwareCheck() const
         if (!st)
             continue;
         const Availability &a = st->availability;
+        const ITest *t = m_registry.find(id);
         QString state = QStringLiteral("good"), detail;
         if (!st->probed) {
             state = QStringLiteral("partial");
             detail = tr("Checking…");
         } else if (a.state == Availability::State::Unavailable) {
             state = QStringLiteral("na");
-            detail = a.reason;
+            detail = Units::sentenceCase(a.reason);
         } else {
             if (a.state == Availability::State::Partial)
                 state = QStringLiteral("partial");
@@ -755,6 +757,8 @@ QVariantList RunController::hardwareCheck() const
                                {QStringLiteral("colorToken"), testColor(id)},
                                {QStringLiteral("state"), state},
                                {QStringLiteral("detail"), detail},
+                               // A placeholder (AI inference, Battery) is "Coming later", as on the Test page.
+                               {QStringLiteral("comingLater"), t && t->info().comingLater},
                                {QStringLiteral("hint"), a.hint ? a.hint->text : QString()}});
     }
     return out;

@@ -289,11 +289,39 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
 {
     RunRepository repo(m_runtime.storage().connection());
     const SystemSnapshot snapshot = m_runtime.app().systemInfo().toSnapshot();
-    const auto num = [](TestResult &t, const char *key, double v, const char *unit, bool headline = false) {
-        t.metrics.append({QLatin1String(key), {}, QLatin1String(key), v, QLatin1String(unit), Direction::HigherIsBetter, headline});
+    // The labels the real tests store for these keys (a metric is never shown under its key).
+    static const QHash<QString, QString> labels{
+        {QStringLiteral("int.rate"), QStringLiteral("Integer")},
+        {QStringLiteral("fp.rate"), QStringLiteral("Floating point")},
+        {QStringLiteral("single.mark"), QStringLiteral("Single-thread mark")},
+        {QStringLiteral("latency.dram"), QStringLiteral("DRAM latency")},
+        {QStringLiteral("bandwidth.read"), QStringLiteral("Read bandwidth")},
+        {QStringLiteral("seq1m_q8t1.read"), QStringLiteral("Seq 1M Q8T1 read")},
+        {QStringLiteral("seq1m_q8t1.write"), QStringLiteral("Seq 1M Q8T1 write")},
+        {QStringLiteral("seq1m_q1t1.read"), QStringLiteral("Seq 1M Q1T1 read")},
+        {QStringLiteral("seq1m_q1t1.write"), QStringLiteral("Seq 1M Q1T1 write")},
+        {QStringLiteral("rnd4k_q32t1.read_iops"), QStringLiteral("Random 4K Q32T1 read IOPS")},
+        {QStringLiteral("rnd4k_q32t1.write_iops"), QStringLiteral("Random 4K Q32T1 write IOPS")},
+        {QStringLiteral("rnd4k_q1t1.read_iops"), QStringLiteral("Random 4K Q1T1 read IOPS")},
+        {QStringLiteral("rnd4k_q1t1.write_iops"), QStringLiteral("Random 4K Q1T1 write IOPS")},
+        {QStringLiteral("mixed.throughput"), QStringLiteral("Mixed throughput")},
+        {QStringLiteral("mixed.iops"), QStringLiteral("Mixed IOPS")},
+        {QStringLiteral("latency.p50"), QStringLiteral("p50 latency")},
+        {QStringLiteral("latency.p99"), QStringLiteral("p99 latency")},
+        {QStringLiteral("latency.p999"), QStringLiteral("p99.9 latency")},
+        {QStringLiteral("wear.write_gb"), QStringLiteral("Data written")},
+        {QStringLiteral("target.kind"), QStringLiteral("Drive kind")},
+        {QStringLiteral("gpu.name"), QStringLiteral("GPU")},
+        {QStringLiteral("classify.imgs"), QStringLiteral("Classification throughput")},
+        {QStringLiteral("detect.imgs"), QStringLiteral("Detection throughput")},
+        {QStringLiteral("llm.tps"), QStringLiteral("Generation throughput")},
     };
-    const auto text = [](TestResult &t, const char *key, const QString &v) {
-        t.metrics.append({QLatin1String(key), {}, QLatin1String(key), v, {}, Direction::Neutral, false});
+    const auto labelOf = [](const char *key) { return labels.value(QLatin1String(key), QLatin1String(key)); };
+    const auto num = [labelOf](TestResult &t, const char *key, double v, const char *unit, bool headline = false) {
+        t.metrics.append({QLatin1String(key), {}, labelOf(key), v, QLatin1String(unit), Direction::HigherIsBetter, headline});
+    };
+    const auto text = [labelOf](TestResult &t, const char *key, const QString &v) {
+        t.metrics.append({QLatin1String(key), {}, labelOf(key), v, {}, Direction::Neutral, false});
     };
     const auto make = [&](double factor, bool full) {
         RunRecord r;

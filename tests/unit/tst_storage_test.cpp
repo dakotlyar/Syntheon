@@ -232,6 +232,9 @@ private slots:
         ctx.setSystem(snapshotWithDrive(dir.path(), 1'000'000'000'000ll, QStringLiteral("tmpfs"), QStringLiteral("SSD")));
         const OptionValues o{{QStringLiteral("drive"), dir.path()}, {QStringLiteral("file_size"), QStringLiteral("1g")}};
         const TestResult r = t.run(ctx, o);
+        // Every metric has its own label, never its key ("int.rate"): Compare and the pages show labels.
+        for (const Metric &m : r.metrics)
+            QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
 
         // All six sub-results ran Ok (or, if the fixture fs refused O_DIRECT,
         // the whole run is NotAvailable — the tolerent tmpfs case).

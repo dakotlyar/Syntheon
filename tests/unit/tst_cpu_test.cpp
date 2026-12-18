@@ -277,6 +277,9 @@ private slots:
         FakeRunContext ctx;
         const auto start = Clock::now();
         const TestResult r = t.run(ctx, {});
+        // Every metric has its own label, never its key ("int.rate"): Compare and the pages show labels.
+        for (const Metric &m : r.metrics)
+            QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
         qInfo("whole run at 1%%: %.1f s", std::chrono::duration<double>(Clock::now() - start).count());
         QVERIFY2(r.status == Status::Ok, qPrintable(r.statusReason + QStringLiteral("\n") + ctx.allLogs()));
         for (const char *key : kScoredKeys) {

@@ -315,11 +315,9 @@ QString AppController::systemSummary() const
 {
     if (!m_infoReady)
         return {};
-    const double gib = double(m_info.memory.totalBytes) / (1024.0 * 1024 * 1024);
-    return QStringLiteral("%1 · %2 · %3 GB RAM · %4")
-        .arg(m_info.machineLabel(), m_info.cpu.name)
-        .arg(gib, 0, 'f', 1)
-        .arg(m_info.os.name);
+    const QString cpu = sb::machineTitle(m_info.toJson());
+    return QStringLiteral("%1 · %2 · %3 RAM · %4")
+        .arg(m_info.machineLabel(), cpu.isEmpty() ? m_info.cpu.name : cpu, memorySizeText(m_info.toJson()), m_info.os.name);
 }
 
 QStringList AppController::memoryModules() const
@@ -386,9 +384,18 @@ QVariantList AppController::systemRows() const
     if (i.cpu.performanceCores > 0 && i.cpu.efficiencyCores > 0)
         shape << tr("%1 performance + %2 efficiency").arg(i.cpu.performanceCores).arg(i.cpu.efficiencyCores);
     // No "up to N GHz": Windows only gives the base clock, so the top clock would be missing there (design §8, item 1).
-    out << infoRow(tr("Processor"), shape.isEmpty() ? i.cpu.name : i.cpu.name + QStringLiteral(", ") + shape.join(QStringLiteral(", ")));
+    // The tidy name (as the Test page shows it); what the PC reported goes on a smaller line when it differs.
+    const QString cpuTidy = sb::machineTitle(m_info.toJson());
+    if (cpuTidy.isEmpty() || cpuTidy == i.cpu.name) {
+        out << infoRow(tr("Processor"), shape.isEmpty() ? i.cpu.name : i.cpu.name + QStringLiteral(", ") + shape.join(QStringLiteral(", ")));
+    } else {
+        QStringList parts = shape;
+        parts << tr("reported as %1").arg(i.cpu.name);
+        out << infoRow(tr("Processor"), cpuTidy + QStringLiteral(", ") + parts.join(QStringLiteral(", ")));
+    }
 
-    QString mem = gibText(i.memory.totalBytes);
+    const QString memSize = memorySizeText(m_info.toJson());  // the same size the Test page shows
+    QString mem = memSize.isEmpty() ? gibText(i.memory.totalBytes) : memSize;
     if (i.memory.modulesKnown && !i.memory.modules.isEmpty()) {
         const MemoryModule &m = i.memory.modules.first();
         QStringList d;
@@ -410,11 +417,14 @@ QVariantList AppController::systemRows() const
 
     QStringList gpus;
     for (const GpuInfo &g : i.gpus) {
-        QString t = g.name;
+        const QString tidy = tidyHardwareName(g.name);
+        QString t = tidy;
         if (g.vramBytes > 0)
             t += QStringLiteral(" (%1)").arg(gibText(g.vramBytes));
         if (!g.driverVersion.isEmpty())
             t += QStringLiteral(", ") + g.driverVersion;
+        if (tidy != g.name)
+            t += QStringLiteral(", ") + tr("reported as %1").arg(g.name);
         gpus << t;
     }
     out << infoRow(tr("Graphics"), gpus.isEmpty() ? tr("None found") : gpus.join(QLatin1Char('\n')));
@@ -435,7 +445,12 @@ QVariantList AppController::systemRows() const
     if (!i.os.session.isEmpty())
         os += QStringLiteral(", ") + i.os.session;
     out << infoRow(tr("Operating system"), os);
-    out << infoRow(tr("Syntheon"), QStringLiteral("%1 (%2, Qt %3)").arg(version(), i.cpu.arch, i.app.qtVersion));
+    QStringList build;  // only what is known: no empty "(, Qt )"
+    if (!i.cpu.arch.isEmpty())
+        build << i.cpu.arch;
+    if (!i.app.qtVersion.isEmpty())
+        build << QStringLiteral("Qt %1").arg(i.app.qtVersion);
+    out << infoRow(tr("Syntheon"), build.isEmpty() ? version() : QStringLiteral("%1 (%2)").arg(version(), build.join(QStringLiteral(", "))));
     return out;
 }
 

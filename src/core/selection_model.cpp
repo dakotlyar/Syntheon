@@ -2,6 +2,7 @@
 #include "core/selection_model.h"
 
 #include "core/registry.h"
+#include "core/units.h"
 
 namespace sb {
 
@@ -46,7 +47,7 @@ QVariant SelectionModel::data(const QModelIndex &index, int role) const
     case AvailableRole:
         return available(r);
     case UnavailableReasonRole:
-        return available(r) ? QString() : r.availability.reason;
+        return available(r) ? QString() : Units::sentenceCase(r.availability.reason);
     case ComingLaterRole:
         return r.info.comingLater;
     case LockedRole:

@@ -133,6 +133,9 @@ TestCase {
             compare(times[i].mapToItem(c, 0, 0).y, t0)
         }
         compare(allNamed(c, "runOverline").map(o => o.text), ["Baseline", "Run 2", "Run 3"])
+        // The overall has no change at all, in any column.
+        for (const cell of Compare.scoreRows.filter(r => r.overall)[0].cells)
+            compare(cell.changeText, "")
         // The overall row is first, then the tests in order.
         compare(allNamed(c, "rowName").map(r => r.text).slice(0, 2), ["Overall", "CPU"])
         const changes = allNamed(c, "changeText").map(t => t.text)
@@ -173,7 +176,52 @@ TestCase {
         tick()
         compare(Compare.runs[1].overline, "Baseline")
         compare(Compare.runs[0].overline, "This run")
+        // One name for the run, on its card and in the table header: "This run" (never "Run 2").
+        compare(findChild(c, "ringCard-this") !== null, true)
+        compare(Compare.runs[0].overline, "This run")
         compare(allNamed(c, "ringTitle").length, 2)
+    }
+
+    // Where the scoring changed there is no difference at all: not on the score, not on the measurements behind it.
+    function test_3f_scoringChangedShowsNoDifference() {
+        const c = createTemporaryObject(compareComponent, test)
+        const m = (v) => [{ key: "int.rate", label: "Integer", value: v, unit: "MOps/s" }]
+        const old = Fixtures.saveRun([{ id: "cpu", score: 1000, testVersion: 1, metrics: m(100) }, { id: "ram", score: 500 }], 1, 200, "scoring pc")
+        const now = Fixtures.saveRun([{ id: "cpu", score: 1000, testVersion: 2, metrics: m(100) }, { id: "ram", score: 550 }], 1, 100, "scoring pc")
+        compare(Compare.setRuns([now, old]), true)
+        tick()
+        const cpu = Compare.scoreRows.filter(r => r.testId === "cpu")[0]
+        compare(cpu.cells[1].scoringChanged, true)
+        compare(cpu.cells[1].changeText, "")  // not "0%"
+        compare(cpu.cells[1].direction, "none")
+        const ram = Compare.scoreRows.filter(r => r.testId === "ram")[0]
+        compare(ram.cells[1].changeText, "-9%")  // an unchanged scoring still compares
+        compare(Compare.rawRows[0].cells[1].scoringChanged, true)
+        compare(Compare.rawRows[0].cells[1].changeText, "")
+        verify(findChild(c, "scoringNotice").visible)
+    }
+
+    function metricRuns(scoringV) {
+        const m = (key, label, v) => ({ key: key, label: label, value: v, unit: "MOps/s" })
+        const a = Fixtures.saveRun([{ id: "cpu", score: 1000, metrics: [m("int.rate", "Integer", 100), m("odd.key", "odd.key", 5), m("empty.label", "", 7)] }], 1, 200, "metric pc")
+        const b = Fixtures.saveRun([{ id: "cpu", score: 1100, metrics: [m("int.rate", "Integer", 120), m("odd.key", "odd.key", 6), m("empty.label", "", 8)] }], 1, 100, "metric pc")
+        return [b, a]
+    }
+
+    // No measurement is shown under its key: its stored label, or the key in words when a label is missing.
+    function test_3e_noMeasurementIsShownUnderItsKey() {
+        const c = createTemporaryObject(compareComponent, test)
+        compare(Compare.setRuns(metricRuns()), true)
+        tick()
+        compare(Compare.rawRows.length, 3)
+        for (const row of Compare.rawRows) {
+            verify(row.label !== row.key, row.key)
+            verify(row.label.length > 0)
+        }
+        compare(Compare.rawRows[0].label, "Integer")
+        compare(Compare.rawRows[1].label, "Odd key")
+        compare(Compare.rawRows[2].label, "Empty label")
+        compare(allNamed(c, "rawName").map(t => t.text).indexOf("int.rate"), -1)
     }
 
     // Measurements are named in plain words with the stored name beside them.

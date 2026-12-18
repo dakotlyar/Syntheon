@@ -345,7 +345,7 @@ ScreenFrame {
         tone: "warn"
         title: Compare.scoringChangedTests.length === 1 ? qsTr("%1 scoring changed between these runs").arg(Compare.scoringChangedTests[0])
                                                         : qsTr("Scoring changed between these runs: %1").arg(Compare.scoringChangedTests.join(", "))
-        text: qsTr("Those scores can't be compared with the others. Their measurements still can.")
+        text: qsTr("Those scores, and the measurements behind them, can't be compared with the others.")
     }
 
     // --- raw metrics for one test ---

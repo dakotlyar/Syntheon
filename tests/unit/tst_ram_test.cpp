@@ -436,6 +436,9 @@ private slots:
         tests::RamTest t;
         FakeRunContext ctx;
         const TestResult r = t.run(ctx, {});
+        // Every metric has its own label, never its key ("int.rate"): Compare and the pages show labels.
+        for (const Metric &m : r.metrics)
+            QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
         const SubResult *loaded = nullptr;
         for (const SubResult &s : r.subResults) {
             if (s.id == QLatin1StringView("loaded"))

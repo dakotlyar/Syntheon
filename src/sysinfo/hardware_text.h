@@ -28,6 +28,9 @@ QString machineSubtitle(const QJsonObject &snapshotData);
 // (the Drive option's value), for gpu the GPU's name. Empty when not known.
 QString hardwareText(const QString &testId, const QJsonObject &snapshotData, const QString &pick = {});
 
+// The memory's size by the one rule the Test page uses: the modules' sum when they are known, else the total ("32 GB", "31.5 GB").
+QString memorySizeText(const QJsonObject &snapshotData);
+
 // "1 TB", "512 GB", "31.5 GB" (decimal units, as drives and memory are sold).
 QString sizeText(double bytes);
 

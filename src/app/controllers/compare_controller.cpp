@@ -194,7 +194,8 @@ void CompareController::rebuild()
             {QStringLiteral("status"), ResultsController::statusLabelFor(r.status)},
             {QStringLiteral("baseline"), i == m_baseline},
             // "Baseline", "This run" (the newest) or "Run 3": what the header says above the machine.
-            {QStringLiteral("overline"), i == m_baseline ? tr("Baseline") : i == 0 ? tr("This run") : tr("Run %1").arg(i + 1)},
+            {QStringLiteral("overline"), i == m_baseline ? tr("Baseline")
+                                         : (i == 0 || m_runs.size() == 2) ? tr("This run") : tr("Run %1").arg(i + 1)},
             {QStringLiteral("title"), r.system.machineLabel.isEmpty() ? ResultsController::formatDate(r.startedAt)
                                                                        : r.system.machineLabel.section(QStringLiteral(" · "), 0, 0)},
             {QStringLiteral("overallText"), r.overall ? Units::format(*r.overall, QStringLiteral("points"), false) : QStringLiteral("—")},
@@ -241,7 +242,9 @@ void CompareController::rebuild()
                 rowChanged = true;
             }
             // Only two results that both ended Ok are compared; a Partial or stopped one says nothing (as on Results).
-            if (i != m_baseline && t && b && t->status == Status::Ok && b->status == Status::Ok && t->score && b->score && *b->score != 0) {
+            // And none where the scoring changed: those two scores were made differently, so a percentage would be a made-up one.
+            if (i != m_baseline && t && b && t->status == Status::Ok && b->status == Status::Ok && t->score && b->score && *b->score != 0
+                && !cell.value(QStringLiteral("scoringChanged")).toBool()) {
                 const double pct = (*t->score - *b->score) / *b->score * 100.0;
                 if (std::isfinite(pct)) {
                     cell.insert(QStringLiteral("changeText"), changeText(pct, false));
@@ -270,7 +273,6 @@ void CompareController::rebuild()
             if (r.overall)
                 maxOverall = std::max(maxOverall, *r.overall);
         }
-        const RunRecord &baseRun = m_runs[m_baseline];
         for (int i = 0; i < m_runs.size(); ++i) {
             const RunRecord &r = m_runs[i];
             QVariantMap cell{{QStringLiteral("text"), r.overall ? Units::format(*r.overall, QStringLiteral("points"), false) : QStringLiteral("—")},
@@ -279,16 +281,7 @@ void CompareController::rebuild()
                              {QStringLiteral("direction"), QStringLiteral("none")},
                              {QStringLiteral("scoringChanged"), false},
                              {QStringLiteral("partial"), isPartialRun(r.status) && r.overall.has_value()}};
-            // A partial overall isn't comparable to a full one: no change % at
-            // all (not a big red -63%), just the marker.
-            const bool partialPair = isPartialRun(r.status) || isPartialRun(baseRun.status);
-            if (i != m_baseline && r.overall && baseRun.overall && *baseRun.overall != 0 && !partialPair) {
-                const double pct = (*r.overall - *baseRun.overall) / *baseRun.overall * 100.0;
-                if (std::isfinite(pct)) {
-                    cell.insert(QStringLiteral("changeText"), changeText(pct, false));
-                    cell.insert(QStringLiteral("direction"), dir(pct, false, false));
-                }
-            }
+            // The overall score has no change: it depends on which tests ran (design §8, item 9).
             cells.append(cell);
             bars.append(r.overall && maxOverall > 0 ? *r.overall / maxOverall : 0.0);
         }
@@ -377,11 +370,12 @@ void CompareController::rebuildRaw()
                 // D6 (Phase 1; kept 2026-10-19): raw metrics are still
                 // compared across a test or formula version change, with the
                 // "scoring changed" marker beside the %. Text rows get neither.
-                if (t && base && (t->testVersion != base->testVersion || t->formulaVersion != base->formulaVersion))
+                const bool changed = t && base && (t->testVersion != base->testVersion || t->formulaVersion != base->formulaVersion);
+                if (changed)
                     cell.insert(QStringLiteral("scoringChanged"), true);
                 const double b = std::get<double>(bm->value);
                 const double pct = (std::get<double>(m->value) - b) / std::fabs(b) * 100.0;
-                if (std::isfinite(pct)) {  // a NaN metric gets no change %
+                if (std::isfinite(pct) && !changed) {  // a NaN metric gets no change %; neither does one measured under another scoring
                     cell.insert(QStringLiteral("changeText"), changeText(pct, lower));
                     cell.insert(QStringLiteral("direction"), dir(pct, lower, neutral));
                 }
@@ -389,8 +383,8 @@ void CompareController::rebuildRaw()
             cells.append(cell);
         }
         // The plain name first, the stored one beside it (display only).
-        const PlainName plain = plainMeasurementName(proto->label);
-        m_rawRows.append(QVariantMap{{QStringLiteral("label"), plain.plain}, {QStringLiteral("technical"), plain.technical}, {QStringLiteral("cells"), cells}});
+        const PlainName plain = plainMeasurementName(metricDisplayName(proto->label, proto->key));
+        m_rawRows.append(QVariantMap{{QStringLiteral("key"), proto->key}, {QStringLiteral("label"), plain.plain}, {QStringLiteral("technical"), plain.technical}, {QStringLiteral("cells"), cells}});
     }
 }
 

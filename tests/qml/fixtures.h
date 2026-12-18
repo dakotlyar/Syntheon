@@ -171,12 +171,17 @@ public:
             sb::TestResult t;
             t.testId = m.value("id").toString();
             t.status = sb::Status(m.value("status", int(sb::Status::Ok)).toInt());
-            t.testVersion = 1;
+            t.testVersion = m.value("testVersion", 1).toInt();
             t.formulaVersion = 1;
             if (const double score = m.value("score", -1).toDouble(); score >= 0) {
                 t.score = score;
                 if (t.testId != QLatin1String("battery"))
                     sum += score;
+            }
+            for (const QVariant &mv : m.value("metrics").toList()) {  // [{key, label, value, unit}]
+                const QVariantMap mm = mv.toMap();
+                t.metrics.append({mm.value("key").toString(), {}, mm.value("label").toString(), mm.value("value").toDouble(), mm.value("unit").toString(),
+                                  sb::Direction::HigherIsBetter, false});
             }
             if (!m.value("reason").toString().isEmpty())
                 t.statusReason = m.value("reason").toString();
