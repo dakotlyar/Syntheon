@@ -72,6 +72,7 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root);
 // permission check with `security` (TrustedInstaller trusted for this check only); null `security` (tests with no
 // fake) skips the check. `refused` gets one line for each candidate that was found but refused.
 class SecurityHost;
+bool findRyzenAiWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused);
 bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused);
 
 // What the OS needs before a runtime can matter (Phase 4d §4.5, Linux only; None elsewhere): Intel's user-space

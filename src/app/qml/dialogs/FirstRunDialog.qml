@@ -97,8 +97,11 @@ SbDialog {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     kind: "small"
-                    text: qsTr("To test the NPU, Syntheon needs %1's runtime. It downloads it from %1's own site (%2), checks it, and installs it %3.")
-                          .arg(NpuSetup.vendorName).arg(NpuSetup.runtimeSizeText).arg(NpuSetup.whereText)
+                    text: NpuSetup.runtimeState === "vcmissing"
+                          ? qsTr("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't. Syntheon downloads it from Microsoft (%2), checks it, and installs it.")
+                                .arg(NpuSetup.vendorName).arg(NpuSetup.runtimeSizeText)
+                          : qsTr("To test the NPU, Syntheon needs %1's runtime. It downloads it from %1's own site (%2), checks it, and installs it %3.")
+                                .arg(NpuSetup.vendorName).arg(NpuSetup.runtimeSizeText).arg(NpuSetup.whereText)
                 }
                 SbCheck {
                     objectName: "includeModels"

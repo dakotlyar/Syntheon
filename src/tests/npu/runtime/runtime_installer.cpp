@@ -6,6 +6,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QLoggingCategory>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
@@ -18,6 +19,8 @@
 #include <utility>
 
 namespace sb::npu {
+
+Q_LOGGING_CATEGORY(lcCleanStale, "syntheon.npu.runtime")
 
 namespace {
 
@@ -596,8 +599,18 @@ RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, b
 void cleanStaleRuntimeFolders(const QString &root)
 {
     const QString runtimes = runtimesRoot(root);
-    if (isLink(runtimes))
+    // Only in folders that are what they should be: not a link, and (Windows) with the administrator-only permissions.
+    // Otherwise someone else's folder could be what gets emptied or renamed.
+    if (isLink(syntheonBase(root)) || isLink(runtimes))
         return;
+    SecurityHost *security = securityHostForTest() ? securityHostForTest() : (root.isEmpty() ? systemSecurityHost() : nullptr);
+    if (security && QFileInfo::exists(runtimes)) {
+        const QString why = verifyFolderChain(*security, syntheonBase(root), runtimes, 2);
+        if (!why.isEmpty()) {
+            qCWarning(lcCleanStale).noquote() << "Not cleaning up the runtimes folder:" << why;
+            return;
+        }
+    }
     for (const QFileInfo &fi : QDir(runtimes).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
         const QString n = fi.fileName();
         if (n.startsWith(QStringLiteral(".staging-")) || n.startsWith(QStringLiteral(".vc-")))

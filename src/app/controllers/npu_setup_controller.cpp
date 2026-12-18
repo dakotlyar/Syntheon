@@ -314,6 +314,10 @@ QString NpuSetupController::installLabel() const
 QString NpuSetupController::runtimeSizeText() const
 {
     const RuntimePin *p = pin();
+    if (p && m_state == QLatin1String("vcmissing")) {   // only that one step is left
+        const VcRedistPin *vc = vcRedistPinFor(p->arch);
+        return vc ? mbText(vc->size) : QString();
+    }
     return p ? mbText(p->downloadBytes()) : QString();
 }
 
@@ -374,7 +378,7 @@ QString NpuSetupController::noticeText() const
     if (m_state == QLatin1String("windriver"))
         return QStringLiteral("The NPU's driver isn't installed. Get it through Windows Update or from your PC maker.");
     if (m_state == QLatin1String("vcmissing"))
-        return QStringLiteral("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't. Installing it takes one administrator prompt.").arg(vendorName());
+        return QStringLiteral("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't.").arg(vendorName());
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Add your account to the render group, then sign out and back in.");
     if (m_state == QLatin1String("damaged"))
@@ -515,7 +519,7 @@ QString NpuSetupController::runtimeInfo() const
     if (m_state == QLatin1String("other"))
         return m_foundVersion.isEmpty() ? QStringLiteral("Found on this PC; scores were set with %1").arg(p->version)
                                         : QStringLiteral("Version %1 found on this PC; scores were set with %2").arg(m_foundVersion, p->version);
-    return QStringLiteral("%1 to download").arg(mbText(p->downloadBytes()));
+    return QStringLiteral("%1 to download").arg(runtimeSizeText());
 }
 
 QString NpuSetupController::whereText() const

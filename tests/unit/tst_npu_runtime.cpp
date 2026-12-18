@@ -1458,6 +1458,111 @@ private slots:
 #endif
     }
 
+    // A folder whose permissions are wrong: nothing in the runtimes folder is touched (cleanup only runs in folders that are right).
+    void staleCleanupSkipsAFolderWithTheWrongPermissions()
+    {
+        const QString runtimes = runtimesRoot(m_root->path());
+        QVERIFY(QDir().mkpath(runtimes + QStringLiteral("/.vc-abc")));
+        QVERIFY(QDir().mkpath(runtimes + QStringLiteral("/intel/a-1.old")));
+        FakeSecurity sec;
+        SecurityInfo open = FakeSecurity::good(true);
+        open.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true, false});
+        sec.info.insert(runtimes, open);
+        setSecurityHostForTest(&sec);
+        const auto restore = qScopeGuard([] { setSecurityHostForTest(nullptr); });
+        cleanStaleRuntimeFolders(m_root->path());
+        QVERIFY(QFileInfo::exists(runtimes + QStringLiteral("/.vc-abc")));
+        QVERIFY(QFileInfo::exists(runtimes + QStringLiteral("/intel/a-1.old")));
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/intel/a-1")));
+        sec.info.insert(runtimes, FakeSecurity::good(true));   // right again: it cleans
+        sec.info.insert(QDir::cleanPath(syntheonBase(m_root->path())), FakeSecurity::good(true));
+        cleanStaleRuntimeFolders(m_root->path());
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/.vc-abc")));
+    }
+
+    // A link in place of Syntheon's own folder: nothing is cleaned.
+    void staleCleanupSkipsALinkedBaseFolder()
+    {
+        QTemporaryDir elsewhere;
+        QVERIFY(QDir().mkpath(elsewhere.path() + QStringLiteral("/runtimes/.vc-abc")));
+        const QString base = syntheonBase(m_root->path());
+        QVERIFY(QDir().mkpath(QFileInfo(base).absolutePath()));
+        if (!sb::testing::makeDirLink(elsewhere.path(), base))
+            QSKIP("can't make a link here");
+        cleanStaleRuntimeFolders(m_root->path());
+        QVERIFY(QFileInfo::exists(elsewhere.path() + QStringLiteral("/runtimes/.vc-abc")));
+    }
+
+    // A Ryzen AI under Program Files: used only with a passing chain; RYZEN_AI_INSTALLATION_PATH is never read.
+    void onlyAProgramFilesRyzenAiWithAPassingChainIsUsedOnWindows()
+    {
+        QTemporaryDir root, user;
+        const QString pf = root.path() + QStringLiteral("/Program Files");
+        const QString dep = pf + QStringLiteral("/RyzenAI/ryzen-ai-1.6.0/deployment");
+        for (const QString &d : {dep, user.path() + QStringLiteral("/ryzen/deployment")}) {
+            QVERIFY(QDir().mkpath(d));
+            for (const char *n : {"onnxruntime.dll", "vitisai_ep.dll"}) {
+                QFile file(d + QLatin1Char('/') + QLatin1String(n));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+            }
+        }
+        qputenv("RYZEN_AI_INSTALLATION_PATH", (user.path() + QStringLiteral("/ryzen")).toUtf8());
+        const auto restore = qScopeGuard([] { qunsetenv("RYZEN_AI_INSTALLATION_PATH"); });
+        const QStringList chain = {pf + QStringLiteral("/RyzenAI"), pf + QStringLiteral("/RyzenAI/ryzen-ai-1.6.0"), dep};
+        const auto makeGood = [] {
+            SecurityInfo i = FakeSecurity::good(false);
+            i.aces.append({QStringLiteral("S-1-3-0"), 0x10000000, true, true});
+            return i;
+        };
+        FakeSecurity sec;
+        for (const QString &c : chain)
+            sec.info.insert(c, makeGood());
+        QString dir;
+        QStringList refused;
+        QVERIFY(findRyzenAiWindows(root.path(), &sec, &dir, &refused));
+        QCOMPARE(dir, dep);
+        SecurityInfo ti = makeGood();
+        ti.ownerSid = trustedInstallerSid();
+        sec.info.insert(chain.at(1), ti);
+        QVERIFY(findRyzenAiWindows(root.path(), &sec, &dir, &refused));
+        // Users can write: refused, logged in `refused`, not found (the environment variable's folder is not a way in).
+        SecurityInfo bad = makeGood();
+        bad.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true, false});
+        sec.info.insert(chain.at(2), bad);
+        dir.clear();
+        refused.clear();
+        QVERIFY(!findRyzenAiWindows(root.path(), &sec, &dir, &refused));
+        QVERIFY(dir.isEmpty());
+        QCOMPARE(refused.size(), 1);
+        QVERIFY(refused.first().contains(QLatin1StringView("is not used")));
+        // Real-Windows mode with an empty Program Files: nothing, whatever the variable points at.
+        QTemporaryDir emptyPf;
+        QVERIFY(findRyzenAiWindows(emptyPf.path(), &sec, &dir, nullptr) == false);
+    }
+
+    // A link anywhere from Program Files down to the runtime refuses it, however good the permissions read.
+    void aLinkOnTheWayDownFromProgramFilesIsRefused()
+    {
+        QTemporaryDir root, real;
+        const QString pf = root.path() + QStringLiteral("/Program Files");
+        const QString rel = QStringLiteral("/runtime/bin/intel64/Release");
+        const QString target = real.path() + QStringLiteral("/openvino_2025.3.0");
+        QVERIFY(QDir().mkpath(target + rel));
+        for (const char *n : {"openvino.dll", "openvino_c.dll", "openvino_intel_npu_plugin.dll"}) {
+            QFile file(target + rel + QLatin1Char('/') + QLatin1String(n));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(QDir().mkpath(pf + QStringLiteral("/Intel")));
+        if (!sb::testing::makeDirLink(target, pf + QStringLiteral("/Intel/openvino_2025.3.0")))
+            QSKIP("can't make a link here");
+        FakeSecurity sec;   // every folder reads as made right
+        QString dir;
+        QStringList refused;
+        QVERIFY(!findOpenVinoWindows(root.path(), &sec, &dir, &refused));
+        QCOMPARE(refused.size(), 1);
+        QVERIFY(refused.first().contains(QLatin1StringView("is a link")));
+    }
+
     // --- the table -------------------------------------------------------------------------------------------------
 
     void everyPinnedRuntimeIsWellFormed()

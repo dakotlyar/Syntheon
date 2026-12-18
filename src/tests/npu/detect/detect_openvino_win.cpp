@@ -14,6 +14,21 @@
 #include <QLoggingCategory>
 #include <QSet>
 
+#include "core/fs_util.h"
+
+#if defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <knownfolders.h>
+#include <objbase.h>
+#include <shlobj.h>
+#endif
+
 namespace sb::npu {
 
 Q_LOGGING_CATEGORY(lcDetectOpenVino, "syntheon.npu.detect")
@@ -25,10 +40,22 @@ bool fileExists(const QString &path)
     return !path.isEmpty() && QFileInfo::exists(path);
 }
 
-// "Program Files": %ProgramFiles% on real Windows, "<root>/Program Files" under the test seam.
+// "Program Files": asked of Windows itself on a real PC (an environment variable is the user's to change),
+// "<root>/Program Files" under the test seam.
 QString programFiles(const QString &root)
 {
-    return root.isEmpty() ? QDir::fromNativeSeparators(qEnvironmentVariable("ProgramFiles")) : root + QStringLiteral("/Program Files");
+    if (!root.isEmpty())
+        return root + QStringLiteral("/Program Files");
+#if defined(Q_OS_WIN)
+    PWSTR path = nullptr;
+    QString out;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, nullptr, &path)) && path)
+        out = QDir::fromNativeSeparators(QString::fromWCharArray(path));
+    CoTaskMemFree(path);
+    return out;
+#else
+    return {};
+#endif
 }
 
 // Subdirectories of `parent` starting with `prefix`, most specific (newest) first.
@@ -60,7 +87,11 @@ QString chainProblem(SecurityHost &security, const QString &pf, const QString &d
     QStringList chain;
     for (QString cur = QDir::cleanPath(dir); cur.size() > top.size() && cur.startsWith(top); cur = QFileInfo(cur).absolutePath())
         chain.prepend(cur);
+    if (fs::isLinkOrReparsePoint(top))
+        return QStringLiteral("%1 is a link").arg(top);
     for (const QString &folder : std::as_const(chain)) {
+        if (fs::isLinkOrReparsePoint(folder))
+            return QStringLiteral("%1 is a link").arg(folder);
         SecurityInfo info;
         QString err;
         if (!security.read(folder, &info, &err))
@@ -72,7 +103,39 @@ QString chainProblem(SecurityHost &security, const QString &pf, const QString &d
     return {};
 }
 
+// Accepts `candidate` (found under `pf`) if every folder from Program Files down passes; a refusal is logged and noted.
+bool acceptUnderProgramFiles(SecurityHost *security, const QString &pf, const QString &candidate, const QString &what, QStringList *refused)
+{
+    if (!security)
+        return true;
+    const QString why = chainProblem(*security, pf, candidate);
+    if (why.isEmpty())
+        return true;
+    const QString line = QStringLiteral("%1 at %2 is not used: %3").arg(what, candidate, why);
+    qCWarning(lcDetectOpenVino).noquote() << line;
+    if (refused)
+        refused->append(line);
+    return false;
+}
+
 } // namespace
+
+bool findRyzenAiWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused)
+{
+    const QString pf = programFiles(root);
+    if (pf.isEmpty())
+        return false;
+    for (const QString &ryzen : dirsWithPrefix(pf + QStringLiteral("/RyzenAI"), QStringLiteral("ryzen-ai-"))) {
+        const QString dep = ryzen + QStringLiteral("/deployment");
+        if (!fileExists(dep + QStringLiteral("/onnxruntime.dll")) || !fileExists(dep + QStringLiteral("/vitisai_ep.dll")))
+            continue;
+        if (!acceptUnderProgramFiles(security, pf, dep, QStringLiteral("Ryzen AI"), refused))
+            continue;
+        *dir = dep;
+        return true;
+    }
+    return false;
+}
 
 bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused)
 {
@@ -82,16 +145,8 @@ bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *d
         if (!hasDlls(candidate) || tried.contains(candidate))
             return false;
         tried.insert(candidate);
-        if (security) {
-            const QString why = chainProblem(*security, pf, candidate);
-            if (!why.isEmpty()) {
-                const QString line = QStringLiteral("OpenVINO at %1 is not used: %2").arg(candidate, why);
-                qCWarning(lcDetectOpenVino).noquote() << line;
-                if (refused)
-                    refused->append(line);
-                return false;
-            }
-        }
+        if (!acceptUnderProgramFiles(security, pf, candidate, QStringLiteral("OpenVINO"), refused))
+            return false;
         *dir = candidate;
         return true;
     };

@@ -578,6 +578,13 @@ private slots:
         QVERIFY(setup().noticeText().contains(QStringLiteral("Visual C++")));
         QCOMPARE(setup().noticePrimary(), QStringLiteral("Install"));
         QCOMPARE(setup().installLabel(), QStringLiteral("Install"));
+        // Only the Visual C++ download is left: its size, not the runtime's.
+        const VcRedistPin *vc = vcRedistPinFor(m_pins[0].arch);
+        QVERIFY(vc);
+        const QString vcMb = QStringLiteral("%1 MB").arg(std::max<qint64>(1, (vc->size + 500000) / 1000000));
+        QCOMPARE(setup().runtimeSizeText(), vcMb);
+        QCOMPARE(setup().runtimeInfo(), vcMb + QStringLiteral(" to download"));
+        QVERIFY(!setup().noticeText().contains(QStringLiteral("administrator")));
         QCOMPARE(setup().runtimeStateText(), QStringLiteral("Needs one more part"));
         QVERIFY(setup().canInstall());
         QVERIFY(setup().canRemove());
