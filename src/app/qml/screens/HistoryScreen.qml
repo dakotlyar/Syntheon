@@ -43,7 +43,7 @@ ScreenFrame {
                 text: qsTr("Every run is kept here until you clear them in Settings.")
                 kind: "small"
             }
-            SbButton { text: qsTr("Go to Run tests"); onClicked: AppController.section = "run" }
+            SbButton { text: qsTr("Go to Test"); onClicked: AppController.section = "run" }
         }
     }
 

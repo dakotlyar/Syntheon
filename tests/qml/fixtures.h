@@ -151,6 +151,41 @@ public:
         repo.saveRun(r);
         return r.uuid.toString(QUuid::WithoutBraces);
     }
+    // Saves a made-up run: tests = [{id, score (or -1 for none), status (sb::Status)}], at `minutesAgo`, on `machine`.
+    // Returns its uuid for Results.openRun().
+    Q_INVOKABLE QString saveRun(const QVariantList &tests, int status = int(sb::RunStatus::Completed), int minutesAgo = 0,
+                                const QString &machine = QStringLiteral("example pc"))
+    {
+        sb::RunRecord r;
+        r.uuid = QUuid::createUuid();
+        r.status = sb::RunStatus(status);
+        r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-60 * minutesAgo - 1200);
+        r.finishedAt = r.startedAt.addSecs(1200);
+        r.system.machineLabel = machine;
+        r.system.data = QJsonObject{{"cpu", QJsonObject{{"name", "Made-up(R) Core(TM) 9 9999X"}}}};
+        double sum = 0;
+        for (const QVariant &v : tests) {
+            const QVariantMap m = v.toMap();
+            sb::TestResult t;
+            t.testId = m.value("id").toString();
+            t.status = sb::Status(m.value("status", int(sb::Status::Ok)).toInt());
+            t.testVersion = 1;
+            t.formulaVersion = 1;
+            if (const double score = m.value("score", -1).toDouble(); score >= 0) {
+                t.score = score;
+                if (t.testId != QLatin1String("battery"))
+                    sum += score;
+            }
+            if (!m.value("reason").toString().isEmpty())
+                t.statusReason = m.value("reason").toString();
+            r.tests.append(t);
+        }
+        r.overall = r.tests.isEmpty() || sum == 0 ? std::nullopt : std::optional<double>(m_overrideOverall >= 0 ? m_overrideOverall : sum);
+        sb::RunRepository(storage->connection()).saveRun(r);
+        return r.uuid.toString(QUuid::WithoutBraces);
+    }
+    // The next saveRun() stores this overall instead of the sum (an older run whose total disagrees); -1 = the sum.
+    Q_INVOKABLE void overrideOverall(double v) { m_overrideOverall = v; }
     Q_INVOKABLE void realBusy() { run->setBusySamplerForTest(nullptr, nullptr); }
     Q_INVOKABLE void setPower(bool present, bool acOnline, double chargePct)
     {
@@ -222,5 +257,6 @@ private:
     std::vector<std::unique_ptr<sb::OptionValues>> m_values;
 
 private:
+    double m_overrideOverall = -1;
     double m_busyCpu = 3, m_busyDisk = -1, m_busyNow = 0;
 };

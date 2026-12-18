@@ -99,33 +99,42 @@ ColumnLayout {
         }
     }
 
-    // The charts, one per row (D28), each with the notes that explain it.
-    Repeater {
-        model: root.sections.charts
-        delegate: ColumnLayout {
-            id: chartEntry
-            required property var modelData
-            Layout.fillWidth: true
-            spacing: 8
-            Loader {
-                id: chartLoader
+    // The charts: two to a row from 1000 px of content, else one (D28, changed 2026-12-17), each with the notes that explain it.
+    GridLayout {
+        objectName: "chartGrid"
+        Layout.fillWidth: true
+        columns: root.width >= 1000 ? 2 : 1
+        columnSpacing: 16
+        rowSpacing: 16
+        Repeater {
+            model: root.sections.charts
+            delegate: ColumnLayout {
+                id: chartEntry
+                required property var modelData
                 Layout.fillWidth: true
-                sourceComponent: chart
-                Binding { target: chartLoader.item; property: "block"; value: chartEntry.modelData.block }
-                Binding {
-                    when: chartLoader.item !== null && chartLoader.item.hasOwnProperty("colorToken")
-                    target: chartLoader.item
-                    property: "colorToken"
-                    value: root.colorToken
-                }
-            }
-            Repeater {
-                model: chartEntry.modelData.notes
-                delegate: NoteBlock {
-                    required property var modelData
-                    objectName: "chartNote"
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 8
+                Loader {
+                    id: chartLoader
                     Layout.fillWidth: true
-                    block: modelData
+                    sourceComponent: chart
+                    Binding { target: chartLoader.item; property: "block"; value: chartEntry.modelData.block }
+                    Binding {
+                        when: chartLoader.item !== null && chartLoader.item.hasOwnProperty("colorToken")
+                        target: chartLoader.item
+                        property: "colorToken"
+                        value: root.colorToken
+                    }
+                }
+                Repeater {
+                    model: chartEntry.modelData.notes
+                    delegate: NoteBlock {
+                        required property var modelData
+                        objectName: "chartNote"
+                        Layout.fillWidth: true
+                        block: modelData
+                    }
                 }
             }
         }

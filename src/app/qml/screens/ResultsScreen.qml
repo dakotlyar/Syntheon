@@ -27,8 +27,10 @@ Item {
 
         ScreenFrame {
             id: summary
-            title: Results.title
-            subtitle: Results.subtitle
+            // The CPU's name from the run's own snapshot, and when, how long and on what power.
+            titleKind: Results.valid ? "hero" : "title"
+            title: Results.heading
+            subtitle: Results.meta
 
             actions: [
                 Pill {
@@ -45,24 +47,31 @@ Item {
                 }
             ]
 
-            Box {
+            // Nothing yet: an empty ring, and the way to the Test page.
+            ColumnLayout {
                 objectName: "emptyState"
                 visible: !Results.valid
                 Layout.fillWidth: true
-                implicitHeight: emptyCol.implicitHeight + 36
-                ColumnLayout {
-                    id: emptyCol
-                    anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 10
-                    SbText { text: qsTr("No results yet"); font.weight: Font.DemiBold }
-                    SbText {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        text: qsTr("Run some tests and their results appear here. Every run is saved in History.")
-                        kind: "small"
-                    }
-                    SbButton { text: qsTr("Go to Run tests"); onClicked: AppController.section = "run" }
+                Layout.topMargin: 40
+                spacing: 10
+                ScoreRing {
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 240
+                    ring: ({ kind: "nothing", arcs: [], center: "—", count: "", text: qsTr("No results yet") })
+                    overline: ""
+                }
+                SbText { Layout.alignment: Qt.AlignHCenter; text: qsTr("No results yet"); kind: "hero" }
+                SbText {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Run a few tests and your score will show here. Every run is saved in History.")
+                    kind: "small"
+                }
+                SbButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    primary: true
+                    large: true
+                    text: qsTr("Go to Test")
+                    onClicked: AppController.section = "run"
                 }
             }
 
@@ -84,40 +93,39 @@ Item {
                 columnSpacing: 16
                 rowSpacing: 16
 
-                // --- the overall dial ---
+                // --- the ring ---
                 Box {
                     objectName: "overallBox"
-                    Layout.preferredWidth: 240
+                    Layout.preferredWidth: Math.max(300, Math.min(420, Math.round(summary.width * 0.36)))
                     Layout.alignment: Qt.AlignTop
                     Layout.fillWidth: summary.width < 860
-                    implicitHeight: overallCol.implicitHeight + 36
+                    implicitHeight: overallCol.implicitHeight + 48
 
                     ColumnLayout {
                         id: overallCol
                         anchors.fill: parent
-                        anchors.margins: 18
-                        spacing: 2
-                        ScoreDial {
+                        anchors.margins: 24
+                        spacing: 8
+                        ScoreRing {
+                            id: ring
+                            objectName: "scoreRing"
                             Layout.alignment: Qt.AlignHCenter
-                            fraction: Results.scoredFraction
+                            Layout.preferredWidth: Math.min(320, overallCol.width)
+                            ring: Results.ring
                         }
+                        // The score as text (the ring's centre is decoration to a screen reader).
                         SbText {
                             objectName: "overallScore"
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: -38
+                            visible: false
                             text: Results.overallText
-                            kind: "display"
-                            font.family: Theme.dataFamily
-                            font.variableAxes: ({})
                         }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
                             spacing: 6
-                            SbText { text: qsTr("Overall score"); kind: "label" }
                             Pill {
                                 objectName: "partialMarker"
                                 visible: Results.overallPartial
-                                text: qsTr("partial")
+                                text: qsTr("Partial")
                                 tone: "warn"
                             }
                         }
@@ -125,95 +133,36 @@ Item {
                             objectName: "overallNote"
                             Layout.fillWidth: true
                             horizontalAlignment: Text.AlignHCenter
-                            text: Results.overallNote
+                            text: Results.overallPartial ? Results.overallNote : Results.ring.caption
                             kind: "small"
                             wrapMode: Text.WordWrap
+                        }
+                        SbButton {
+                            objectName: "compareWithAnother"
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 8
+                            visible: !Results.live
+                            text: qsTr("Compare with another run")
+                            // Only opens History with this run ticked: the other one is the user's pick.
+                            onClicked: {
+                                History.clearChecked()
+                                History.toggleChecked(Results.uuid)
+                                AppController.section = "history"
+                            }
                         }
                     }
                 }
 
                 // --- one row per test ---
-                Box {
+                ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
-                    implicitHeight: rowsCol.implicitHeight
-
-                    ColumnLayout {
-                        id: rowsCol
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        spacing: 0
-
-                        Repeater {
-                            model: Results.rows
-                            delegate: Item {
-                                id: srow
-                                required property var modelData
-                                required property int index
-                                objectName: "result-" + modelData.testId
-                                Layout.fillWidth: true
-                                implicitHeight: 52
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Button
-                                Accessible.name: qsTr("Open %1 details").arg(modelData.name)
-                                Keys.onReturnPressed: root.openDetail(modelData.testId)
-                                Keys.onSpacePressed: root.openDetail(modelData.testId)
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    color: hover.hovered ? Theme.sunk : "transparent"
-                                    border.color: Theme.brand
-                                    border.width: srow.activeFocus ? 2 : 0
-                                    // The first and last row follow the card's corners.
-                                    topLeftRadius: srow.index === 0 ? Theme.radiusCard : 0
-                                    topRightRadius: topLeftRadius
-                                    bottomLeftRadius: srow.index === Results.rows.length - 1 ? Theme.radiusCard : 0
-                                    bottomRightRadius: bottomLeftRadius
-                                }
-                                Rectangle {
-                                    visible: srow.index < Results.rows.length - 1
-                                    anchors.bottom: parent.bottom
-                                    width: parent.width; height: 1; color: Theme.line
-                                }
-                                HoverHandler { id: hover }
-                                TapHandler { onTapped: root.openDetail(srow.modelData.testId) }
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    spacing: 12
-                                    Swatch {
-                                        implicitHeight: 30
-                                        color: srow.modelData.na ? Theme.na : Theme.testColor(srow.modelData.colorToken)
-                                    }
-                                    SbText {
-                                        Layout.preferredWidth: 110
-                                        text: srow.modelData.name
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                        color: srow.modelData.na ? Theme.muted : Theme.ink
-                                    }
-                                    SbText {
-                                        objectName: "score"
-                                        Layout.preferredWidth: 72
-                                        horizontalAlignment: Text.AlignRight
-                                        text: srow.modelData.score
-                                        kind: "data"
-                                        font.pixelSize: 18
-                                        color: srow.modelData.na ? Theme.muted : Theme.ink
-                                    }
-                                    SbText {
-                                        Layout.fillWidth: true
-                                        text: srow.modelData.raw
-                                        kind: "data"
-                                        font.pixelSize: 12
-                                        color: Theme.muted
-                                        elide: Text.ElideRight
-                                    }
-                                    SbText { text: "›"; color: Theme.muted }
-                                }
-                            }
+                    spacing: 12
+                    Repeater {
+                        model: Results.rows
+                        delegate: ResultRow {
+                            Layout.fillWidth: true
+                            onOpened: root.openDetail(modelData.testId)
                         }
                     }
                 }

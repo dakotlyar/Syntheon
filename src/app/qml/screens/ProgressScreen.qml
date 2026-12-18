@@ -91,6 +91,13 @@ ScreenFrame {
               : ""
     }
 
+    // The ring of the run that just ended: Results holds it (a run finishing opens it there).
+    readonly property bool ringReady: !running && RunController.hasRun && Results.valid && Results.uuid === RunController.runUuid
+    Connections {
+        target: RunController
+        function onRunFinished() { Results.openCurrent() }
+    }
+
     // Dev hook SYNTHEON_GPU_MINIMIZE_MAIN=1: minimize the main window while held.
     Connections {
         target: RunController
@@ -157,6 +164,19 @@ ScreenFrame {
             Layout.alignment: Qt.AlignTop
             Layout.preferredHeight: Math.max(root.cardHeight, item ? (item as Item).implicitHeight : 0)
             sourceComponent: LiveCard { objectName: "liveCard" }
+        }
+        // After the run: the ring of what was measured, beside the list of tests.
+        Box {
+            objectName: "finishedRing"
+            visible: root.ringReady && !root.showLog
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredHeight: root.cardHeight
+            ScoreRing {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, parent.height - 40, 340)
+                ring: Results.ring
+            }
         }
         Loader {
             objectName: "logLoader"

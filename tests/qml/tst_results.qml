@@ -243,4 +243,127 @@ TestCase {
         tick()
         verify(!note.visible)
     }
+
+    // ---- the ring and the rows (design §5) ----
+    function ids(arcs) { return arcs.map(a => a.testId) }
+
+    function test_ringAllScoredAndItsDescription() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 3000 }, { id: "ram", score: 1000 }])), true)
+        tick()
+        compare(Results.ring.kind, "scored")
+        compare(ids(Results.ring.arcs), ["cpu", "ram"])
+        compare(Results.ring.count, "2 of 2 tests")
+        compare(Results.ring.center, "4,000")
+        verify(Results.ring.text.indexOf("Overall score 4,000, from 2 of 2 tests.") === 0)
+        const ring = findChild(screen, "scoreRing")
+        compare(ring.Accessible.name, Results.ring.text)
+        compare(findChild(ring, "ringCenter").text, "4,000")
+        verify(findChild(ring, "arc-cpu") !== null)
+        compare(Results.heading, "Made-up Core 9 9999X")  // the stored snapshot's CPU, tidied
+        verify(Results.meta.indexOf("Today") === 0 && Results.meta.indexOf("20 minutes") > 0)
+    }
+
+    function test_ringPartialStoppedRun() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 500 },
+            { id: "storage", score: -1, status: 3, reason: "The drive stopped responding." },
+            { id: "gpu", score: -1, status: 4 }], 2)), true)  // 2 = Stopped
+        tick()
+        compare(Results.ring.expected, 4)
+        compare(Results.ring.scored, 2)
+        compare(Results.ring.filled, 135)
+        verify(findChild(screen, "partialMarker").visible)
+        verify(Results.meta.indexOf("stopped by you") > 0)
+        // A row with no score says a word, and why.
+        const row = rowFor(screen, "storage")
+        compare(findChild(row, "score").text, "Error")
+        verify(findChild(row, "rowSecond").text.indexOf("drive stopped responding") >= 0)
+        verify(!findChild(row, "rowBar").visible)
+    }
+
+    function test_ringNothingScoredAndEmpty() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: -1, status: 3 }])), true)
+        tick()
+        compare(Results.ring.kind, "nothing")
+        compare(Results.ring.center, "—")
+        compare(Results.ring.caption, "No test gave a score")
+        compare(Results.ring.arcs.length, 0)
+    }
+
+    function test_ringBatteryRun() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "battery", score: 900 }])), true)
+        tick()
+        compare(Results.ring.kind, "battery")
+        compare(Results.ring.arcs.length, 0)
+        compare(Results.ring.caption, "Battery life isn't part of the overall score")
+    }
+
+    function test_ringGuardWhenTheTotalDisagrees() {
+        const screen = createTemporaryObject(screenComponent, test)
+        Fixtures.overrideOverall(5000)
+        const uuid = Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 500 }])
+        Fixtures.overrideOverall(-1)
+        compare(Results.openRun(uuid), true)
+        tick()
+        compare(Results.ring.neutral, true)
+        compare(Results.ring.arcs.length, 1)
+        compare(Results.ring.arcs[0].colorToken, "na")
+        verify(Results.ring.text.indexOf("%") < 0)  // no shares are claimed
+    }
+
+    function test_tinyShareKeepsItsTrueNumberInTheRow() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 5000 }, { id: "storage", score: 4 }])), true)
+        tick()
+        verify(Results.ring.arcs[1].sweep >= 3)
+        compare(findChild(rowFor(screen, "storage"), "score").text, "4.0")
+    }
+
+    // The placeholder's made-up points in an old run: a gray arc and the word "Sample".
+    function test_placeholderIsASampleWithAGrayArc() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ai", score: 772 }])), true)
+        tick()
+        const row = rowFor(screen, "ai")
+        verify(findChild(row, "sampleWord").visible)
+        compare(Results.ring.arcs[1].colorToken, "na")
+    }
+
+    // The change since the previous run: first result, then a sign, never for the overall.
+    function test_changeSincePreviousRun() {
+        const screen = createTemporaryObject(screenComponent, test)
+        const machine = "change test pc"
+        Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 1000 }], 2, 90, machine)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 1020 }, { id: "ram", score: 900 }], 2, 30, machine)), true)
+        tick()
+        compare(findChild(rowFor(screen, "cpu"), "change").text, "+2% vs last")
+        compare(findChild(rowFor(screen, "ram"), "change").text, "\u221210% vs last")
+        compare(Results.rows[0].changeKind, "muted")
+        compare(Results.rows[1].changeKind, "bad")
+        // The newest on another machine has nothing to compare with.
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 5000 }], 2, 0, "some other pc")), true)
+        tick()
+        compare(findChild(rowFor(screen, "cpu"), "change").text, "First result")
+        verify(findChild(screen, "overallNote").text.indexOf("vs last") < 0)
+    }
+
+    // The test page: the score, "weight N%" and the plain names first.
+    function test_testPageBreakdownSaysWeight() {
+        Fixtures.setStubScale(0.02)
+        runAndWait(["gpu"])
+        const screen = createTemporaryObject(screenComponent, test)
+        Results.openRun("")
+        Results.showDetail("gpu")
+        tick()
+        const card = findChild(screen, "scoreCard")
+        verify(card.visible)
+        verify(findChild(screen, "detailScore").text.length > 0)
+        compare(Results.detailBreakdown.length, 3)
+        verify(Results.detailBreakdown[0].weight.indexOf("weight ") === 0)
+        verify(findChild(screen, "breakdownCard").visible)
+        Results.closeDetail()
+    }
 }

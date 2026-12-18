@@ -85,7 +85,6 @@ qt_add_qml_module(syntheon_ui
         qml/components/SbButton.qml
         qml/components/SbCheck.qml
         qml/components/Segmented.qml
-        qml/components/ScoreDial.qml
         qml/components/LineChart.qml
         qml/components/ScreenFrame.qml
         qml/components/SbCombo.qml
@@ -99,6 +98,8 @@ qt_add_qml_module(syntheon_ui
         qml/test/RunBar.qml
         qml/test/OptionsSheet.qml
         qml/test/BusyDialog.qml
+        qml/components/ScoreRing.qml
+        qml/results/ResultRow.qml
         qml/running/RunSegments.qml
         qml/running/RunQueue.qml
         qml/running/LiveCard.qml
