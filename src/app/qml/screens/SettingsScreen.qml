@@ -21,6 +21,7 @@ ScreenFrame {
     property string message           // result of the last location change
     property bool messageIsError: false
     property bool confirmingClear: false
+    property string addressError
 
     function showMessage(text, error) {
         message = text
@@ -47,6 +48,20 @@ ScreenFrame {
     }
 
     LicensesDialog { id: licensesDialog; objectName: "licensesDialog" }
+
+    // The NPU rows read what is on disk when the page opens.
+    onVisibleChanged: if (visible) NpuPack.refresh()
+    Component.onCompleted: NpuPack.refresh()
+
+    // Locked while a test runs or the models download (the files are in use).
+    Notice {
+        objectName: "npuLockedNotice"
+        visible: NpuPack.available && NpuPack.locked
+        Layout.fillWidth: true
+        tone: ""
+        title: NpuPack.lockedReason
+        text: qsTr("The NPU settings are locked until it finishes.")
+    }
 
     FolderDialog {
         id: picker
@@ -226,7 +241,98 @@ ScreenFrame {
             }
             }
 
-            // The NPU setup row joins here in phase 4d (the runtime and models, check files, remove, where to download from).
+            // --- NPU models and where they come from (the runtime row joins in 4d batch 4) ---
+            SettingsRow {
+                objectName: "npuModelsRow"
+                visible: NpuPack.available
+                narrow: root.width < 640
+                label: qsTr("NPU models")
+                hint: qsTr("Downloaded once, the first time you run the NPU test")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    SbText { objectName: "npuModelsName"; text: NpuPack.modelsName }
+                    SbText {
+                        objectName: "npuModelsState"
+                        text: NpuPack.modelsState === "ready" ? qsTr("Ready") : NpuPack.modelsState === "checking" ? qsTr("Checking…") : qsTr("Not downloaded")
+                        color: NpuPack.modelsState === "ready" ? Theme.good : Theme.muted
+                        kind: "caption"
+                        font.weight: Font.DemiBold
+                    }
+                    SbText { objectName: "npuModelsInfo"; text: NpuPack.modelsInfo; kind: "caption"; font.features: Theme.tabularFigures }
+                }
+                RowLayout {
+                    spacing: 8
+                    SbButton {
+                        objectName: "npuCheckFiles"
+                        text: qsTr("Check files")
+                        enabled: !NpuPack.locked && NpuPack.modelsState === "ready"
+                        onClicked: NpuPack.checkFiles()
+                    }
+                    SbButton {
+                        objectName: "npuRemoveModels"
+                        text: qsTr("Remove")
+                        danger: true
+                        enabled: !NpuPack.locked && NpuPack.modelsState === "ready"
+                        onClicked: NpuPack.removeModels()
+                    }
+                }
+                SbText {
+                    objectName: "npuModelsMessage"
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: NpuPack.modelsMessage
+                }
+            }
+            SettingsRow {
+                objectName: "npuAddressRow"
+                visible: NpuPack.available
+                narrow: root.width < 640
+                label: qsTr("Download address")
+                hint: qsTr("Where the models come from")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    SbField {
+                        id: addressField
+                        objectName: "npuAddress"
+                        Layout.fillWidth: true
+                        enabled: !NpuPack.locked
+                        opacity: enabled ? 1 : 0.5
+                        text: NpuPack.address
+                        placeholderText: NpuPack.addressShown
+                        Accessible.name: qsTr("Download address")
+                        onEditingFinished: root.addressError = NpuPack.setAddress(text)
+                        Connections {
+                            target: NpuPack
+                            function onAddressChanged() { addressField.text = NpuPack.address }
+                        }
+                    }
+                    SbButton {
+                        objectName: "npuAddressReset"
+                        text: qsTr("Reset")
+                        enabled: !NpuPack.locked && NpuPack.address.length > 0
+                        onClicked: { root.addressError = ""; NpuPack.resetAddress() }
+                    }
+                }
+                SbText {
+                    objectName: "npuAddressError"
+                    visible: root.addressError.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    color: Theme.bad
+                    text: root.addressError
+                }
+                SbText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: qsTr("Empty means Syntheon on GitHub. Use another address if you keep your own copy, for example on a network without internet.")
+                }
+            }
 
             // --- Licenses (D11) ---
             SettingsRow {

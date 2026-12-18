@@ -106,6 +106,7 @@ qt_add_qml_module(syntheon_ui
         qml/running/RunSegments.qml
         qml/running/RunQueue.qml
         qml/running/LiveCard.qml
+        qml/running/DownloadCard.qml
         qml/running/RunLog.qml
         qml/options/OptionEditor.qml
         qml/options/OptionTab.qml
@@ -121,6 +122,8 @@ qt_add_qml_module(syntheon_ui
         qml/detail/DetailPage.qml
         qml/screens/DetailScreen.qml
         qml/dialogs/LogDialog.qml
+        qml/dialogs/NpuAskDialog.qml
+        qml/dialogs/NpuFailedDialog.qml
         qml/dialogs/LicensesDialog.qml
         qml/screens/RunScreen.qml
         qml/screens/ProgressScreen.qml

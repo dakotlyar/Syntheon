@@ -87,6 +87,9 @@ ApplicationWindow {
         message: Startup.recoveryNotice
         onDismissed: Startup.dismissRecoveryNotice()
     }
+    // The NPU models: asked on Start, and what went wrong if the download failed (from any screen).
+    NpuAskDialog {}
+    NpuFailedDialog {}
     FirstRunDialog {
         visible: StorageController.startupKind === "none" && AppController.authStateName === "ready"
                  && !Startup.recoveryPending && Startup.firstRunNeeded

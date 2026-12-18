@@ -13,14 +13,18 @@ ScreenFrame {
 
     property bool logOpen: false
     readonly property bool running: RunController.running
+    // The NPU models are downloading before the tests start (Phase 4d §8.1): "Getting ready".
+    readonly property bool preparing: NpuPack.phase === "downloading"
     readonly property bool held: RunController.interfaceHeld
     // The held card takes the left side over the log: the log can't change then.
-    readonly property bool showLog: logOpen && !held && RunController.hasRun
+    readonly property bool showLog: logOpen && !held && RunController.hasRun && !preparing
     readonly property bool wide: width >= 900
     readonly property real cardHeight: Math.max(320, Math.min(440, viewportHeight - 116))
 
-    titleKind: RunController.hasRun ? "hero" : "title"
+    titleKind: RunController.hasRun || preparing ? "hero" : "title"
     title: {
+        if (preparing)
+            return qsTr("Getting ready")
         if (!RunController.hasRun)
             return qsTr("Progress")
         if (running)
@@ -32,6 +36,9 @@ ScreenFrame {
         return RunController.testsDone === RunController.testCount ? qsTr("All done") : qsTr("Finished")
     }
     subtitle: {
+        if (preparing)
+            return RunController.selectedCount === 1 ? qsTr("1 test · it starts after the download")
+                                                     : qsTr("%1 tests · they start after the download").arg(RunController.selectedCount)
         if (!RunController.hasRun)
             return qsTr("Nothing is running.")
         const count = RunController.testCount
@@ -52,23 +59,30 @@ ScreenFrame {
     actions: [
         SbButton {
             objectName: "toggleLog"
-            visible: RunController.hasRun
+            visible: RunController.hasRun && !root.preparing
             enabled: !root.held
             text: root.showLog ? qsTr("Hide log") : qsTr("Show log")
             onClicked: root.logOpen = !root.logOpen
         },
         SbButton {
             objectName: "backToTests"
-            visible: RunController.hasRun && !root.running && !RunController.needsRestart
+            visible: RunController.hasRun && !root.preparing && !root.running && !RunController.needsRestart
             text: qsTr("Back to tests")
             onClicked: AppController.section = "run"
         },
         SbButton {
             objectName: "viewResults"
-            visible: RunController.hasRun
+            visible: RunController.hasRun && !root.preparing
             primary: !root.running
             text: root.running ? qsTr("View results so far") : qsTr("See results")
             onClicked: { Results.openCurrent(); AppController.section = "results" }
+        },
+        SbButton {
+            objectName: "cancelDownload"
+            visible: root.preparing
+            text: qsTr("Cancel download")
+            danger: true
+            onClicked: NpuPack.cancelDownload()
         },
         SbButton {
             objectName: "stopRun"
@@ -118,7 +132,7 @@ ScreenFrame {
     // Nothing has run yet.
     Box {
         objectName: "emptyState"
-        visible: !RunController.hasRun
+        visible: !RunController.hasRun && !root.preparing
         Layout.fillWidth: true
         implicitHeight: emptyColumn.implicitHeight + 36
         ColumnLayout {
@@ -144,12 +158,12 @@ ScreenFrame {
 
     RunSegments {
         objectName: "segments"
-        visible: RunController.hasRun
+        visible: RunController.hasRun && !root.preparing
         Layout.fillWidth: true
     }
 
     GridLayout {
-        visible: RunController.hasRun
+        visible: RunController.hasRun || root.preparing
         Layout.fillWidth: true
         columns: root.wide ? 2 : 1
         columnSpacing: 16
@@ -158,17 +172,17 @@ ScreenFrame {
         Loader {
             id: liveLoader
             objectName: "liveLoader"
-            active: root.running && !root.showLog
+            active: (root.running && !root.showLog) || root.preparing
             visible: active
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
             Layout.preferredHeight: Math.max(root.cardHeight, item ? (item as Item).implicitHeight : 0)
-            sourceComponent: LiveCard { objectName: "liveCard" }
+            sourceComponent: root.preparing ? downloadCard : liveCard
         }
         // After the run: the ring of what was measured, beside the list of tests.
         Box {
             objectName: "finishedRing"
-            visible: root.ringReady && !root.showLog
+            visible: root.ringReady && !root.showLog && !root.preparing
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
             Layout.preferredHeight: root.cardHeight
@@ -189,13 +203,17 @@ ScreenFrame {
         }
         RunQueue {
             objectName: "queueBox"
-            readonly property bool beside: root.wide && (root.running || root.showLog)
+            model: root.preparing ? RunController.prepQueue : RunController.queue
+            readonly property bool beside: root.wide && (root.running || root.showLog || root.preparing)
             Layout.fillWidth: !beside
             Layout.preferredWidth: beside ? Math.round(Math.max(300, Math.min(472, (root.width - 48) * 0.38))) : -1
             Layout.alignment: Qt.AlignTop
             Layout.preferredHeight: beside ? Math.max(root.cardHeight, implicitHeight, liveLoader.height) : implicitHeight
         }
     }
+
+    Component { id: liveCard; LiveCard { objectName: "liveCard" } }
+    Component { id: downloadCard; DownloadCard { objectName: "downloadCard" } }
 
     // The test's own stage text.
     Rectangle {
