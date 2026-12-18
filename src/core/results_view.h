@@ -68,7 +68,7 @@ struct ChangeSince {
 // The overall score has no change (it depends on which tests ran).
 ChangeSince changeSince(const TestResult &now, const RunRecord &run, const std::function<std::optional<RunRecord>()> &nextEarlier,
                         int maxLooked = 40);
-// The lookup reads at most 200 earlier runs of the machine (the caller's list) and 40 of them are loaded: a deliberate
+// The lookup reads the newest 200 runs overall (the caller's list), then keeps those of this machine, and 40 of them are loaded: a deliberate
 // limit, so a very long history can show "First result" for a test last run long ago.
 
 // "+2%", "−1%", "0%" (a real minus sign).

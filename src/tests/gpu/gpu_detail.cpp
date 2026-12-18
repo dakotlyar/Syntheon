@@ -318,8 +318,6 @@ DetailLayout GpuTest::detail(const TestResult &r) const
     d.headlineMetrics = {QStringLiteral("score.3d"), QStringLiteral("score.2d")};
     d.headlineLabels.insert(QStringLiteral("score.3d"), QStringLiteral("3D"));
     d.headlineLabels.insert(QStringLiteral("score.2d"), QStringLiteral("2D"));
-    d.headlineLabels.insert(QStringLiteral("score.3d"), QStringLiteral("3D"));
-    d.headlineLabels.insert(QStringLiteral("score.2d"), QStringLiteral("2D"));
 
     const QVector<ApiId> apis = shownApis(r);
     const QString gpuName = text(r, QStringLiteral("gpu.name"));

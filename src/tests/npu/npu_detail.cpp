@@ -148,9 +148,6 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     d.headlineLabels.insert(QStringLiteral("classify.imgs"), QStringLiteral("Classify"));
     d.headlineLabels.insert(QStringLiteral("detect.imgs"), QStringLiteral("Detect"));
     d.headlineLabels.insert(QStringLiteral("llm.tps"), QStringLiteral("LLM"));
-    d.headlineLabels.insert(QStringLiteral("classify.imgs"), QStringLiteral("Classify"));
-    d.headlineLabels.insert(QStringLiteral("detect.imgs"), QStringLiteral("Detect"));
-    d.headlineLabels.insert(QStringLiteral("llm.tps"), QStringLiteral("LLM"));
 
     // Subtitle (§12): "Score 1,000 · Intel AI Boost · OpenVINO NPU · INT8/INT4".
     QStringList parts;
