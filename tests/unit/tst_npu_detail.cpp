@@ -88,24 +88,22 @@ private slots:
         QCOMPARE(d.headlineMetrics, (QStringList{QStringLiteral("classify.imgs"), QStringLiteral("detect.imgs"),
                                                  QStringLiteral("llm.tps")}));
 
-        // KPI cards: the score + the three headline numbers (§12).
+        for (const QString &key : d.headlineMetrics)  // the Results row shows a name, never the key
+            QVERIFY2(!d.headlineLabels.value(key).isEmpty() && d.headlineLabels.value(key) != key, qPrintable(key));
+        // KPI cards: the three headline numbers (§12); the score is on the page's score card.
         const auto &kpis = std::get<KpisBlock>(d.blocks.first().content);
-        QCOMPARE(kpis.items.size(), 4);
-        QCOMPARE(kpis.items.first().label, QStringLiteral("NPU score"));
-        QCOMPARE(kpis.items.at(1).label, QStringLiteral("Classification"));
-        QCOMPARE(kpis.items.at(2).label, QStringLiteral("Detection"));
-        QCOMPARE(kpis.items.at(3).label, QStringLiteral("LLM generation"));
+        QCOMPARE(kpis.items.size(), 3);
+        QCOMPARE(kpis.items.at(0).label, QStringLiteral("Classification"));
+        QCOMPARE(kpis.items.at(1).label, QStringLiteral("Detection"));
+        QCOMPARE(kpis.items.at(2).label, QStringLiteral("LLM generation"));
 
-        // Sub-tests: three data rows + a bold total, each with a sub-score (§12).
-        const TableBlock *groups = tableTitled(d, QStringLiteral("Sub-tests"));
-        QVERIFY(groups);
-        QCOMPARE(groups->rows.size(), 4);
-        QCOMPARE(groups->boldRows, QVector<int>{3});
-        QCOMPARE(cells(*groups, 0).first(), QStringLiteral("Classify"));
-        QCOMPARE(cells(*groups, 1).first(), QStringLiteral("Detect"));
-        QCOMPARE(cells(*groups, 2).first(), QStringLiteral("LLM"));
-        QCOMPARE(cells(*groups, 3), (QStringList{QStringLiteral("NPU score"), QStringLiteral("100%"),
-                                                QStringLiteral("weighted geometric mean"), QStringLiteral("1,000")}));
+        // No Sub-tests table: the three workloads are the breakdown, each with its sub-score.
+        QVERIFY(!tableTitled(d, QStringLiteral("Sub-tests")));
+        QCOMPARE(d.breakdown.rows.size(), 3);
+        QCOMPARE(d.breakdown.rows[0].name, QStringLiteral("Classify"));
+        QCOMPARE(d.breakdown.rows[1].name, QStringLiteral("Detect"));
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("LLM"));
+        QCOMPARE(*d.breakdown.rows[0].score, 1000.0);
 
         // Per-workload table: Classify/Detect/LLM with model + precision + the
         // headline result + a Sub-score column (§12).
@@ -125,10 +123,6 @@ private slots:
         QCOMPARE(cells(*per, 2).at(0), QStringLiteral("LLM"));
         QCOMPARE(cells(*per, 2).at(1), QStringLiteral("llm-1b-int4"));
         QCOMPARE(cells(*per, 2).at(2), QStringLiteral("INT4"));
-
-        // The Sub-tests table carries a summary (the collapsed header's short
-        // text) so it isn't blank when collapsed.
-        QVERIFY(!groups->summary.isEmpty());
 
         // Device table: vendor → NPU → driver → runtime + engine + model pack,
         // the Value column left-aligned with a summary.

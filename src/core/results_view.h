@@ -61,12 +61,15 @@ struct ChangeSince {
     QString text;            // "First result", "+2% vs last", "−6% vs last"
 };
 
-// The newest earlier run where the same test gave a score on the same machine, with the same test and formula
+// Only when this test ended Ok (otherwise Kind::None) and against an earlier one that ended Ok too: an earlier Partial or
+// stopped result is skipped, not compared. The newest earlier run where the same test gave a score on the same machine, with the same test and formula
 // versions and the same options. `nextEarlier` hands out earlier runs newest first (nullopt at the end); at most
 // `maxLooked` are looked at. Gray (not green or red) when either run started on a busy PC, or under 3%.
 // The overall score has no change (it depends on which tests ran).
 ChangeSince changeSince(const TestResult &now, const RunRecord &run, const std::function<std::optional<RunRecord>()> &nextEarlier,
                         int maxLooked = 40);
+// The lookup reads at most 200 earlier runs of the machine (the caller's list) and 40 of them are loaded: a deliberate
+// limit, so a very long history can show "First result" for a test last run long ago.
 
 // "+2%", "−1%", "0%" (a real minus sign).
 QString signedPercent(double percent);

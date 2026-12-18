@@ -148,6 +148,9 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     d.headlineLabels.insert(QStringLiteral("classify.imgs"), QStringLiteral("Classify"));
     d.headlineLabels.insert(QStringLiteral("detect.imgs"), QStringLiteral("Detect"));
     d.headlineLabels.insert(QStringLiteral("llm.tps"), QStringLiteral("LLM"));
+    d.headlineLabels.insert(QStringLiteral("classify.imgs"), QStringLiteral("Classify"));
+    d.headlineLabels.insert(QStringLiteral("detect.imgs"), QStringLiteral("Detect"));
+    d.headlineLabels.insert(QStringLiteral("llm.tps"), QStringLiteral("LLM"));
 
     // Subtitle (§12): "Score 1,000 · Intel AI Boost · OpenVINO NPU · INT8/INT4".
     QStringList parts;
@@ -169,10 +172,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
 
     // 1. KPI cards (§12): the score, then the three headline throughputs.
     KpisBlock kpis;
-    if (r.score)
-        kpis.items.append({QStringLiteral("NPU score"),
-                           DetailCell::literal(Units::format(*r.score, QStringLiteral("points"), false)),
-                           QStringLiteral("points")});
+    // (The score is on the page's score card, not repeated here.)
     const auto kpi = [&](const char *label, const char *key) {
         const Metric *m = metric(r, key);
         if (!m || !m->isNumeric())
@@ -195,34 +195,13 @@ DetailLayout NpuTest::detail(const TestResult &r) const
                                             .arg(engine),
                                        Tone::Good}});
 
-    // 4. Sub-tests weight + sub-score table (§12, three rows + a bold total).
-    TableBlock groups;
-    groups.columns = {QStringLiteral("Workload"), QStringLiteral("Weight"), QStringLiteral("Result")};
-    if (scored)
-        groups.columns << QStringLiteral("Sub-score");
-    QStringList groupSummary;
+    // 4. What makes up the score (the page's breakdown card; no table repeats it).
     for (const GeometricGroup &g : sb::npu::formula_v1::groups()) {
         const SubResult *s = sub(r, g.id);
         const bool ran = s && s->status == Status::Ok;
         const Metric *m = g.metrics.isEmpty() ? nullptr : metric(r, g.metrics.first().metricKey.toLatin1().constData());
-        QVector<DetailCell> cells{DetailCell::literal(workloadName(g.id)), DetailCell::literal(pct(g.weight)),
-                                  DetailCell::literal(ran ? formattedNumber(m) : statusText(s))};
-        if (scored) {
-            cells << DetailCell::literal(subScore(s));
-            groupSummary << QStringLiteral("%1 %2").arg(workloadName(g.id), subScore(s));
-        }
-        groups.rows.append(cells);
         d.breakdown.rows.append({workloadName(g.id), pct(g.weight), ran ? formattedNumber(m) : statusText(s), s ? s->score : std::nullopt});
     }
-    if (scored) {
-        groups.boldRows.append(int(groups.rows.size()));
-        groups.rows.append({DetailCell::literal(QStringLiteral("NPU score")), DetailCell::literal(QStringLiteral("100%")),
-                            DetailCell::literal(r.score ? QStringLiteral("weighted geometric mean")
-                                                        : QStringLiteral("no score: not every workload ran")),
-                            DetailCell::literal(r.score ? Units::format(*r.score, QStringLiteral("points"), false) : kDash)});
-        groups.summary = groupSummary.join(QStringLiteral(" · "));
-    }
-    d.blocks.append({QStringLiteral("Sub-tests"), groups});
 
     // 5. Per-workload table (§12): model name + precision + the headline result
     // + the sub-score.

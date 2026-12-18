@@ -185,7 +185,7 @@ private slots:
             last = g.tick(now += 1);
         }
         QCOMPARE(last, BusyGate::Outcome::StartNow);
-        QVERIFY2(seconds >= 7 && seconds <= 10, qPrintable(QString::number(seconds)));  // 40% -> under 15% on average
+        QCOMPARE(seconds, 10);  // every one of ten readings must be quiet; the average dropping under 15% sooner doesn't count
         // Never by itself on a PC that stays busy.
         BusyMonitor busy;
         feed(busy, 10, 40);
@@ -196,6 +196,49 @@ private slots:
             feed(busy, 1, 40);
             QVERIFY(h.tick(t) != BusyGate::Outcome::StartNow);
         }
+    }
+
+    // One spike in the window keeps Wait waiting even though the average is far under the level (§11).
+    void oneSpikeKeepsWaitingUntilItLeavesTheWindow()
+    {
+        BusyMonitor m;
+        feed(m, 10, 40);
+        BusyGate g(m);
+        g.press(0);
+        g.wait(0);
+        double now = 0;
+        feed(m, 9, 2);  // nine quiet seconds and, in the window, the last of the busy ones is gone after a tenth
+        feed(m, 1, 20);  // a spike: the average of this window is 3.8%
+        QVERIFY(m.reading().cpuPercent < kBusyLevelPercent);
+        QVERIFY(!m.reading().allQuiet);
+        QVERIFY(g.tick(now += 1) != BusyGate::Outcome::StartNow);
+        for (int i = 0; i < 9; ++i) {  // nine more quiet seconds: the spike is still inside the window
+            feed(m, 1, 2);
+            QVERIFY2(g.tick(now += 1) != BusyGate::Outcome::StartNow, qPrintable(QString::number(i)));
+        }
+        feed(m, 1, 2);  // the spike has left: ten quiet readings
+        QCOMPARE(g.tick(now += 1), BusyGate::Outcome::StartNow);
+        // The very first decision (the dialog) still uses the average: a 20% spike in an otherwise quiet window doesn't ask.
+        BusyMonitor q;
+        feed(q, 9, 2);
+        feed(q, 1, 20);
+        BusyGate h(q);
+        QCOMPARE(h.press(0), BusyGate::Outcome::StartNow);
+    }
+
+    void aStalledTickDoesNotInflateTheDiskRate()
+    {
+        // 300 MB moved over a stalled 3 s tick is 100 MB/s, not 300.
+        QCOMPARE(*BusySources::diskRateMBps(0, 300e6, 3.0), 100.0);
+        QCOMPARE(*BusySources::diskRateMBps(1e9, 1e9 + 99.9e6, 1.0), 99.9);
+        QVERIFY(!BusySources::diskRateMBps(5, 4, 1.0));    // the counter went back
+        QVERIFY(!BusySources::diskRateMBps(0, 1e6, 0.0));  // no time passed
+        // And the monitor sees the corrected rate: a stalled tick doesn't trip the Storage rule.
+        BusyMonitor m;
+        m.setDiskRule(true);
+        for (int i = 0; i < 10; ++i)
+            m.addSample({2, *BusySources::diskRateMBps(0, 250e6, 3.0)});  // 83 MB/s
+        QVERIFY(!m.reading().busy());
     }
 
     void givesUpAfterFiveMinutesAndKeepsWaiting()
@@ -342,7 +385,7 @@ private slots:
         QVERIFY(c->totalSec > 0);
         QVERIFY(c->ownSec >= 0);
         BusySources src;
-        const BusySample first = src.sample({}, 1.0);
+        const BusySample first = src.sample({});
         QCOMPARE(first.cpuPercent, -1.0);  // nothing to subtract from yet
         QCOMPARE(first.diskMBps, -1.0);
     }

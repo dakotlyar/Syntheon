@@ -249,7 +249,6 @@ DetailLayout RamTest::detail(const TestResult &r) const
     const QString type = text(r, QStringLiteral("config.type"));
     const auto speed = number(r, QStringLiteral("speed"));
     const QString memoryName = type.isEmpty() ? QString() : speed ? QStringLiteral("%1-%2").arg(type).arg(std::lround(*speed)) : type;
-    const bool scored = r.status == Status::Ok || r.status == Status::Partial;
 
     // Subtitle: "Score 1,186 · DDR5-6000 · 2 MiB pages · latency on CPU 4".
     QStringList parts;
@@ -270,9 +269,7 @@ DetailLayout RamTest::detail(const TestResult &r) const
     // 1. KPIs: five boxes on one row at 1100 px (the mockup; the RAM score
     // only when there is one).
     KpisBlock kpis;
-    if (r.score)
-        kpis.items.append({QStringLiteral("RAM score"), DetailCell::literal(Units::format(*r.score, QStringLiteral("points"), false)),
-                           QStringLiteral("points")});
+    // (The score is on the page's score card, not repeated here.)
     if (r.metric(QStringLiteral("latency.dram"))) {
         QStringList under;
         if (const QString at = text(r, QStringLiteral("latency.dram.at")); !at.isEmpty())
@@ -303,22 +300,11 @@ DetailLayout RamTest::detail(const TestResult &r) const
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
 
-    // 2. Sub-tests, full width. A Stopped or Interrupted run is never scored:
-    // no Sub-score column at all.
+    // 2. What makes up the score (the page's breakdown card; no table repeats it).
     const bool hasL3 = r.metric(QStringLiteral("latency.l3")) != nullptr;
-    TableBlock groups;
-    groups.fullWidth = true;
-    groups.columns = {QStringLiteral("Group"), QStringLiteral("Weight"), QStringLiteral("Result")};
-    if (scored)
-        groups.columns << QStringLiteral("Sub-score");
     const auto row = [&](const char *id, const QString &name, const char *weight, const QString &result) {
         const SubResult *s = sub(r, id);
         const bool ran = s && s->status == Status::Ok;
-        QVector<DetailCell> cells{DetailCell::literal(name), DetailCell::literal(QLatin1StringView(weight)),
-                                  DetailCell::literal(ran ? result : statusText(s))};
-        if (scored)
-            cells << DetailCell::literal(subScore(s));
-        groups.rows.append(cells);
         d.breakdown.rows.append({name, QLatin1StringView(weight), QString(ran ? result : statusText(s)).replace(QLatin1Char('\n'), QStringLiteral(" · ")),
                                  s ? s->score : std::nullopt});
     };
@@ -334,14 +320,6 @@ DetailLayout RamTest::detail(const TestResult &r) const
                  gbsOf(r, QStringLiteral("bandwidth.st.write")), gbsOf(r, QStringLiteral("bandwidth.st.copy"))));
     row("loaded", QStringLiteral("Loaded latency"), "15%",
         QStringLiteral("%1 at %2 GB/s").arg(nsOf(r, QStringLiteral("loaded.latency"), true), gbsOf(r, QStringLiteral("loaded.load"))));
-    if (scored) {
-        groups.boldRows.append(int(groups.rows.size()));
-        groups.rows.append({DetailCell::literal(QStringLiteral("RAM score")), DetailCell::literal(QStringLiteral("100%")),
-                            DetailCell::literal(r.score ? QStringLiteral("weighted geometric mean")
-                                                        : QStringLiteral("no score: not every part ran")),
-                            DetailCell::literal(r.score ? Units::format(*r.score, QStringLiteral("points"), false) : kDash)});
-    }
-    d.blocks.append({QStringLiteral("Sub-tests"), groups});
 
     // 3. The latency chart (log-log), the Latency table, then its note.
     const std::vector<CacheEntry> caches = cacheEntries(text(r, QStringLiteral("cache.levels")));

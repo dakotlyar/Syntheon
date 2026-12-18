@@ -360,6 +360,7 @@ void ResultsController::rebuild()
     QVector<QUuid> earlierIds;
     if (m_storage.isOpen()) {
         RunRepository repo(m_storage.connection());
+        // A deliberate limit: the newest 200 runs are looked at, and changeSince loads at most 40 of those of this machine.
         for (const auto &s : repo.listRuns(0, 200)) {
             if (s.uuid != m_run->uuid && s.startedAt < m_run->startedAt && s.machineLabel == m_run->system.machineLabel)
                 earlierIds.append(s.uuid);

@@ -6,6 +6,8 @@
 #include "tests/storage/storage_test.h"
 #include "tests/storage/ids.h"
 
+#include "core/units.h"
+
 #include <QTest>
 
 using namespace sb;
@@ -115,11 +117,14 @@ private slots:
                               QStringLiteral("mixed.throughput"), QStringLiteral("latency.p50")}));
         QCOMPARE(d.headlineLabels.value(QStringLiteral("rnd4k_q32t1.read_iops")), QStringLiteral("4K read"));
 
-        // KPI block: score + four headline numbers.
+        for (const QString &key : d.headlineMetrics)
+            QVERIFY2(!d.headlineLabels.value(key).isEmpty() && d.headlineLabels.value(key) != key, qPrintable(key));
+        // KPI block: the four headline numbers (the score is on the page's score card).
         const auto &kpis = std::get<KpisBlock>(d.blocks.first().content);
-        QCOMPARE(kpis.items.size(), 5);
-        QCOMPARE(kpis.items[0].label, QStringLiteral("Storage score"));
-        QCOMPARE(kpis.items[4].label, QStringLiteral("p50 latency"));
+        QCOMPARE(kpis.items.size(), 4);
+        QCOMPARE(kpis.items[0].label, QStringLiteral("Seq 1M Q8T1 read"));
+        QCOMPARE(kpis.items[3].label, QStringLiteral("p50 latency"));
+        QCOMPARE(d.headlineLabels.value(QStringLiteral("latency.p50")), QStringLiteral("p50 latency"));
 
         // The weight line is gone: "What makes up the score" carries the weights, in the stored pattern names.
         const QStringList notes = noteTexts(d);
@@ -158,17 +163,9 @@ private slots:
         QCOMPARE(tableRows(*mixed), (QStringList{QStringLiteral("Throughput | mixed.throughput"),
                                                  QStringLiteral("IOPS | mixed.iops"), QStringLiteral("Score | 1,000")}));
 
-        // The Sub-tests weight + sub-score table.
-        const TableBlock *groups = tableTitled(d, "Sub-tests");
-        QVERIFY(groups);
-        QCOMPARE(groups->columns, (QStringList{QStringLiteral("Sub-test"), QStringLiteral("Weight"), QStringLiteral("Sub-score")}));
-        QCOMPARE(groups->rows.size(), 6);
-        QCOMPARE(groups->rows[0][0].text, QStringLiteral("Seq 1M Q8T1"));
-        QCOMPARE(groups->rows[0][1].text, QStringLiteral("12.5%"));
-        QCOMPARE(groups->rows[0][2].text, QStringLiteral("1,000"));
-        QCOMPARE(groups->summary,
-                 QStringLiteral("Seq 1M Q8T1 1,000 · Seq 1M Q1T1 1,000 · Rnd 4K Q32T1 1,000 · "
-                                "Rnd 4K Q1T1 1,000 · Mixed 1,000 · Latency 1,000"));
+        // No Sub-tests table: the parts are the breakdown, with their sub-scores.
+        QVERIFY(!tableTitled(d, "Sub-tests"));
+        QCOMPARE(Units::format(*d.breakdown.rows[0].score, QStringLiteral("points"), false), QStringLiteral("1,000"));
 
         // The cache-bypass note (not the HDD caveat on an SSD).
         QVERIFY(std::any_of(notes.begin(), notes.end(), [](const QString &n) {

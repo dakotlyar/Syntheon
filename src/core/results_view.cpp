@@ -110,7 +110,8 @@ QString ringDescription(const RingModel &ring, const QString &overallText, const
         return QObject::tr("No test gave a score");
     if (ring.kind == RingModel::Kind::Battery)
         return QObject::tr("Battery run. Battery life isn't part of the overall score");
-    QString text = QObject::tr("Overall score %1, from %2 of %3 tests.").arg(overallText).arg(ring.scored).arg(ring.expected);
+    QString text = ring.expected == 1 ? QObject::tr("Overall score %1, from 1 of 1 test.").arg(overallText)
+                                      : QObject::tr("Overall score %1, from %2 of %3 tests.").arg(overallText).arg(ring.scored).arg(ring.expected);
     if (ring.neutral)
         return text;
     for (const RingArc &a : ring.arcs)
@@ -140,7 +141,8 @@ ChangeSince changeSince(const TestResult &now, const RunRecord &run, const std::
                         int maxLooked)
 {
     ChangeSince c;
-    if (!now.score)
+    // Only a test that ended Ok is compared; a Partial or any other ending on this side says nothing at all.
+    if (!now.score || now.status != Status::Ok)
         return c;
     const auto labelOf = [](const RunRecord &r) { return r.system.machineLabel; };
     for (int i = 0; i < maxLooked; ++i) {
@@ -150,7 +152,7 @@ ChangeSince changeSince(const TestResult &now, const RunRecord &run, const std::
         if (earlier->uuid == run.uuid || earlier->startedAt >= run.startedAt || labelOf(*earlier) != labelOf(run))
             continue;
         for (const TestResult &t : earlier->tests) {
-            if (t.testId != now.testId || !t.score || *t.score <= 0 || t.testVersion != now.testVersion
+            if (t.testId != now.testId || t.status != Status::Ok || !t.score || *t.score <= 0 || t.testVersion != now.testVersion
                 || t.formulaVersion != now.formulaVersion || t.options != now.options)
                 continue;
             c.percent = (*now.score - *t.score) / *t.score * 100.0;

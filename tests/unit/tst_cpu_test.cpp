@@ -496,7 +496,9 @@ private slots:
         const DetailLayout d = t.detail(r);
         QCOMPARE(d.subtitle, QStringLiteral("Score 875 · AVX-512 path · 24 threads · Throttling detected"));
         QCOMPARE(d.headlineMetrics, QStringList{QStringLiteral("single.mark")});
-        // The order: KPIs, groups, throttle note, Encryption, its note,
+        // The Results row names it (never the raw key).
+        QCOMPARE(d.headlineLabels.value(QStringLiteral("single.mark")), QStringLiteral("Single-thread mark"));
+        // The order: KPIs, throttle note, Encryption, its note (the groups are the page's breakdown card, not a table),
         // Compression + Single-thread (a pair), the two charts.
         QStringList kinds;
         for (const DetailBlock &b : d.blocks)
@@ -505,7 +507,7 @@ private slots:
                       : std::holds_alternative<NoteBlock>(b.content) ? QStringLiteral("note")
                       : std::holds_alternative<LineChartBlock>(b.content) ? QStringLiteral("chart:") + b.title
                                                                            : QStringLiteral("?"));
-        QCOMPARE(kinds, (QStringList{QStringLiteral("kpis"), QStringLiteral("table:Sub-tests (all threads)"), QStringLiteral("note"),
+        QCOMPARE(kinds, (QStringList{QStringLiteral("kpis"), QStringLiteral("note"),
                                      QStringLiteral("table:Encryption"), QStringLiteral("note"),
                                      QStringLiteral("table:Compression (MB/s)"),
                                      QStringLiteral("table:Single-thread part (one core on purpose) · CPU 0, 5"),
@@ -513,44 +515,42 @@ private slots:
                                      QStringLiteral("chart:Clock (CPUs running the test, MHz)"),
                                      QStringLiteral("chart:Temperature (k10temp Tctl, °C)")}));
         const auto &kpis = std::get<KpisBlock>(d.blocks[0].content).items;
-        // Decided 2026-10-18 (validation): CPU score, single-thread mark,
-        // threads, then the two paths; no peak temperature (it's on the chart).
+        // Decided 2026-10-18 (validation): single-thread mark, threads, then the two paths; no peak temperature (it's on the
+        // chart). The score is on the page's score card, so it isn't a KPI any more.
         QStringList kpiLabels;
         for (const KpiItem &k : kpis)
             kpiLabels << k.label;
-        QCOMPARE(kpiLabels, (QStringList{QStringLiteral("CPU score"), QStringLiteral("Single-thread mark"), QStringLiteral("Threads used"),
+        QCOMPARE(kpiLabels, (QStringList{QStringLiteral("Single-thread mark"), QStringLiteral("Threads used"),
                                       QStringLiteral("SIMD path"), QStringLiteral("Encryption path")}));
-        QCOMPARE(kpis[0].value.text, QStringLiteral("875"));
-        QCOMPARE(kpis[2].value.metricKey, QStringLiteral("threads"));
-        QCOMPARE(kpis[2].unitOverride, QStringLiteral("threads"));
-        QCOMPARE(kpis[3].value.text, QStringLiteral("AVX-512"));
-        QCOMPARE(kpis[3].unitOverride, QStringLiteral("512-bit"));
-        QCOMPARE(kpis[4].value.text, QStringLiteral("AES-NI"));
-        QCOMPARE(kpis[4].unitOverride, QStringLiteral("+ VAES · SHA-NI"));
-        const auto &groups = std::get<TableBlock>(d.blocks[1].content);
-        QCOMPARE(groups.rows.size(), 8);
-        QCOMPARE(groups.rows[1][2].text, QStringLiteral("91,800 MFLOPS\nprimes 2,140 MOps/s"));
-        QCOMPARE(groups.rows[2][0].text, QStringLiteral("SIMD (AVX-512)"));
-        QCOMPARE(groups.rows[4][2].text, QStringLiteral("AES-256-GCM 96,400 MB/s\nSHA-256 24,300 MB/s"));
-        QCOMPARE(groups.rows[7][2].text, QStringLiteral("weighted geometric mean"));
-        QCOMPARE(groups.rows[7][3].text, QStringLiteral("875"));
-        QCOMPARE(groups.rows[0][3].text, QStringLiteral("862"));
-        QCOMPARE(std::get<NoteBlock>(d.blocks[2].content).text,
+        QCOMPARE(*r.score, 875.0);  // shown on the score card
+        QCOMPARE(kpis[1].value.metricKey, QStringLiteral("threads"));
+        QCOMPARE(kpis[1].unitOverride, QStringLiteral("threads"));
+        QCOMPARE(kpis[2].value.text, QStringLiteral("AVX-512"));
+        QCOMPARE(kpis[2].unitOverride, QStringLiteral("512-bit"));
+        QCOMPARE(kpis[3].value.text, QStringLiteral("AES-NI"));
+        QCOMPARE(kpis[3].unitOverride, QStringLiteral("+ VAES · SHA-NI"));
+        // The groups, as "What makes up the score" (no Sub-tests table, no total row).
+        QCOMPARE(d.breakdown.rows.size(), 7);
+        QCOMPARE(d.breakdown.rows[1].value, QStringLiteral("91,800 MFLOPS · primes 2,140 MOps/s"));
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("SIMD (AVX-512)"));
+        QCOMPARE(d.breakdown.rows[4].value, QStringLiteral("AES-256-GCM 96,400 MB/s · SHA-256 24,300 MB/s"));
+        QCOMPARE(Units::format(*d.breakdown.rows[0].score, QStringLiteral("points"), false), QStringLiteral("862"));
+        QCOMPARE(std::get<NoteBlock>(d.blocks[1].content).text,
                  QStringLiteral("Throttling detected in xz compression: clock speed fell from 4.6 to 3.9 GHz (−15%) at 95 °C. "
                                 "The score is not adjusted."));
-        const auto &enc = std::get<TableBlock>(d.blocks[3].content);
+        const auto &enc = std::get<TableBlock>(d.blocks[2].content);
         QCOMPARE(enc.rows[0][3].text, QStringLiteral("30.9×"));
         QCOMPARE(enc.rows[1][3].text, QStringLiteral("4.0×"));
-        const auto &comp = std::get<TableBlock>(d.blocks[5].content);
+        const auto &comp = std::get<TableBlock>(d.blocks[4].content);
         QCOMPARE(comp.rows[0][0].text, QStringLiteral("zlib (level 6)"));
         QCOMPARE(comp.rows[0][1].text, QStringLiteral("640"));
         QCOMPARE(comp.rows[0][2].text, QStringLiteral("6,380"));
         QCOMPARE(comp.rows[0][3].text, QStringLiteral("3.12"));
-        const auto &st = std::get<TableBlock>(d.blocks[6].content);
-        QCOMPARE(std::get<NoteBlock>(d.blocks[7].content).text, QStringLiteral("Every other sub-test runs on all 24 threads."));
+        const auto &st = std::get<TableBlock>(d.blocks[5].content);
+        QCOMPARE(std::get<NoteBlock>(d.blocks[6].content).text, QStringLiteral("Every other sub-test runs on all 24 threads."));
         QCOMPARE(st.rows[3][1].text, QStringLiteral("921"));
         // The clock chart's labels: the throttled window replaces "Compression".
-        const auto &clock = std::get<LineChartBlock>(d.blocks[8].content);
+        const auto &clock = std::get<LineChartBlock>(d.blocks[7].content);
         QStringList labels;
         for (const ChartAnnotation &a : clock.annotations)
             labels << a.label;
@@ -558,7 +558,7 @@ private slots:
                                       QStringLiteral("Encryption"), QStringLiteral("Physics")}));
         QCOMPARE(clock.xAxis.tickLabels, (QStringList{QStringLiteral("0 s"), QStringLiteral("60 s"), QStringLiteral("120 s"),
                                                       QStringLiteral("180 s"), QStringLiteral("240 s"), QStringLiteral("270 s")}));
-        const auto &temp = std::get<LineChartBlock>(d.blocks[9].content);
+        const auto &temp = std::get<LineChartBlock>(d.blocks[8].content);
         labels.clear();
         for (const ChartAnnotation &a : temp.annotations)
             labels << a.label;
@@ -585,10 +585,8 @@ private slots:
                         r.metrics.end());
         DetailLayout d = t.detail(r);
         QVERIFY(d.subtitle.startsWith(QStringLiteral("No CPU score · ")));
-        const auto &groups = std::get<TableBlock>(d.blocks[1].content);
-        QCOMPARE(groups.rows[4][2].text, QStringLiteral("Error"));
-        QCOMPARE(groups.rows[4][3].text, QStringLiteral("—"));
-        QCOMPARE(groups.rows[7][3].text, QStringLiteral("—"));
+        QCOMPARE(d.breakdown.rows[4].value, QStringLiteral("Error"));
+        QVERIFY(!d.breakdown.rows[4].score.has_value());
         for (const DetailBlock &b : d.blocks)
             QVERIFY(b.title != QLatin1StringView("Encryption"));  // no table without numbers
         const auto *last = std::get_if<NoteBlock>(&d.blocks.last().content);
@@ -604,11 +602,11 @@ private slots:
             s.score.reset();  // a stopped run is never scored (§7.2)
         d = t.detail(r);
         QVERIFY(d.subtitle.startsWith(QStringLiteral("Stopped · ")));
-        const auto &g2 = std::get<TableBlock>(d.blocks[1].content);
-        // No Sub-score column, and no CPU score row (decided, M2).
-        QCOMPARE(g2.columns, (QStringList{QStringLiteral("Group"), QStringLiteral("Weight"), QStringLiteral("Result")}));
-        QCOMPARE(g2.rows.size(), 7);
-        QCOMPARE(g2.rows[5][2].text, QStringLiteral("Not run"));  // sorting
+        // No sub-scores at all, and no CPU score row (decided, M2).
+        QCOMPARE(d.breakdown.rows.size(), 7);
+        for (const BreakdownRow &row : d.breakdown.rows)
+            QVERIFY(!row.score.has_value());
+        QCOMPARE(d.breakdown.rows[5].value, QStringLiteral("Not run"));  // sorting
         QVERIFY(std::get<NoteBlock>(d.blocks.last().content).text.startsWith(QStringLiteral("Stopped before the end")));
 
         // Partial through the single-thread mark only: every group there, but
@@ -646,9 +644,8 @@ private slots:
         QVERIFY2(!d.subtitle.contains(QStringLiteral("path")), qPrintable(d.subtitle));
         for (const KpiItem &k : std::get<KpisBlock>(d.blocks[0].content).items)
             QVERIFY(k.label != QLatin1StringView("SIMD path"));
-        const auto &g3 = std::get<TableBlock>(d.blocks[1].content);
-        QCOMPARE(g3.rows[2][0].text, QStringLiteral("SIMD"));
-        QCOMPARE(g3.rows[2][2].text, QStringLiteral("N/A"));
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("SIMD"));
+        QCOMPARE(d.breakdown.rows[2].value, QStringLiteral("N/A"));
     }
 
     // A single-thread part that fails makes the test Partial (the
@@ -804,9 +801,8 @@ private slots:
         partial.status = Status::Partial;
         partial.score.reset();
         check(partial, "partial");
-        // The totals are bold.
-        const DetailLayout d = t.detail(r);
-        QCOMPARE(std::get<TableBlock>(d.blocks[1].content).boldRows, QVector<int>{7});
+        // There is no total row any more: the score is on the page's score card.
+        QCOMPARE(t.detail(r).breakdown.rows.size(), 7);
     }
 
     void options()

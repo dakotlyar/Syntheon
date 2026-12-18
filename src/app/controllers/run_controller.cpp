@@ -1055,7 +1055,7 @@ void RunController::busyTick()
         return;
     }
     m_busyMonitor.setDiskRule(!busyDriveMount().isEmpty());
-    m_busyMonitor.addSample(m_busySampler ? m_busySampler() : m_busySources.sample(busyDriveMount(), 1.0));
+    m_busyMonitor.addSample(m_busySampler ? m_busySampler() : m_busySources.sample(busyDriveMount()));
     applyBusyOutcome(m_busyGate.tick(busyNowSec()));
 }
 

@@ -52,6 +52,8 @@ struct BusyReading {
     double cpuPercent = 0;     // average over the window
     bool haveDisk = false;
     double diskMBps = 0;       // average over the window
+    // Every single reading of the window is under the level (the disk rule too): what Wait needs. The average can hide a spike.
+    bool allQuiet = true;
     bool cpuBusy = false;
     bool diskBusy = false;     // only when the disk rule is on
     bool busy() const { return cpuBusy || diskBusy; }

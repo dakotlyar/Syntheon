@@ -1193,6 +1193,8 @@ private slots:
         const DetailLayout d = t.detail(r);
         QCOMPARE(d.headlineMetrics, (QStringList{QStringLiteral("score.3d"), QStringLiteral("score.2d")}));
         QCOMPARE(d.subtitle, QStringLiteral("Score 1,254 · AMD Radeon RX 7800 XT · 1920×1080 at 100% · 4 APIs"));
+        for (const QString &key : d.headlineMetrics)
+            QVERIFY2(!d.headlineLabels.value(key).isEmpty() && d.headlineLabels.value(key) != key, qPrintable(key));
         QCOMPARE(d.breakdown.rows.size(), 3);  // 3D scenes 80%, Native 2D 10%, 2D fill-rate 10%
         QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("80%"));
         QCOMPARE(d.breakdown.rows[1].weight, QStringLiteral("10%"));
@@ -1219,7 +1221,10 @@ private slots:
         }
         QCOMPARE(chartTitles, 2);
         // The summaries (D25).
-        QCOMPARE(tableOf(d, QStringLiteral("Sub-tests")).summary, QStringLiteral("3D 1,244 · Native 2D 1,293 · Fill-rate 1,295"));
+        QCOMPARE(d.breakdown.rows.size(), 3);  // the three groups are "What makes up the score", not a table
+        QCOMPARE(Units::format(*d.breakdown.rows[0].score, QStringLiteral("points"), false), QStringLiteral("1,244"));
+        QCOMPARE(Units::format(*d.breakdown.rows[1].score, QStringLiteral("points"), false), QStringLiteral("1,293"));
+        QCOMPARE(Units::format(*d.breakdown.rows[2].score, QStringLiteral("points"), false), QStringLiteral("1,295"));
         const TableBlock &scenesTable = tableOf(d, QStringLiteral("3D scenes: average FPS by API"));
         QCOMPARE(scenesTable.summary, QStringLiteral("Best: Vulkan 2 scenes · DX12 2 scenes"));
         QCOMPARE(scenesTable.columns, (QStringList{QStringLiteral("Scene"), QStringLiteral("Vulkan"), QStringLiteral("DX12"),
@@ -1248,7 +1253,7 @@ private slots:
             if (std::holds_alternative<TableBlock>(b.content))
                 titles << b.title;
         }
-        QCOMPARE(titles, (QStringList{QStringLiteral("Sub-tests"), QStringLiteral("3D scenes: average FPS by API"), QStringLiteral("Geometry by API"),
+        QCOMPARE(titles, (QStringList{QStringLiteral("3D scenes: average FPS by API"), QStringLiteral("Geometry by API"),
                                       QStringLiteral("Draw calls by API"), QStringLiteral("Shading by API"), QStringLiteral("Particles by API"),
                                       QStringLiteral("2D fill-rate"), QStringLiteral("Native 2D (MOps/s)"), QStringLiteral("APIs"),
                                       QStringLiteral("Render setup")}));
@@ -1382,11 +1387,10 @@ private slots:
         QVERIFY(apis.summary.contains(QLatin1StringView("1 Error")));
         // No GPU score row / KPI, the sub-scores of the groups that finished stay.
         QVERIFY(!r.score);
-        QCOMPARE(cell(tableOf(d, QStringLiteral("Sub-tests")), 0, 2), QStringLiteral("Error"));
-        QCOMPARE(tableOf(d, QStringLiteral("Sub-tests")).summary.left(4), QStringLiteral("3D —"));
+        QCOMPARE(d.breakdown.rows[0].value, QStringLiteral("Error"));
+        QVERIFY(!d.breakdown.rows[0].score.has_value());
     }
 
-    // An API that drew a scene differently: the note names it ("No GPU score: DirectX 11 drew …").
     // The busy-PC level is 15% for the whole app (design §11): 14.9 gives no note, 15.0 does.
     void detailBackgroundLoadNoteStartsAtFifteenPercent()
     {
@@ -1399,6 +1403,7 @@ private slots:
         }
     }
 
+    // An API that drew a scene differently: the note names it ("No GPU score: DirectX 11 drew …").
     void detailOutlierAndOtherWarnings()
     {
         GpuTest t;
@@ -1447,9 +1452,9 @@ private slots:
         QCOMPARE(tableOf(d, QStringLiteral("Render setup")).summary, QStringLiteral("2880×1620 at 150% · scaled to fit"));
         const auto kpis = blocksOf<KpisBlock>(d);
         QCOMPARE(kpis.size(), 1);
-        QCOMPARE(kpis[0]->items.size(), 5);
-        QCOMPARE(kpis[0]->items[3].label, QStringLiteral("Render"));
-        QCOMPARE(kpis[0]->items[3].unitOverride, QStringLiteral("at 150% · scaled to fit"));
+        QCOMPARE(kpis[0]->items.size(), 4);  // the score is on the score card
+        QCOMPARE(kpis[0]->items[2].label, QStringLiteral("Render"));
+        QCOMPARE(kpis[0]->items[2].unitOverride, QStringLiteral("at 150% · scaled to fit"));
         // Not scaled to fit, but not 100%: the other wording, also Warn.
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("window.size"))
@@ -1470,7 +1475,7 @@ private slots:
         const DetailLayout at100 = t.detail(r);
         QVERIFY(!noteContaining(at100, QStringLiteral("comparable")));
         QVERIFY(!noteContaining(at100, QStringLiteral("Scaled to fit")));
-        QCOMPARE(blocksOf<KpisBlock>(at100)[0]->items[3].unitOverride, QStringLiteral("at 100% · scaled to fit"));
+        QCOMPARE(blocksOf<KpisBlock>(at100)[0]->items[2].unitOverride, QStringLiteral("at 100% · scaled to fit"));
     }
 
     // A Stopped run builds from what is there; nothing is invented.
@@ -1487,7 +1492,7 @@ private slots:
         QVERIFY(d.subtitle.startsWith(QLatin1StringView("Stopped")));
         const NoteBlock *n = noteContaining(d, QStringLiteral("Stopped before the end"));
         QVERIFY(n && n->tone == Tone::Warn);
-        QCOMPARE(cell(tableOf(d, QStringLiteral("Sub-tests")), 0, 2), QStringLiteral("Stopped"));
+        QCOMPARE(d.breakdown.rows[0].value, QStringLiteral("Stopped"));
         // The APIs summary counts the Stopped rows, so the counts add up to the rows.
         for (Metric &m : r.metrics) {
             if (m.key == QLatin1StringView("api.dx11.status") || m.key == QLatin1StringView("api.opengl.status") || m.key == QLatin1StringView("api.qt.status"))
@@ -1532,7 +1537,7 @@ private slots:
         const NoteBlock *n = noteContaining(e, QStringLiteral("No GPU score"));
         QVERIFY(n && n->tone == Tone::Warn);
         QCOMPARE(n->text, QStringLiteral("No GPU score: the worker could not be started."));
-        QVERIFY(indexOfTable(e, QStringLiteral("Sub-tests")) >= 0);  // the GPU page's own layout
+        QVERIFY(!e.breakdown.rows.isEmpty());  // the GPU page's own layout
 
         TestResult closed = TestResult::interrupted(QStringLiteral("Syntheon closed before this test finished"));
         closed.testId = QStringLiteral("gpu");
@@ -1546,7 +1551,7 @@ private slots:
         stub.testId = QStringLiteral("gpu");
         stub.status = Status::Interrupted;
         addNumber(stub, QStringLiteral("scenes3d.vulkan.fps"), 412, QStringLiteral("fps"));
-        QCOMPARE(indexOfTable(t.detail(stub), QStringLiteral("Sub-tests")), -1);
+        QVERIFY(t.detail(stub).breakdown.rows.isEmpty());
     }
 
     // Metric-less NotAvailable, NotRun and Cancelled results. N/A shows its reason as the N/A note (and

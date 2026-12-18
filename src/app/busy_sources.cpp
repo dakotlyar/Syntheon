@@ -16,6 +16,7 @@
 #endif
 #include <windows.h>
 #include <pdh.h>
+#include <pdhmsg.h>  // PDH_CSTATUS_VALID_DATA
 #endif
 
 namespace sb {
@@ -94,6 +95,7 @@ struct BusySources::Pdh {
     PDH_HQUERY query = nullptr;
     PDH_HCOUNTER counter = nullptr;
     QString drive;
+    bool discardNext = false;  // the next value spans readings that were dropped
 };
 
 BusySources::BusySources() = default;
@@ -112,9 +114,22 @@ void BusySources::reset()
 {
     m_prevCpu.reset();
     m_prevDiskBytes.reset();
+    m_diskClock.invalidate();
+#ifdef _WIN32
+    // The counter kept collecting while readings were dropped: its next value covers that whole gap, so it is thrown away.
+    if (m_pdh)
+        m_pdh->discardNext = true;
+#endif
 }
 
-BusySample BusySources::sample(const QString &diskMount, double dtSec)
+std::optional<double> BusySources::diskRateMBps(double prevBytes, double bytes, double elapsedSec)
+{
+    if (!(elapsedSec > 0) || bytes < prevBytes)
+        return std::nullopt;
+    return (bytes - prevBytes) / elapsedSec / 1e6;
+}
+
+BusySample BusySources::sample(const QString &diskMount)
 {
     BusySample s;
     if (const auto now = readCpuClock()) {
@@ -127,8 +142,13 @@ BusySample BusySources::sample(const QString &diskMount, double dtSec)
         m_prevCpu.reset();
     }
 
-    if (diskMount.isEmpty() || !(dtSec > 0)) {
+    if (diskMount.isEmpty()) {
         m_prevDiskBytes.reset();
+        m_diskClock.invalidate();
+#ifdef _WIN32
+        if (m_pdh)
+            m_pdh->discardNext = true;  // the counter will have run on without us
+#endif
         return s;
     }
 #if defined(__linux__)
@@ -142,9 +162,12 @@ BusySample BusySources::sample(const QString &diskMount, double dtSec)
     if (m_device.isEmpty() || !ds.open(QIODevice::ReadOnly))
         return s;
     const auto bytes = linuxDiskBytes(QString::fromUtf8(ds.readAll()), m_device);
-    if (bytes && m_prevDiskBytes && *bytes >= *m_prevDiskBytes)
-        s.diskMBps = (*bytes - *m_prevDiskBytes) / dtSec / 1e6;
+    const double elapsed = m_diskClock.isValid() ? double(m_diskClock.nsecsElapsed()) / 1e9 : 0.0;
+    if (bytes && m_prevDiskBytes)
+        if (const auto rate = diskRateMBps(*m_prevDiskBytes, *bytes, elapsed))
+            s.diskMBps = *rate;
     m_prevDiskBytes = bytes;
+    m_diskClock.restart();
 #elif defined(_WIN32)
     // The logical disk's "Disk Bytes/sec" counter for the chosen drive letter. Rate counters need two
     // collections; the first sample after a change stays -1.
@@ -170,11 +193,15 @@ BusySample BusySources::sample(const QString &diskMount, double dtSec)
         return s;
     }
     if (m_pdh->query && PdhCollectQueryData(m_pdh->query) == ERROR_SUCCESS) {
-        PDH_FMT_COUNTERVALUE v;
-        DWORD type = 0;
-        if (PdhGetFormattedCounterValue(m_pdh->counter, PDH_FMT_DOUBLE, &type, &v) == ERROR_SUCCESS
-            && v.CStatus == PDH_CSTATUS_VALID_DATA)
-            s.diskMBps = v.doubleValue / 1e6;
+        if (m_pdh->discardNext) {
+            m_pdh->discardNext = false;  // this value spans readings that were dropped: no reading this second
+        } else {
+            PDH_FMT_COUNTERVALUE v;
+            DWORD type = 0;
+            if (PdhGetFormattedCounterValue(m_pdh->counter, PDH_FMT_DOUBLE, &type, &v) == ERROR_SUCCESS
+                && v.CStatus == PDH_CSTATUS_VALID_DATA)
+                s.diskMBps = v.doubleValue / 1e6;
+        }
     }
 #endif
     return s;

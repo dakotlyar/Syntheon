@@ -771,7 +771,7 @@ private slots:
         QCOMPARE(d.breakdown.rows[2].weight, QStringLiteral("15%"));
         QVERIFY(d.breakdown.rows[0].score.has_value());
         // The mockup's blocks, in order (the renderer makes the rows).
-        QCOMPARE(titles(d), (QStringList{QStringLiteral("[kpis]"), QStringLiteral("Sub-tests"),
+        QCOMPARE(titles(d), (QStringList{QStringLiteral("[kpis]"),
                                          QStringLiteral("Latency by buffer size (CPU 4 · 2 MiB pages)"), QStringLiteral("Latency (CPU 4)"),
                                          QStringLiteral("[note]"), QStringLiteral("Bandwidth (GB/s)"), QStringLiteral("[note]"),
                                          QStringLiteral("Loaded latency (latency against load bandwidth)"),
@@ -781,30 +781,28 @@ private slots:
                                          QStringLiteral("[note]")}));
         // KPIs: five, the Memory one on two lines.
         const auto &kpis = std::get<KpisBlock>(d.blocks.first().content);
-        QCOMPARE(kpis.items.size(), 5);
-        const QStringList labels = {QStringLiteral("RAM score"), QStringLiteral("DRAM latency"), QStringLiteral("Read bandwidth"),
+        QCOMPARE(kpis.items.size(), 4);  // the score is on the page's score card
+        const QStringList labels = {QStringLiteral("DRAM latency"), QStringLiteral("Read bandwidth"),
                                     QStringLiteral("Loaded latency"), QStringLiteral("Memory")};
-        const QStringList values = {QStringLiteral("1,186"), QStringLiteral("74.2 ns"), QStringLiteral("72.4 GB/s"),
+        const QStringList values = {QStringLiteral("74.2 ns"), QStringLiteral("72.4 GB/s"),
                                     QStringLiteral("138 ns"), QStringLiteral("DDR5-6000")};
-        const QStringList under = {QStringLiteral("points"), QStringLiteral("1 GiB buffer · CPU 4"), QStringLiteral("all 32 threads"),
+        const QStringList under = {QStringLiteral("1 GiB buffer · CPU 4"), QStringLiteral("all 32 threads"),
                                    QStringLiteral("at 68.6 GB/s load"), QStringLiteral("32 GB · 2 × 16 GB")};
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < 4; ++i) {
             QCOMPARE(kpis.items[i].label, labels[i]);
             QCOMPARE(kpis.items[i].value.text, values[i]);
             QCOMPARE(kpis.items[i].unitOverride, under[i]);
         }
-        // Sub-tests: both bandwidth lines (the mockup), the bold total.
-        const TableBlock *groups = tableTitled(d, QStringLiteral("Sub-tests"));
-        QVERIFY(groups && groups->fullWidth);
-        QCOMPARE(cells(*groups, 0), (QStringList{QStringLiteral("Latency"), QStringLiteral("50%"),
-                                                 QStringLiteral("DRAM 74.2 ns · L3 9.6 · L2 2.6 · L1 0.8 ns"), QStringLiteral("1,567")}));
-        QCOMPARE(cells(*groups, 1).at(2), QStringLiteral("read 72.4 · write 61.8 · copy 66.5 GB/s (all threads)\n"
-                                                         "read 41.0 · write 28.6 · copy 36.2 GB/s (single thread)"));
-        QCOMPARE(cells(*groups, 2), (QStringList{QStringLiteral("Loaded latency"), QStringLiteral("15%"),
-                                                 QStringLiteral("138 ns at 68.6 GB/s"), QStringLiteral("1,522")}));
-        QCOMPARE(cells(*groups, 3), (QStringList{QStringLiteral("RAM score"), QStringLiteral("100%"),
-                                                 QStringLiteral("weighted geometric mean"), QStringLiteral("1,186")}));
-        QCOMPARE(groups->boldRows, QVector<int>{3});
+        // The parts, as "What makes up the score": both bandwidth lines (the mockup), no table and no total row.
+        QVERIFY(!tableTitled(d, QStringLiteral("Sub-tests")));
+        QCOMPARE(d.breakdown.rows[0].value, QStringLiteral("DRAM 74.2 ns · L3 9.6 · L2 2.6 · L1 0.8 ns"));
+        QCOMPARE(Units::format(*d.breakdown.rows[0].score, QStringLiteral("points"), false), QStringLiteral("1,567"));
+        QCOMPARE(d.breakdown.rows[1].value, QStringLiteral("read 72.4 · write 61.8 · copy 66.5 GB/s (all threads) · "
+                                                           "read 41.0 · write 28.6 · copy 36.2 GB/s (single thread)"));
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("Loaded latency"));
+        QCOMPARE(d.breakdown.rows[2].value, QStringLiteral("138 ns at 68.6 GB/s"));
+        QCOMPARE(Units::format(*d.breakdown.rows[2].score, QStringLiteral("points"), false), QStringLiteral("1,522"));
+        QCOMPARE(*mockupResult().score, 1186.0);
         // The latency chart: log-log, the OS cache sizes labelled, the four
         // targets dotted, ticks 0.5 ... 200 ns.
         const LineChartBlock *chart = chartTitled(d, QStringLiteral("Latency by buffer size"));
@@ -984,7 +982,7 @@ private slots:
         QCOMPARE(d.subtitle, QStringLiteral("Score 1,186 · 4 KiB pages · latency on CPU 4"));
         const TableBlock *lat = tableTitled(d, QStringLiteral("Latency (CPU 4)"));
         QCOMPARE(cells(*lat, 2), (QStringList{QStringLiteral("L3"), QStringLiteral("none"), QStringLiteral("—"), QStringLiteral("—")}));
-        QCOMPARE(cells(*tableTitled(d, QStringLiteral("Sub-tests")), 0).at(2), QStringLiteral("DRAM 74.2 ns · L2 2.6 · L1 0.8 ns"));
+        QCOMPARE(d.breakdown.rows[0].value, QStringLiteral("DRAM 74.2 ns · L2 2.6 · L1 0.8 ns"));
         QCOMPARE(chartTitled(d, QStringLiteral("Latency by buffer size"))->markers.size(), 2);
         QCOMPARE(tableTitled(d, QStringLiteral("Bandwidth (GB/s)"))->columns.size(), 4);  // no plain-store columns
         QVERIFY(!tableTitled(d, QStringLiteral("Memory configuration (SMBIOS)")));
@@ -1039,10 +1037,11 @@ private slots:
         r.series.removeLast();
         DetailLayout d = t.detail(r);
         QCOMPARE(d.subtitle, QStringLiteral("No RAM score · DDR5-6000 · 2 MiB pages · latency on CPU 4"));
-        QCOMPARE(std::get<KpisBlock>(d.blocks.first().content).items.size(), 3);  // no score, no loaded latency
-        const TableBlock *groups = tableTitled(d, QStringLiteral("Sub-tests"));
-        QCOMPARE(cells(*groups, 2), (QStringList{QStringLiteral("Loaded latency"), QStringLiteral("15%"), QStringLiteral("Error"), QStringLiteral("—")}));
-        QCOMPARE(cells(*groups, 3).at(2), QStringLiteral("no score: not every part ran"));
+        QCOMPARE(std::get<KpisBlock>(d.blocks.first().content).items.size(), 3);  // no loaded latency
+        QCOMPARE(d.breakdown.rows[2].name, QStringLiteral("Loaded latency"));
+        QCOMPARE(d.breakdown.rows[2].weight, QStringLiteral("15%"));
+        QCOMPARE(d.breakdown.rows[2].value, QStringLiteral("Error"));
+        QVERIFY(!d.breakdown.rows[2].score.has_value());
         QVERIFY(!tableTitled(d, QStringLiteral("Loaded latency points")));
         QVERIFY(notes(d).contains(QStringLiteral("No RAM score: not every part ran. Loaded latency: chase under load: the pointer "
                                                  "chase left its buffer.")));
@@ -1055,11 +1054,9 @@ private slots:
         s.series.removeLast();
         d = t.detail(s);
         QVERIFY(d.subtitle.startsWith(QStringLiteral("Stopped · ")));
-        groups = tableTitled(d, QStringLiteral("Sub-tests"));
-        QCOMPARE(groups->columns.size(), 3);
-        QCOMPARE(groups->rows.size(), 3);  // no total row
-        QCOMPARE(cells(*groups, 1).at(2), QStringLiteral("Stopped"));
-        QCOMPARE(cells(*groups, 2).at(2), QStringLiteral("Not run"));
+        QCOMPARE(d.breakdown.rows.size(), 3);  // no total row
+        QCOMPARE(d.breakdown.rows[1].value, QStringLiteral("Stopped"));
+        QCOMPARE(d.breakdown.rows[2].value, QStringLiteral("Not run"));
         QVERIFY(!tableTitled(d, QStringLiteral("Bandwidth (GB/s)")));
         QVERIFY(notes(d).contains(QStringLiteral("Stopped before the end: the parts that finished are shown, without scores.")));
     }

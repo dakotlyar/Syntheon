@@ -198,6 +198,9 @@ private slots:
         const QString text = ringDescription(r, "4,000", [](const QString &id) { return id.toUpper(); },
                                              [](const RingArc &a) { return QString::number(int(a.score)); });
         QCOMPARE(text, QString("Overall score 4,000, from 2 of 2 tests. CPU 3000, 75%. RAM 1000, 25%."));
+        const QString one = ringDescription(ring({scored("cpu", 3000)}), "3,000", [](const QString &id) { return id.toUpper(); },
+                                            [](const RingArc &a) { return QString::number(int(a.score)); });
+        QCOMPARE(one, QString("Overall score 3,000, from 1 of 1 test. CPU 3000, 100%."));
     }
 
     // ---- change since the previous run (§8 item 9) ----
@@ -271,6 +274,26 @@ private slots:
     {
         const RunRecord now = run("pc", 5, {scored("cpu", 1100)});
         QCOMPARE(changeSince(now.tests[0], now, feed({now, run("pc", 1, {scored("cpu", 500)})})).kind, ChangeSince::Kind::First);
+    }
+
+    // Only a test that ended Ok is compared, on both sides.
+    void aPartialResultOnEitherSideShowsNothingOrIsSkipped()
+    {
+        TestResult partial = scored("cpu", 1100);
+        partial.status = Status::Partial;
+        const RunRecord nowPartial = run("pc", 0, {partial});
+        const auto okEarlier = QVector<RunRecord>{run("pc", 1, {scored("cpu", 1000)})};
+        QCOMPARE(changeSince(nowPartial.tests[0], nowPartial, feed(okEarlier)).kind, ChangeSince::Kind::None);
+        QVERIFY(changeSince(nowPartial.tests[0], nowPartial, feed(okEarlier)).text.isEmpty());  // not "First result" either
+
+        const RunRecord nowOk = run("pc", 0, {scored("cpu", 1100)});
+        TestResult earlierPartial = scored("cpu", 500);
+        earlierPartial.status = Status::Partial;
+        // A Partial earlier run is not compared; the next older Ok one is.
+        const auto both = QVector<RunRecord>{run("pc", 1, {earlierPartial}), run("pc", 2, {scored("cpu", 1000)})};
+        QCOMPARE(changeSince(nowOk.tests[0], nowOk, feed(both)).text, QString("+10% vs last"));
+        // With nothing but a Partial before it, there is no earlier result to compare with.
+        QCOMPARE(changeSince(nowOk.tests[0], nowOk, feed({run("pc", 1, {earlierPartial})})).kind, ChangeSince::Kind::First);
     }
 
     void aTestWithoutAScoreSaysNothing()

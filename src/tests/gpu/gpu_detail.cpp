@@ -318,13 +318,14 @@ DetailLayout GpuTest::detail(const TestResult &r) const
     d.headlineMetrics = {QStringLiteral("score.3d"), QStringLiteral("score.2d")};
     d.headlineLabels.insert(QStringLiteral("score.3d"), QStringLiteral("3D"));
     d.headlineLabels.insert(QStringLiteral("score.2d"), QStringLiteral("2D"));
+    d.headlineLabels.insert(QStringLiteral("score.3d"), QStringLiteral("3D"));
+    d.headlineLabels.insert(QStringLiteral("score.2d"), QStringLiteral("2D"));
 
     const QVector<ApiId> apis = shownApis(r);
     const QString gpuName = text(r, QStringLiteral("gpu.name"));
     const QString renderSize = text(r, QStringLiteral("render.size"));
     const auto scale = number(r, QStringLiteral("render.scale"));
     const bool fit = text(r, QStringLiteral("window.size")).contains(QStringLiteral("scaled to fit"));
-    const bool scored = r.status == Status::Ok || r.status == Status::Partial;
     const QString scaleText = scale ? QStringLiteral("%1%").arg(std::llround(*scale)) : QString();
     const Failure failure = failureOf(r.statusReason);
 
@@ -354,9 +355,7 @@ DetailLayout GpuTest::detail(const TestResult &r) const
     const QString renderUnder =
         scaleText.isEmpty() ? QString() : QStringLiteral("at %1 · %2").arg(scaleText, fit ? QStringLiteral("scaled to fit") : QStringLiteral("fits"));
     KpisBlock kpis;
-    if (r.score)
-        kpis.items.append({QStringLiteral("GPU score"), DetailCell::literal(Units::format(*r.score, QStringLiteral("points"), false)),
-                           QStringLiteral("points")});
+    // (The score is on the page's score card, not repeated here.)
     if (r.metric(QStringLiteral("score.3d")))
         kpis.items.append({QStringLiteral("3D"), DetailCell::metric(QStringLiteral("score.3d")), QStringLiteral("best API per scene")});
     if (r.metric(QStringLiteral("score.2d")))
@@ -374,21 +373,11 @@ DetailLayout GpuTest::detail(const TestResult &r) const
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
 
-    // 2. Sub-tests (Group | Weight | Result | Sub-score) and its summary.
+    // 2. What makes up the score (the page's breakdown card; no table repeats it).
     {
-        TableBlock groups = table({QStringLiteral("Group"), QStringLiteral("Weight"), QStringLiteral("Result")});
-        if (scored)
-            groups.columns << QStringLiteral("Sub-score");
         const auto row = [&](const QString &id, const QString &name, const char *weight, const QString &result) {
             const SubResult *s = sub(r, id);
             const bool ran = s && s->status == Status::Ok && !result.isEmpty();
-            QVector<DetailCell> cells{DetailCell::literal(name), DetailCell::literal(QLatin1StringView(weight)),
-                                      DetailCell::literal(ran ? result : statusText(s))};
-            if (scored) {
-                const QString score = subScore(s);
-                cells << DetailCell::literal(score.isEmpty() ? kDash : score);
-            }
-            groups.rows.append(cells);
             d.breakdown.rows.append({name, QLatin1StringView(weight), QString(ran ? result : statusText(s)).replace(QLatin1Char('\n'), QStringLiteral(" · ")),
                                      s ? s->score : std::nullopt});
         };
@@ -409,20 +398,6 @@ DetailLayout GpuTest::detail(const TestResult &r) const
         const QString quads = value(r, fillBestKey(FillId::Quads)), sprites = value(r, fillBestKey(FillId::Sprites));
         row(kFill2d, QStringLiteral("2D fill-rate"), "10%",
             !quads.isEmpty() && !sprites.isEmpty() ? QStringLiteral("Quads %1 Gpx/s · Sprites %2 MOps/s").arg(quads, sprites) : QString());
-        if (scored) {
-            groups.boldRows.append(int(groups.rows.size()));
-            groups.rows.append({DetailCell::literal(QStringLiteral("GPU score")), DetailCell::literal(QStringLiteral("100%")),
-                                DetailCell::literal(r.score ? QStringLiteral("weighted geometric mean") : QStringLiteral("no score: not every part ran")),
-                                DetailCell::literal(r.score ? Units::format(*r.score, QStringLiteral("points"), false) : kDash)});
-        }
-        const auto part = [&](const QString &label, const QString &id) {
-            const QString s = subScore(sub(r, id));
-            return QStringLiteral("%1 %2").arg(label, s.isEmpty() ? kDash : s);
-        };
-        groups.summary = QStringList{part(QStringLiteral("3D"), kScenes3d), part(QStringLiteral("Native 2D"), kNative2d),
-                                     part(QStringLiteral("Fill-rate"), kFill2d)}
-                             .join(QStringLiteral(" · "));
-        d.blocks.append({QStringLiteral("Sub-tests"), groups});
     }
 
     // 3. "3D scenes: average FPS by API": the best value of each row is bold, N/A APIs have no column; then its note.

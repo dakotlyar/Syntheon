@@ -71,24 +71,6 @@ QString pct(double weight)
     return s + QStringLiteral("%");
 }
 
-// The concise sub-test name for the weight line / sub-tests table.
-QString shortName(const QString &id)
-{
-    if (id == QLatin1StringView("seq1m_q8t1"))
-        return QStringLiteral("Seq 1M Q8T1");
-    if (id == QLatin1StringView("seq1m_q1t1"))
-        return QStringLiteral("Seq 1M Q1T1");
-    if (id == QLatin1StringView("rnd4k_q32t1"))
-        return QStringLiteral("Rnd 4K Q32T1");
-    if (id == QLatin1StringView("rnd4k_q1t1"))
-        return QStringLiteral("Rnd 4K Q1T1");
-    if (id == QLatin1StringView("mixed"))
-        return QStringLiteral("Mixed");
-    if (id == QLatin1StringView("latency"))
-        return QStringLiteral("Latency");
-    return id;
-}
-
 // The stored pattern name, so the screen can put its plain name first and keep this one beside it.
 QString breakdownName(const QString &id)
 {
@@ -142,13 +124,11 @@ DetailLayout StorageTest::detail(const TestResult &r) const
     d.headlineLabels.insert(QStringLiteral("seq1m_q8t1.read"), QStringLiteral("Seq read"));
     d.headlineLabels.insert(QStringLiteral("rnd4k_q32t1.read_iops"), QStringLiteral("4K read"));
     d.headlineLabels.insert(QStringLiteral("mixed.throughput"), QStringLiteral("Mixed"));
+    d.headlineLabels.insert(QStringLiteral("latency.p50"), QStringLiteral("p50 latency"));
 
     // KPIs: the score, then the four headline numbers in plain language (§13).
     KpisBlock kpis;
-    if (r.score)
-        kpis.items.append({QStringLiteral("Storage score"),
-                           DetailCell::literal(Units::format(*r.score, QStringLiteral("points"), false)),
-                           QStringLiteral("points")});
+    // (The score is on the page's score card, not repeated here.)
     auto kpi = [&](const char *label, const char *key, const QString &unit) {
         const Metric *m = metric(r, key);
         if (!m)
@@ -204,17 +184,8 @@ DetailLayout StorageTest::detail(const TestResult &r) const
         d.blocks.append({QStringLiteral("Mixed 70/30 random"), mixed});
     }
 
-    // The Sub-tests weight + sub-score table (the D8 "SCORE column" surface).
-    TableBlock groups;
-    groups.columns = {QStringLiteral("Sub-test"), QStringLiteral("Weight")};
-    if (scored)
-        groups.columns << QStringLiteral("Sub-score");
-    QStringList summaryParts;
+    // What makes up the score (the page's breakdown card; no table repeats it).
     for (const GeometricGroup &g : sb::storage::formula_v1::groups()) {
-        QVector<DetailCell> cells{DetailCell::literal(shortName(g.id)), DetailCell::literal(pct(g.weight))};
-        if (scored)
-            cells << DetailCell::literal(subScore(sub(r, g.id)));
-        groups.rows.append(cells);
         {
             // What makes up the score: the stored pattern name, its weight, the number measured, the sub-score.
             const auto number = [&](const char *key, const QString &unit, const QString &what) {
@@ -237,12 +208,7 @@ DetailLayout StorageTest::detail(const TestResult &r) const
                 value = sr && sr->status != Status::Ok ? statusWord(sr) : QStringLiteral("Not run");
             d.breakdown.rows.append({breakdownName(g.id), pct(g.weight), value, sr ? sr->score : std::nullopt});
         }
-        if (scored)
-            summaryParts << QStringLiteral("%1 %2").arg(shortName(g.id), subScore(sub(r, g.id)));
     }
-    if (scored)
-        groups.summary = summaryParts.join(QStringLiteral(" · "));
-    d.blocks.append({QStringLiteral("Sub-tests"), groups});
 
     // The notes (§13): cache bypassed, no data verification, the write
     // footprint, and the HDD caveat (a Warn note, so it surfaces rather than

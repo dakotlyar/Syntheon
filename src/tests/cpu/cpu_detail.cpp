@@ -160,6 +160,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
 {
     DetailLayout d;
     d.headlineMetrics = {QStringLiteral("single.mark")};
+    d.headlineLabels.insert(QStringLiteral("single.mark"), QStringLiteral("Single-thread mark"));
 
     // Subtitle: "Score 875 · AVX-512 path · 24 threads · Throttling detected".
     QStringList parts;
@@ -187,9 +188,7 @@ DetailLayout CpuTest::detail(const TestResult &r) const
     // thread. Five boxes, one row at 1100 px; the peak temperature is on the
     // temperature chart, not here.
     KpisBlock kpis;
-    if (r.score)
-        kpis.items.append({QStringLiteral("CPU score"), DetailCell::literal(Units::format(*r.score, QStringLiteral("points"), false)),
-                           QStringLiteral("points")});
+    // (The score is on the page's score card, not repeated here.)
     if (r.metric(QStringLiteral("single.mark")))
         kpis.items.append({QStringLiteral("Single-thread mark"), DetailCell::metric(QStringLiteral("single.mark")), QStringLiteral("points")});
     if (r.metric(QStringLiteral("threads")))
@@ -205,21 +204,11 @@ DetailLayout CpuTest::detail(const TestResult &r) const
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
 
-    // 2. The groups. A Stopped or Interrupted run is never scored (the
-    // Phase 1 rule, §7.2): its table has no Sub-score column at all.
-    const bool scored = r.status == Status::Ok || r.status == Status::Partial;
-    TableBlock groups;
-    groups.columns = {QStringLiteral("Group"), QStringLiteral("Weight"), QStringLiteral("Result")};
-    if (scored)
-        groups.columns << QStringLiteral("Sub-score");
+    // 2. What makes up the score (the page's breakdown card; no table repeats it). A Stopped or Interrupted run is never scored
+    // (the Phase 1 rule, §7.2), so its rows have no sub-score.
     const auto row = [&](const char *id, const QString &name, const char *weight, const QString &result) {
         const SubResult *s = sub(r, id);
         const bool ran = s && s->status == Status::Ok;
-        QVector<DetailCell> cells{DetailCell::literal(name), DetailCell::literal(QLatin1StringView(weight)),
-                                  DetailCell::literal(ran ? result : statusText(s))};
-        if (scored)
-            cells << DetailCell::literal(subScore(s));
-        groups.rows.append(cells);
         d.breakdown.rows.append({name, QLatin1StringView(weight), QString(ran ? result : statusText(s)).replace(QLatin1Char('\n'), QStringLiteral(" · ")),
                                  s ? s->score : std::nullopt});
     };
@@ -236,17 +225,6 @@ DetailLayout CpuTest::detail(const TestResult &r) const
         QStringLiteral("64-bit ") + withUnit(r, QStringLiteral("sort.u64")) + QStringLiteral("\nstrings ")
             + withUnit(r, QStringLiteral("sort.str")));
     row("physics", QStringLiteral("Physics (n-body, FP64)"), "5%", withUnit(r, QStringLiteral("physics.nbody")));
-    groups.fullWidth = true;
-    if (scored) {
-        groups.boldRows.append(int(groups.rows.size()));
-        groups.rows.append({DetailCell::literal(QStringLiteral("CPU score")), DetailCell::literal(QStringLiteral("100%")),
-                            DetailCell::literal(r.score ? QStringLiteral("weighted geometric mean")
-                                                        : QStringLiteral("no score: not every part ran")),
-                            DetailCell::literal(r.score ? Units::format(*r.score, QStringLiteral("points"), false)
-                                                        : QStringLiteral("—"))});
-    }
-    d.blocks.append({QStringLiteral("Sub-tests (all threads)"), groups});
-
     // The throttling note is about the run (Warn), so the renderer draws it at the top of the page.
     if (const QString note = text(r, QStringLiteral("throttle.note")); !note.isEmpty())
         d.blocks.append({{}, NoteBlock{note, Tone::Warn}});

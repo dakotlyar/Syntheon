@@ -36,6 +36,8 @@ BusyReading BusyMonitor::reading() const
     double cpu = 0, disk = 0;
     int nCpu = 0, nDisk = 0;
     for (const BusySample &s : m_samples) {
+        if (s.cpuPercent >= kBusyLevelPercent || (m_diskRule && s.diskMBps >= kBusyDiskMBps))
+            r.allQuiet = false;
         if (s.cpuPercent >= 0) {
             cpu += s.cpuPercent;
             ++nCpu;
@@ -107,8 +109,9 @@ BusyGate::Outcome BusyGate::tick(double nowSec)
             return decide();
         return Outcome::Nothing;
     case State::Waiting:
-        // Ends when a full window is under the level. It never starts a run on a busy PC.
-        if (r.windowFull && !r.busy())
+        // Ends when every reading of a full 10 seconds is under the level (§11), not when their average is: one spike
+        // keeps it waiting. It never starts a run on a busy PC.
+        if (r.windowFull && r.allQuiet)
             return Outcome::StartNow;
         if (nowSec - m_since >= kBusyGiveUpSeconds) {
             m_state = State::GaveUp;
