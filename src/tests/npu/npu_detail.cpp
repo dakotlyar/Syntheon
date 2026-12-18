@@ -142,12 +142,15 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     const QString engine = text(r, "engine.name");
     const QString pack = text(r, "models.pack_version");
     const bool scored = r.status == Status::Ok || r.status == Status::Partial;
+    // Qualcomm's LLM rate leaves prompt processing out (Phase 4d §13.8.2): the page says so beside the number, so it isn't read
+    // as the Intel figure, which includes it.
+    const bool decodeOnly = sb::npu::formula_v1::rateBasisOf(r) == sb::npu::formula_v1::RateBasis::Decode;
 
     // The three headline throughputs (§9) on the Results row, with short labels.
     d.headlineMetrics = {QStringLiteral("classify.imgs"), QStringLiteral("detect.imgs"), QStringLiteral("llm.tps")};
     d.headlineLabels.insert(QStringLiteral("classify.imgs"), QStringLiteral("Classify"));
     d.headlineLabels.insert(QStringLiteral("detect.imgs"), QStringLiteral("Detect"));
-    d.headlineLabels.insert(QStringLiteral("llm.tps"), QStringLiteral("LLM"));
+    d.headlineLabels.insert(QStringLiteral("llm.tps"), decodeOnly ? QStringLiteral("LLM (decode only)") : QStringLiteral("LLM"));
 
     // Subtitle (§12): "Score 1,000 · Intel AI Boost · OpenVINO NPU · INT8/INT4".
     QStringList parts;
@@ -179,7 +182,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     };
     kpi("Classification", "classify.imgs");
     kpi("Detection", "detect.imgs");
-    kpi("LLM generation", "llm.tps");
+    kpi(decodeOnly ? "LLM generation (decode only)" : "LLM generation", "llm.tps");
     if (!kpis.items.isEmpty())
         d.blocks.append({{}, kpis});
 
@@ -212,7 +215,9 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString model = text(r, modelKey(w));
         const Metric *m = metric(r, sb::npu::key(w).toLatin1().constData());
-        const QString result = formattedNumber(m);
+        QString result = formattedNumber(m);
+        if (decodeOnly && w == sb::npu::Workload::Llm && m && m->isNumeric())
+            result += QStringLiteral(" (decode only)");
         QVector<DetailCell> cells{DetailCell::literal(sb::npu::workloadLabel(w)),
                                   DetailCell::literal(modelName(model).isEmpty() ? kDash : modelName(model)),
                                   DetailCell::literal(modelPrecision(model).isEmpty() ? kDash : modelPrecision(model)),
@@ -271,6 +276,9 @@ DetailLayout NpuTest::detail(const TestResult &r) const
         d.blocks.append({{}, NoteBlock{QStringLiteral("The test didn't finish: the workloads that finished are shown, without scores."),
                                        Tone::Warn}});
     }
+    // Why there is no LLM score or NPU score on a decode-basis result (the reference isn't set yet, or the basis isn't known).
+    if (const QString why = sb::npu::formula_v1::scoreNote(r); !why.isEmpty())
+        d.blocks.append({{}, NoteBlock{why, Tone::Warn}});
     if (text(r, "power.source") == QLatin1StringView("Battery"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("On battery"), Tone::Warn}});
 

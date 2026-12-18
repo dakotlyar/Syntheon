@@ -13,6 +13,13 @@
 //                of its complete groups); a failed sub-test drops only its own
 //                sub-score.
 //
+// The LLM anchor has a second value for results whose `llm.rate_basis` is "decode" (Phase 4d §13.8.2): Qualcomm's rate leaves
+// prompt processing out, and the one above (Intel's window rate) includes it, so a decode-basis rate is scored against a
+// decode-only anchor from the same anchor machine. A result with no `llm.rate_basis` (every Intel result) or "window" is
+// scored exactly as before; any other value fails closed (no LLM sub-score, no total). Until the project owner approves the decode
+// anchor's value it is 0, "not set": decode-basis results get no LLM sub-score and no total. formulaVersion stays 1:
+// no stored result's score changes, because no Intel run carries the metric and no decode-basis run exists yet.
+//
 // The anchors are calibrated to the NPU anchor machine (Intel Core Ultra 7 268V / Intel
 // AI Boost), pack_version "2" at formulaVersion 1, dated 2026-11-22 from the
 // stable run cluster (runs 8–11; run 7's classify warm-up outlier is excluded)
@@ -29,8 +36,22 @@ namespace sb::npu::formula_v1 {
 
 inline constexpr double kScale = 1000.0;
 
-// The three groups, their weights and their metrics' anchors and weights (§10).
+// The three groups, their weights and their metrics' anchors and weights (§10), for results on the window basis.
 const QVector<GeometricGroup> &groups();
+
+// Which way a result's llm.tps was counted.
+enum class RateBasis { Window, Decode, Unknown };
+RateBasis rateBasisOf(const TestResult &result);
+
+// The decode anchor (tok/s), 0 while it isn't set.
+double llmDecodeAnchor();
+
+// score() with an explicit decode anchor: the seam tst_npu_formula uses to exercise the decode path before the real anchor is
+// set. score() itself always passes the constant in formula_v1.cpp.
+ScoreBreakdown scoreWithDecodeAnchor(const TestResult &result, double decodeAnchor);
+
+// Why a result has no LLM sub-score and no total, in a sentence for the Detail page; "" when nothing is wrong.
+QString scoreNote(const TestResult &result);
 
 // score() for the NPU test: the total (Ok results only) and the sub-scores.
 ScoreBreakdown score(const TestResult &result);

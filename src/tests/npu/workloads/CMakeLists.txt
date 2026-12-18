@@ -6,4 +6,5 @@ target_sources(syntheon_test_npu PRIVATE
     classify.h classify.cpp
     detect.h detect.cpp
     llm.h llm.cpp
+    decode_rate.h decode_rate.cpp   # the one decode-rate rule (§13.8.2), plain C++ so the Qualcomm worker shares it
 )

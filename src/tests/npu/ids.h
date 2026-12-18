@@ -58,5 +58,11 @@ inline const QString kModelLlm = QStringLiteral("model.llm");
 inline const QString kModelsPackVersion = QStringLiteral("models.pack_version");
 inline const QString kStabilitySpread = QStringLiteral("stability.spread");
 inline const QString kPowerSource = QStringLiteral("power.source");
+// How the LLM rate (llm.tps) is counted (Phase 4d §13.8.2): "decode" leaves prompt processing out. Qualcomm runs always
+// write it; Intel's normal runs never do (the metric is absent, which reads as "window", so every stored Intel result is
+// exactly what it was). formula_v1 reads it to pick the LLM anchor.
+inline const QString kLlmRateBasis = QStringLiteral("llm.rate_basis");
+inline constexpr const char *kRateBasisDecode = "decode";
+inline constexpr const char *kRateBasisWindow = "window";
 
 } // namespace sb::npu

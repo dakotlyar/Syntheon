@@ -86,6 +86,119 @@ private slots:
         QCOMPARE(g.at(2).metrics[0].weight, 1.0);
     }
 
+    // ---- Phase 4d §13.8: the decode basis. Nothing existing moves; the new path fails closed.
+
+    static TestResult withRates(double classify, double detect, double llm)
+    {
+        TestResult r;
+        r.status = Status::Ok;
+        r.metrics.append({QStringLiteral("classify.imgs"), QStringLiteral("classify"), QString(), classify, QString(), Direction::Neutral, false});
+        r.metrics.append({QStringLiteral("detect.imgs"), QStringLiteral("detect"), QString(), detect, QString(), Direction::Neutral, false});
+        r.metrics.append({QStringLiteral("llm.tps"), QStringLiteral("llm"), QString(), llm, QString(), Direction::Neutral, false});
+        r.subResults = {{QStringLiteral("classify"), Status::Ok, {}, {}},
+                        {QStringLiteral("detect"), Status::Ok, {}, {}},
+                        {QStringLiteral("llm"), Status::Ok, {}, {}}};
+        return r;
+    }
+    static void setBasis(TestResult &r, const QString &basis)
+    {
+        r.metrics.append({QStringLiteral("llm.rate_basis"), {}, QStringLiteral("LLM rate basis"), basis, {}, Direction::Neutral, false});
+    }
+
+    void everyExistingResultScoresAsItAlwaysDid()
+    {
+        // The golden check: these results carry no llm.rate_basis (every stored Intel result), so they take the original path.
+        // The numbers were computed from the anchors by hand (round(1000 x exp(mean of ln(r/A)))), not by this code.
+        struct Case { double c, d, l; double total; double sc, sd, sl; };
+        for (const Case &k : {Case{1450, 900, 55, 1574, 1759, 2022, 1095}, Case{1000, 300, 40, 867, 1213, 674, 796},
+                              Case{2400, 1300, 90.5, 2484, 2912, 2921, 1802}, Case{700, 500, 60, 1045, 849, 1123, 1195},
+                              Case{824.150456, 445.047930, 50.229020, 1000, 1000, 1000, 1000}}) {
+            const TestResult r = withRates(k.c, k.d, k.l);
+            QCOMPARE(rateBasisOf(r), RateBasis::Window);
+            QVERIFY(scoreNote(r).isEmpty());
+            const ScoreBreakdown b = score(r);
+            QVERIFY(b.total);
+            QCOMPARE(*b.total, k.total);
+            QCOMPARE(b.subScores.value(QStringLiteral("classify")), k.sc);
+            QCOMPARE(b.subScores.value(QStringLiteral("detect")), k.sd);
+            QCOMPARE(b.subScores.value(QStringLiteral("llm")), k.sl);
+            // Saying "window" outright is the same thing.
+            TestResult w = r;
+            setBasis(w, QStringLiteral("window"));
+            QCOMPARE(score(w), b);
+        }
+        // formulaVersion didn't move, and the window anchor is still the 4c one.
+        QCOMPARE(groups().at(2).metrics[0].anchor, 50.229020);
+    }
+
+    void theDecodeAnchorIsNotSetYet()
+    {
+        QCOMPARE(llmDecodeAnchor(), 0.0);   // the owner approves the value (article 4); a one-line commit sets it
+    }
+
+    void aDecodeResultWithTheAnchorNotSetHasNoLlmScoreAndNoTotal()
+    {
+        TestResult r = withRates(1000, 500, 76.4);
+        setBasis(r, QStringLiteral("decode"));
+        QCOMPARE(rateBasisOf(r), RateBasis::Decode);
+        const ScoreBreakdown b = score(r);
+        QVERIFY(!b.total);
+        QVERIFY(!b.subScores.contains(QStringLiteral("llm")));
+        QVERIFY(b.subScores.contains(QStringLiteral("classify")));   // the image groups keep their sub-scores
+        QVERIFY(b.subScores.contains(QStringLiteral("detect")));
+        QCOMPARE(b.subScores.value(QStringLiteral("classify")), 1213.0);
+        QVERIFY2(scoreNote(r).contains(QLatin1String("isn't set yet")), qPrintable(scoreNote(r)));
+    }
+
+    void anUnknownBasisFailsClosed()
+    {
+        for (const char *basis : {"Decode", "decode ", "tokens", ""}) {
+            TestResult r = withRates(1000, 500, 76.4);
+            setBasis(r, QString::fromLatin1(basis));
+            QCOMPARE(rateBasisOf(r), RateBasis::Unknown);
+            const ScoreBreakdown b = score(r);
+            QVERIFY2(!b.total, basis);
+            QVERIFY2(!b.subScores.contains(QStringLiteral("llm")), basis);
+            QVERIFY2(!scoreNote(r).isEmpty(), basis);
+            // The same with an anchor set: unknown is unknown.
+            const ScoreBreakdown b2 = scoreWithDecodeAnchor(r, 57.0);
+            QVERIFY2(!b2.total && !b2.subScores.contains(QStringLiteral("llm")), basis);
+        }
+        // A basis that is a number rather than text.
+        TestResult n = withRates(1000, 500, 76.4);
+        n.metrics.append({QStringLiteral("llm.rate_basis"), {}, QString(), 1.0, QString(), Direction::Neutral, false});
+        QCOMPARE(rateBasisOf(n), RateBasis::Unknown);
+        QVERIFY(!score(n).total);
+    }
+
+    void aDecodeResultEqualToTheDecodeAnchorGivesOneThousandOnLlm()
+    {
+        // With a decode anchor set (57 tok/s, the seam: the real one isn't set yet).
+        TestResult r = withRates(824.150456, 445.047930, 57.0);
+        setBasis(r, QStringLiteral("decode"));
+        const ScoreBreakdown b = scoreWithDecodeAnchor(r, 57.0);
+        QCOMPARE(b.subScores.value(QStringLiteral("llm")), 1000.0);
+        QVERIFY(b.total);
+        QCOMPARE(*b.total, 1000.0);
+        // The window anchor isn't what a decode result is scored against: against it, 57 tok/s would be above 1000.
+        TestResult w = withRates(824.150456, 445.047930, 57.0);
+        QCOMPARE(score(w).subScores.value(QStringLiteral("llm")), 1135.0);
+        // Another rate, scored against the decode anchor.
+        TestResult o = withRates(1000, 500, 60.0);
+        setBasis(o, QStringLiteral("decode"));
+        const ScoreBreakdown bo = scoreWithDecodeAnchor(o, 57.0);
+        QCOMPARE(bo.subScores.value(QStringLiteral("llm")), 1053.0);
+        QCOMPARE(*bo.total, 1128.0);
+        // A Partial decode result keeps its sub-scores and has no total, as any other.
+        o.status = Status::Partial;
+        QVERIFY(!scoreWithDecodeAnchor(o, 57.0).total);
+        // A decode rate that isn't a positive number drops the LLM group (the anchor path's own rule).
+        TestResult z = withRates(1000, 500, 0.0);
+        setBasis(z, QStringLiteral("decode"));
+        QVERIFY(!scoreWithDecodeAnchor(z, 57.0).subScores.contains(QStringLiteral("llm")));
+        QVERIFY(!scoreWithDecodeAnchor(z, 57.0).total);
+    }
+
     void elasticities()
     {
         // Doubling any one workload adds its equal-third weight in octaves.
