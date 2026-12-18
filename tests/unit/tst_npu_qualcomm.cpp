@@ -274,6 +274,11 @@ private slots:
         QCOMPARE(w::topClass(bad, 3), -1);
         QVERIFY(!w::checkClassify(bad, 3, 2).empty());
         QVERIFY(!w::checkClassify(nullptr, 0, 0).empty());
+        // A quantized classifier's integer logits: the class must be strictly ahead, a tie is no answer.
+        const float quantized[] = {53, 142, 126, 126, 17};
+        QVERIFY(w::checkClassify(quantized, 5, 1).empty());
+        const float tied[] = {53, 142, 142, 126, 17};
+        QVERIFY(!w::checkClassify(tied, 5, 1).empty());
     }
 
     // A YOLOv8-shaped output, channel-first: 4 box rows then `classes` score rows, `anchors` columns.

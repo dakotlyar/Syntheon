@@ -23,7 +23,8 @@ namespace sb::npu::worker {
 // ---- classify
 // The index of the largest score, or -1 for an empty list or one with a NaN or infinite score.
 int topClass(const float *scores, std::size_t count);
-// "" if the top-1 is `expected`, else why not.
+// "" if the top-1 is `expected` and strictly ahead of every other class, else why not (a quantized model's integer
+// logits can tie, and a tie isn't an answer).
 std::string checkClassify(const float *scores, std::size_t count, int expected);
 
 // ---- detect

@@ -296,8 +296,10 @@ struct OrtEngine::Impl {
         }
     }
 
-    // A float tensor's data and element count (not float16: quantized models end in float).
-    bool floatTensor(OrtValue *v, const float **data, size_t *count, std::vector<int64_t> *dims)
+    // A number tensor's values as floats and its shape. The Qualcomm ResNet ends in an unsigned 8-bit tensor (the quantized
+    // logits), the detector in a float one; the order of the integers is the order of the numbers they stand for. False for
+    // a type that isn't one of those (or a tensor that can't be read).
+    bool numericTensor(OrtValue *v, std::vector<float> *values, std::vector<int64_t> *dims)
     {
         OrtTensorTypeAndShapeInfo *info = nullptr;
         if (OrtStatus *s = api->GetTensorTypeAndShape(v, &info)) {
@@ -306,38 +308,53 @@ struct OrtEngine::Impl {
         }
         ONNXTensorElementDataType type = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
         api->GetTensorElementType(info, &type);
-        size_t rank = 0;
+        size_t rank = 0, count = 0;
         api->GetDimensionsCount(info, &rank);
         dims->assign(rank, 0);
         api->GetDimensions(info, dims->data(), rank);
-        api->GetTensorShapeElementCount(info, count);
+        api->GetTensorShapeElementCount(info, &count);
         api->ReleaseTensorTypeAndShapeInfo(info);
-        if (type != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
-            return false;
         void *p = nullptr;
         if (OrtStatus *s = api->GetTensorMutableData(v, &p)) {
             api->ReleaseStatus(s);
             return false;
         }
-        *data = static_cast<const float *>(p);
-        return true;
+        values->resize(count);
+        switch (type) {
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
+            std::memcpy(values->data(), p, count * sizeof(float));
+            return true;
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8:
+            for (size_t i = 0; i < count; ++i) (*values)[i] = float(static_cast<const std::uint8_t *>(p)[i]);
+            return true;
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8:
+            for (size_t i = 0; i < count; ++i) (*values)[i] = float(static_cast<const std::int8_t *>(p)[i]);
+            return true;
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16:
+            for (size_t i = 0; i < count; ++i) (*values)[i] = float(static_cast<const std::uint16_t *>(p)[i]);
+            return true;
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16:
+            for (size_t i = 0; i < count; ++i) (*values)[i] = float(static_cast<const std::int16_t *>(p)[i]);
+            return true;
+        default:
+            return false;
+        }
     }
 
-    // Is the last inference's output a plausible one: a float tensor of finite numbers (or, for a non-float output,
-    // at least not empty)?
+    // Is the last inference's output a plausible one: a tensor of finite numbers (a type this doesn't read is only
+    // required not to be missing)?
     bool outputsPlausible(const std::vector<OrtValue *> &outputs)
     {
         for (OrtValue *v : outputs) {
             if (!v)
                 return false;
-            const float *data = nullptr;
-            size_t count = 0;
+            std::vector<float> values;
             std::vector<int64_t> dims;
-            if (floatTensor(v, &data, &count, &dims)) {
-                if (count == 0)
+            if (numericTensor(v, &values, &dims)) {
+                if (values.empty())
                     return false;
-                for (size_t i = 0; i < count; ++i)
-                    if (!std::isfinite(data[i]))
+                for (float x : values)
+                    if (!std::isfinite(x))
                         return false;
             }
         }
@@ -370,16 +387,15 @@ struct OrtEngine::Impl {
         if (!runOnce(input.data(), &outputs, f))
             return false;
         std::string verdict;
-        const float *data = nullptr;
-        size_t count = 0;
+        std::vector<float> values;
         std::vector<int64_t> dims;
-        if (!floatTensor(outputs[0], &data, &count, &dims)) {
-            verdict = "the model's output isn't a float tensor";
+        if (!numericTensor(outputs[0], &values, &dims)) {
+            verdict = "the model's output isn't a number tensor this check reads";
         } else if (model.workload == "classify") {
             if (!has(check, "class"))
                 verdict = "the check file has no class";
             else
-                verdict = checkClassify(data, count, int(getNumber(check, "class", -1)));
+                verdict = checkClassify(values.data(), values.size(), int(getNumber(check, "class", -1)));
         } else {
             const std::vector<double> *boxes = getNumbers(check, "boxes");
             std::vector<ExpectedBox> expected;
@@ -393,7 +409,7 @@ struct OrtEngine::Impl {
                 const bool channelFirst = dims[1] < dims[2];
                 const size_t channels = size_t(channelFirst ? dims[1] : dims[2]);
                 const size_t anchors = size_t(channelFirst ? dims[2] : dims[1]);
-                if (!decodeYolo(data, channels, anchors, channelFirst, &found, &problem))
+                if (!decodeYolo(values.data(), channels, anchors, channelFirst, &found, &problem))
                     verdict = problem;
                 else
                     verdict = checkDetections(found, expected);

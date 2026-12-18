@@ -28,6 +28,10 @@ std::string checkClassify(const float *scores, std::size_t count, int expected)
         return "the classifier's output was empty or had a value that isn't a number";
     if (top != expected)
         return "the classifier named class " + std::to_string(top) + " on the check image, not " + std::to_string(expected);
+    // A quantized classifier's integer logits can tie: then "the top" is whichever comes first, not an answer.
+    for (std::size_t i = 0; i < count; ++i)
+        if (int(i) != top && scores[i] >= scores[top])
+            return "the classifier's top two classes tie on the check image";
     return {};
 }
 
