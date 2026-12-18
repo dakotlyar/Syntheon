@@ -5,10 +5,10 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import Syntheon
 
-// N runs, one column each, % change against a baseline the user picks
-// (default: the newest run) (D5). A "scoring changed" marker on a row whose
-// test or formula version differs between the runs, raw metrics still
-// compared (D6). A Stopped or Interrupted run's overall carries a "partial" marker and no change % (N2).
+// Two runs: two rings and a row per test; three or more: one column each. Changes are measured against a baseline the
+// user picks (default: the newest run) (D5), only between two results that both ended Ok. A "scoring changed" marker (and
+// no difference) on a score or measurement made with another version of the test than the baseline's (D6, changed after the
+// B7 review). A Stopped or Interrupted run's overall carries a "partial" marker and no change at all (N2).
 ScreenFrame {
     id: root
 
@@ -449,7 +449,7 @@ ScreenFrame {
                             RowLayout {
                                 Layout.alignment: Qt.AlignRight
                                 spacing: 6
-                                // D6: the % stays, marked, across a test or formula version change.
+                                // Across another test or formula version (two scored results) the marker is shown and no difference is.
                                 Pill {
                                     objectName: "rawScoringChanged"
                                     visible: rcell.modelData.kind === "value" && rcell.modelData.cell.scoringChanged === true

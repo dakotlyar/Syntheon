@@ -198,11 +198,11 @@ would also turn off the portal's light/dark preference and file dialogs.
 See [BUILDING.md](BUILDING.md). To add a test, see
 [docs/HOW-TO-ADD-A-TEST.md](docs/HOW-TO-ADD-A-TEST.md).
 
-## Licence
+## License
 
 GPL-3.0-or-later (see `LICENSE`). Syntheon includes zlib, Zstandard, LZ4, XZ
 Utils (liblzma), OpenSSL (libcrypto), Qt (with the third-party code Qt itself
 bundles, and ICU on Linux) and the Archivo and IBM Plex fonts, each under its
-own licence: their notices are in `THIRD-PARTY-NOTICES.txt`,
+own license: their notices are in `THIRD-PARTY-NOTICES.txt`,
 which every package installs beside `LICENSE.txt` (`share/doc/syntheon/` in
 the AppImage) and which **Settings > Licenses** shows.

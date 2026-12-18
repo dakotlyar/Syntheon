@@ -48,6 +48,14 @@ void ScreenshotTour::gallery()
 
     RunController &run = m_runtime.run();
     AppController &app = m_runtime.app();
+    // The made-up PC has a GPU and an NPU, so the Test page offers them (the machine this runs on may have neither).
+    // Probing sets availability again when it finishes, so the override is applied again then.
+    const auto offerEverything = [&run] {
+        for (const char *id : {"gpu", "npu"})
+            run.selection().setAvailability(QLatin1String(id), Availability::available());
+    };
+    offerEverything();
+    connect(&run, &RunController::probingChanged, this, offerEverything);
     const auto section = [&app](const char *s) { return [&app, s] { app.setSection(QLatin1String(s)); }; };
     const auto openRun = [this](const char *kind, const char *detail = "") {
         return [this, kind, detail] {
@@ -98,7 +106,12 @@ void ScreenshotTour::gallery()
 
     m_scenes = {
         {QStringLiteral("test-nothing-picked"), [=, &app] { app.setSection(QStringLiteral("run")); clearPicks(); }, none},
-        {QStringLiteral("test-picked"), [&run] { run.clearSelection(); for (const char *id : {"cpu", "ram", "storage"}) run.toggle(QLatin1String(id)); }, clearPicks},
+        {QStringLiteral("test-picked"), [&run, offerEverything] {
+             offerEverything();
+             run.clearSelection();
+             // The GPU is offered but not picked: the machine this runs on has none, so Start would be blocked by its empty choice.
+             for (const char *id : {"cpu", "ram", "storage", "npu"}) run.toggle(QLatin1String(id));
+         }, clearPicks},
         // Battery runs alone, and on AC power it can't start: Start is blocked, and the reason is written above the bar.
         {QStringLiteral("test-blocked"), [&run] { run.clearSelection(); run.toggle(QStringLiteral("battery")); }, clearPicks, 900},
         {QStringLiteral("options-sheet"), [&run, this] {
@@ -141,22 +154,32 @@ void ScreenshotTour::gallery()
         {QStringLiteral("dialog-saved-runs-newer"), dialog("newer"), closeDialog, 600},
         {QStringLiteral("dialog-licenses"), dialog("licenses"), closeDialog, 600},
         // The running screen: a stub test at real speed, then held (the GPU's own window), then stopped, then a quick one to the end.
+        // The real CPU test, shortened (its numbers mean nothing then), long enough to have drawn the clock chart.
         {QStringLiteral("running"), [&run] {
-             tests::setStubTimeScale(1.0);
+             tests::setStubTimeScale(0.12);
              run.clearSelection();
-             run.toggle(QStringLiteral("ai"));
+             run.toggle(QStringLiteral("cpu"));
              run.start();
-         }, none, 2500},
+         }, [&run] { run.stop(); }, 14000},
         {QStringLiteral("running-held"), [&run] {
-             ProgressUpdate u;
-             u.index = 0;
-             u.testId = QStringLiteral("ai");
-             u.fraction = 0.3;
-             u.stage = QStringLiteral("Running in its own window");
-             u.part = QStringLiteral("Shading · Vulkan");
-             emit run.orchestrator().interfaceHold(0, true);
-             emit run.orchestrator().progress(u);
-         }, [&run] { emit run.orchestrator().interfaceHold(0, false); }, 700},
+             // The CPU run above is still stopping: start the next one a moment later.
+             QTimer::singleShot(2500, &run, [&run] {
+                 tests::setStubTimeScale(1.0);
+                 run.clearSelection();
+                 run.toggle(QStringLiteral("ai"));
+                 run.start();
+                 QTimer::singleShot(700, &run, [&run] {
+                     ProgressUpdate u;
+                     u.index = 0;
+                     u.testId = QStringLiteral("ai");
+                     u.fraction = 0.3;
+                     u.stage = QStringLiteral("Running in its own window");
+                     u.part = QStringLiteral("Shading · Vulkan");
+                     emit run.orchestrator().interfaceHold(0, true);
+                     emit run.orchestrator().progress(u);
+                 });
+             });
+         }, [&run] { emit run.orchestrator().interfaceHold(0, false); }, 5000},
         {QStringLiteral("stopped"), [&run] { run.stop(); }, none, 3500},
         {QStringLiteral("finished"), [&run] {
              tests::setStubTimeScale(0.02);
@@ -189,7 +212,6 @@ void ScreenshotTour::galleryScene()
 
 void ScreenshotTour::galleryShoot()
 {
-    const Scene &scene = m_scenes[m_scene];
     const int w = kSizes[m_size][0], h = kSizes[m_size][1];
     const bool dark = m_theme == 1;
     if (m_window->width() != w || m_window->height() != h)

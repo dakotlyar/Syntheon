@@ -53,7 +53,8 @@ HistoryModel::Note HistoryModel::describe(const RunRepository::RunSummary &s,
 {
     Note n;
     const bool batteryRun = s.kind == RunKind::Exclusive && s.testIds.size() == 1 && s.testIds.first() == QLatin1StringView("battery");
-    if (batteryRun) {
+    // A Battery run that was stopped or closed says so; one that ran to the end says how.
+    if (batteryRun && (s.status == RunStatus::Completed || s.status == RunStatus::Recovered)) {
         n.battery = true;
         n.flag = QObject::tr("Battery");
         n.text = QObject::tr("Ran until the battery was empty");
@@ -78,6 +79,10 @@ HistoryModel::Note HistoryModel::describe(const RunRepository::RunSummary &s,
     if (s.status == RunStatus::Interrupted && scored == 0) {
         n.text = QObject::tr("Syntheon closed during this run");
         n.tone = QStringLiteral("bad");
+    } else if (batteryRun && s.status == RunStatus::Stopped) {
+        n.flag = QObject::tr("Stopped");
+        n.text = QObject::tr("Battery run stopped");
+        n.tone = QStringLiteral("warn");
     } else if (isPartialRun(s.status)) {
         n.flag = s.status == RunStatus::Stopped ? QObject::tr("Stopped") : QObject::tr("Partial");
         n.text = QObject::tr("%1 of %2 tests").arg(scored).arg(std::max(expected, scored));
@@ -86,6 +91,10 @@ HistoryModel::Note HistoryModel::describe(const RunRepository::RunSummary &s,
         n.flag = QObject::tr("Recovered");
         n.text = tests;
         n.tone = QStringLiteral("muted");
+    } else if (!s.overall && scored == 0) {
+        // Finished, but nothing gave a score: the row says so in words, not just "—".
+        n.text = QObject::tr("No test gave a score");
+        n.tone = QStringLiteral("warn");
     } else if (older) {
         n.flag = QObject::tr("Older scoring");
         n.tone = QStringLiteral("warn");

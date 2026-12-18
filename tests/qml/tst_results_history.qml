@@ -201,6 +201,24 @@ TestCase {
         verify(findChild(c, "scoringNotice").visible)
     }
 
+    // A stopped or partial test keeps its measurements, but they are only compared when both results ended Ok, and the
+    // "scoring changed" marker needs two scored results.
+    function test_3g_measurementsAreComparedOnlyBetweenOkResults() {
+        const c = createTemporaryObject(compareComponent, test)
+        const m = (v) => [{ key: "int.rate", label: "Integer", value: v, unit: "MOps/s" }]
+        const base = Fixtures.saveRun([{ id: "cpu", score: 1000, metrics: m(100) }], 1, 100, "raw pc")
+        const partial = Fixtures.saveRun([{ id: "cpu", score: 1000, status: 1, metrics: m(130) }], 2, 200, "raw pc")   // Partial, scored
+        const stopped = Fixtures.saveRun([{ id: "cpu", score: -1, status: 4, testVersion: 2, metrics: m(60) }], 2, 300, "raw pc")  // stopped, another version, no score
+        const ok = Fixtures.saveRun([{ id: "cpu", score: 900, metrics: m(90) }], 1, 400, "raw pc")
+        compare(Compare.setRuns([base, partial, stopped, ok]), true)
+        tick()
+        const cells = Compare.rawRows[0].cells  // newest first: base, partial, stopped, ok
+        compare(cells[1].changeText, "")        // Partial: has measurements, but no difference
+        compare(cells[2].changeText, "")        // stopped: none
+        compare(cells[2].scoringChanged, false) // another version, but it has no score: nothing to mark
+        compare(cells[3].changeText, "-10%")    // Ok against Ok still compares
+    }
+
     function metricRuns(scoringV) {
         const m = (key, label, v) => ({ key: key, label: label, value: v, unit: "MOps/s" })
         const a = Fixtures.saveRun([{ id: "cpu", score: 1000, metrics: [m("int.rate", "Integer", 100), m("odd.key", "odd.key", 5), m("empty.label", "", 7)] }], 1, 200, "metric pc")

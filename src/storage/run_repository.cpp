@@ -331,7 +331,8 @@ QVector<RunRepository::RunSummary> RunRepository::listRuns(int offset, int limit
             out[i].testIds.append(testId);
             RunSummary::TestScore ts;
             ts.testId = testId;
-            ts.status = statusFromKey(tq.value(3).toString()).value_or(Status::Ok);
+            // An unknown status is an Error, as when a whole result is loaded: never a quietly good one.
+            ts.status = statusFromKey(tq.value(3).toString()).value_or(Status::Error);
             ts.score = optionalReal(tq.value(4));
             ts.testVersion = tq.value(5).toInt();
             ts.formulaVersion = tq.value(6).toInt();

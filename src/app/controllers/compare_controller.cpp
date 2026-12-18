@@ -367,15 +367,17 @@ void CompareController::rebuildRaw()
                              {QStringLiteral("direction"), QStringLiteral("none")},
                              {QStringLiteral("scoringChanged"), false}};
             if (i != m_baseline && m && bm && m->isNumeric() && bm->isNumeric() && std::get<double>(bm->value) != 0) {
-                // D6 (Phase 1; kept 2026-10-19): raw metrics are still
-                // compared across a test or formula version change, with the
-                // "scoring changed" marker beside the %. Text rows get neither.
-                const bool changed = t && base && (t->testVersion != base->testVersion || t->formulaVersion != base->formulaVersion);
+                // A stopped or partial test keeps the measurements it made, but they are only compared when both tests ended
+                // Ok (the same rule as the score rows). Across another test or formula version (and only between two
+                // scored results) the "scoring changed" marker stands in for the difference. Text rows get neither.
+                const bool bothOk = t && base && t->status == Status::Ok && base->status == Status::Ok;
+                const bool changed = bothOk && t->score && base->score
+                                     && (t->testVersion != base->testVersion || t->formulaVersion != base->formulaVersion);
                 if (changed)
                     cell.insert(QStringLiteral("scoringChanged"), true);
                 const double b = std::get<double>(bm->value);
                 const double pct = (std::get<double>(m->value) - b) / std::fabs(b) * 100.0;
-                if (std::isfinite(pct) && !changed) {  // a NaN metric gets no change %; neither does one measured under another scoring
+                if (bothOk && std::isfinite(pct) && !changed) {  // a NaN metric gets no change %; neither does one measured under another scoring
                     cell.insert(QStringLiteral("changeText"), changeText(pct, lower));
                     cell.insert(QStringLiteral("direction"), dir(pct, lower, neutral));
                 }
