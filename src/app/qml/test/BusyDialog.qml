@@ -22,6 +22,9 @@ SbDialog {
            : phase === "gaveup" ? qsTr("Still busy after 5 minutes")
            : qsTr("This PC is busy right now")
 
+    // The title sits in the content beside its icon (and is the dialog's accessible name).
+    header: Item { implicitHeight: 0 }
+
     onShownChanged: {
         if (shown && !opened)
             open()

@@ -221,7 +221,15 @@ TestCase {
         tryVerify(function() { return RunController.problems.length > 0 }, 5000)
         const reasons = findChild(small, "reasons")
         verify(reasons.visible)
-        verify(reasons.height <= 44)
+        RunController.start()  // refused: its reasons join the list
+        waitForRendering(small)
+        const column = findChild(small, "reasonsColumn")
+        verify(column.implicitHeight > 0)
+        compare(reasons.height, Math.min(column.implicitHeight, 48))  // all of it, up to two lines
+        // Nothing of the cards shows through under the reasons: the scroll area ends where the footer starts.
+        const footer = findChild(small, "screenFooter")
+        verify(findChild(small, "screenScroll").mapToItem(small, 0, findChild(small, "screenScroll").height).y <= footer.mapToItem(small, 0, 0).y)
+        verify(reasons.height <= 48)
         verify(findChild(small, "screenScroll").height >= 200)
     }
 

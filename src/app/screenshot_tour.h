@@ -25,12 +25,16 @@ public:
     void start();
 
 private:
+    QString m_busyRunUuid;
     void step();
     void seedRuns(int n);
     void seedBatteryRun();
     void stage();  // the per-screenshot hooks: log dialog, scroll, popup
     void openDialog(const QString &name);
     void prepare();
+    void useMadeUpPc();
+    void askBusy(const QString &state);
+    QString seedBusyRun();
 
     QQuickWindow *m_window;
     AppRuntime &m_runtime;

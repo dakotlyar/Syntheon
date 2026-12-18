@@ -83,6 +83,8 @@ Item {
         id: footerColumn
         objectName: "screenFooter"
         visible: children.length > 0
+        // Its height follows what is in it (a footer that grows, like the run bar's reasons, moves the scroll area up).
+        height: implicitHeight
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right

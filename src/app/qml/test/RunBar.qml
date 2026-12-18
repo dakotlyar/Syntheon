@@ -47,6 +47,7 @@ ColumnLayout {
 
         ColumnLayout {
             id: reasonsColumn
+            objectName: "reasonsColumn"
             width: reasonsView.width - 14
             x: 4
             spacing: 4

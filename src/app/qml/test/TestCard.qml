@@ -29,10 +29,8 @@ Rectangle {
     readonly property bool selectable: available && !locked
     readonly property color testColor: Theme.testColor(colorToken)
     // The hardware line: this PC's part for the test; "Checking…" until it is known.
-    readonly property string hardware: {
-        void RunController.hardwareRevision
-        return RunController.hardwareOf(testId)
-    }
+    // (The revision is read in a condition: a bare read could be optimized away and the card would never refresh.)
+    readonly property string hardware: RunController.hardwareRevision >= 0 ? RunController.hardwareOf(testId) : ""
     readonly property bool checking: hardware.length === 0 && (RunController.probing || !AppController.systemInfoReady)
     readonly property string hardwareLine: {
         if (!available)
@@ -48,8 +46,7 @@ Rectangle {
             return qsTr("Coming later")
         if (runsAlone)
             return qsTr("Runs alone")
-        void RunController.estimateText
-        return RunController.estimateOf(testId).replace(/^~/, "")
+        return RunController.estimateText !== undefined ? RunController.estimateOf(testId).replace(/^~/, "") : ""
     }
 
     objectName: "pick-" + testId

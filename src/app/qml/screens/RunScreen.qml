@@ -64,7 +64,7 @@ ScreenFrame {
         id: runBar
         Layout.fillWidth: true
         compact: root.compact
-        reasonsMaxHeight: root.height < 640 ? 44 : 84
+        reasonsMaxHeight: root.height < 640 ? 48 : 92  // two lines, or four, whole
         onOptionsRequested: sheet.openFrom(runBar.optionsButton)
     }
 

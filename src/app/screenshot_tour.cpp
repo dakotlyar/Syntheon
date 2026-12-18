@@ -4,6 +4,8 @@
 #include "app/app_runtime.h"
 #include "storage/run_repository.h"
 #include "app/controllers/run_controller.h"
+#include "core/busy_monitor.h"
+#include "sysinfo/system_info.h"
 #include "syntheon_version.h"
 
 #include <QCoreApplication>
@@ -84,6 +86,25 @@ void ScreenshotTour::prepare()
     // SYNTHEON_TOUR_BANNER=1 shows a notice banner across the top.
     if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_BANNER") != 0)
         m_runtime.startup().setInstanceWarning(QStringLiteral("A second Syntheon can't ask this one to come to the front (sample notice)."));
+    // SYNTHEON_TOUR_PC=made-up shows a made-up PC (names that belong to nobody); SYNTHEON_TOUR_CPUNAME=<text>
+    // sets its processor's name (a long one). SYNTHEON_TOUR_POWER=ac|battery|none fakes the power state.
+    if (qEnvironmentVariable("SYNTHEON_TOUR_PC") == QLatin1StringView("made-up"))
+        useMadeUpPc();
+    if (const QString power = qEnvironmentVariable("SYNTHEON_TOUR_POWER"); !power.isEmpty()) {
+        BatteryInfo b;
+        b.present = power != QLatin1StringView("none");
+        b.acOnline = power == QLatin1StringView("ac");
+        b.chargePct = b.present ? 100 : -1;
+        m_runtime.app().setPowerForTest(b);
+    }
+    // SYNTHEON_TOUR_SEED_BUSY=1 adds a made-up run that began on a busy PC (a GPU test that did too) and
+    // SYNTHEON_TOUR_BUSY_RESULT=1 shows it on Results instead of this session's run.
+    if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_SEED_BUSY") != 0)
+        m_busyRunUuid = seedBusyRun();
+    // SYNTHEON_TOUR_BUSY=busy|waiting|gaveup asks Start on a PC that reads 31% busy, and (waiting, gaveup)
+    // presses Wait, then lets 5 minutes pass on a made-up clock. Everything is made-up readings.
+    if (const QString busy = qEnvironmentVariable("SYNTHEON_TOUR_BUSY"); !busy.isEmpty())
+        askBusy(busy);
     // SYNTHEON_TOUR_RUN=1 starts the ticked tests; screenshots then wait
     // SYNTHEON_TOUR_DELAY ms (default 600) so a run can get under way, or finish.
     if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_RUN") != 0)
@@ -128,6 +149,107 @@ void ScreenshotTour::openDialog(const QString &name)
     }
     dialog->setParent(this);
     QMetaObject::invokeMethod(dialog, "open");
+}
+
+void ScreenshotTour::useMadeUpPc()
+{
+    SystemInfo info;
+    info.machine.hostname = QStringLiteral("example-pc");
+    info.cpu.name = qEnvironmentVariable("SYNTHEON_TOUR_CPUNAME", QStringLiteral("Intel(R) Core(TM) Ultra 7 268V"));
+    info.cpu.cores = 8;
+    info.cpu.threads = 8;
+    info.memory.totalBytes = qint64(31.5 * 1024 * 1024 * 1024);
+    info.memory.modulesKnown = true;
+    for (int i = 0; i < 2; ++i) {
+        MemoryModule m;
+        m.sizeBytes = qint64(16) * 1024 * 1024 * 1024;
+        m.type = QStringLiteral("LPDDR5X");
+        info.memory.modules.append(m);
+    }
+    GpuInfo gpu;
+    gpu.name = qEnvironmentVariable("SYNTHEON_TOUR_GPUNAME", QStringLiteral("Intel(R) Arc(TM) 140V GPU"));
+    info.gpus.append(gpu);
+    VolumeInfo vol;
+    vol.mount = QStringLiteral("C:");
+    vol.totalBytes = 1'000'204'886'016;
+    vol.freeBytes = 612'000'000'000;
+    vol.bus = QStringLiteral("NVMe");
+    vol.kind = QStringLiteral("SSD");
+    vol.model = QStringLiteral("Example SSD");
+    info.volumes.append(vol);
+    info.os.name = QStringLiteral("Windows 11");
+    m_runtime.app().setSystemInfoForTest(info);
+    emit m_runtime.app().systemInfoChanged();
+}
+
+void ScreenshotTour::askBusy(const QString &state)
+{
+    struct Fake {
+        double now = 0;
+    };
+    static Fake fake;
+    RunController &run = m_runtime.run();
+    run.setBusySamplerForTest([] { return BusySample{31.0, -1}; }, [] { return fake.now; });
+    const auto go = [this, state, &run] {
+        const auto seconds = [&run](int n) {
+            for (int i = 0; i < n; ++i) {
+                fake.now += 1;
+                run.busyTick();
+            }
+        };
+        seconds(10);
+        run.requestStart();
+        if (state == QLatin1StringView("waiting") || state == QLatin1StringView("gaveup")) {
+            run.busyWait();
+            if (state == QLatin1StringView("gaveup"))
+                seconds(kBusyGiveUpSeconds);
+            else
+                seconds(2);
+        }
+    };
+    // Readings are dropped while the hardware is being checked, so wait for that to end.
+    if (run.probing()) {
+        auto *connection = new QMetaObject::Connection;
+        *connection = connect(&run, &RunController::probingChanged, this, [&run, go, connection] {
+            if (run.probing())
+                return;
+            QObject::disconnect(*connection);
+            delete connection;
+            go();
+        });
+    } else {
+        go();
+    }
+}
+
+QString ScreenshotTour::seedBusyRun()
+{
+    RunRepository repo(m_runtime.storage().connection());
+    RunRecord r;
+    r.uuid = QUuid::createUuid();
+    r.status = RunStatus::Completed;
+    r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-1500);
+    r.finishedAt = r.startedAt.addSecs(21 * 60);
+    r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
+    r.system.machineLabel = QStringLiteral("Example PC");
+    BusyReading reading;
+    reading.haveCpu = true;
+    reading.cpuPercent = 31;
+    r.system.data = withBusyRecord({}, reading, true, false, true);
+    for (const auto &[id, load, score] : {std::tuple{"cpu", 31.0, 1284.0}, std::tuple{"ram", 4.0, 612.0}, std::tuple{"gpu", 22.0, 1500.0}}) {
+        TestResult t;
+        t.testId = QLatin1String(id);
+        t.status = Status::Ok;
+        t.score = score;
+        t.formulaVersion = 1;
+        t.metrics = {{QStringLiteral("headline"), {}, QStringLiteral("Headline"), score * 3.1, QStringLiteral("points"), Direction::HigherIsBetter, true},
+                     {QStringLiteral("background.load"), {}, QStringLiteral("Background load"), load, QStringLiteral("%"), Direction::LowerIsBetter, false}};
+        r.tests.append(t);
+    }
+    r.overall = computeOverall(r.tests, [](const QString &) { return true; });
+    repo.saveRun(r);
+    m_runtime.history().reload();
+    return r.uuid.toString(QUuid::WithoutBraces);
 }
 
 void ScreenshotTour::seedRuns(int n)
@@ -179,6 +301,12 @@ void ScreenshotTour::stage()
             qWarning("screenshot tour: no log dialog on this screen");
         else if (!log->property("opened").toBool())
             QMetaObject::invokeMethod(log, "openLog");
+    }
+    // SYNTHEON_TOUR_SHEET=1 opens the options sheet from the run bar.
+    if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_SHEET") != 0) {
+        QObject *sheet = root->findChild<QObject *>(QStringLiteral("optionsSheet"));
+        if (QObject *button = root->findChild<QObject *>(QStringLiteral("optionsButton")); button && (!sheet || !sheet->property("visible").toBool()))
+            QMetaObject::invokeMethod(button, "clicked");
     }
     if (qEnvironmentVariable("SYNTHEON_TOUR_SCROLL") == QLatin1StringView("end")) {
         for (QQuickItem *f : root->findChildren<QQuickItem *>(QStringLiteral("screenScroll"))) {
@@ -244,7 +372,10 @@ void ScreenshotTour::step()
     m_runtime.app().setSection(section);
     if (section == QLatin1StringView("results")) {
         const QString detail = qEnvironmentVariable("SYNTHEON_TOUR_DETAIL");
-        m_runtime.results().openCurrent();
+        if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_BUSY_RESULT") != 0 && !m_busyRunUuid.isEmpty())
+            m_runtime.results().openRun(m_busyRunUuid);
+        else
+            m_runtime.results().openCurrent();
         if (!detail.isEmpty())
             m_runtime.results().showDetail(detail);
     }
