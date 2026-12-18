@@ -86,10 +86,19 @@ qint64 folderBytes(const QString &folder)
     return n;
 }
 
-QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancelled, const Pack &pack, const QString &cacheRoot)
+QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancelled, const Pack &pack, const QString &cacheRoot,
+                  const RuntimePin &pin, const QString &runtimesParent)
 {
     if (det.reason != NaReason::None)
         return reasonString(det.reason, {vendorName(vendor)});
+    // Syntheon's own copy: every file's size and SHA-256 are checked right before it is loaded (§4.4), here as in a test.
+    if (det.pinnedRuntime) {
+        const RuntimeCheck rc = checkInstalledRuntime(pin, runtimesParent, true, cancelled);
+        if (cancelled && cancelled())
+            return QStringLiteral("Cancelled");
+        if (rc.state != RuntimeState::Ready)
+            return QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem);
+    }
     if (vendor == NpuVendor::Amd || vendor == NpuVendor::Null)
         return {};
     const PackFetcher fetcher(pack, {}, cacheRoot);
@@ -673,7 +682,7 @@ void NpuSetupController::startWorker()
             err = backend.check(vendor, cancelled);
         } else {
             // The runtime was just installed: look again, then load it.
-            err = realCheck(vendor, npu::detect(snapshot), cancelled, pack, cache);
+            err = realCheck(vendor, npu::detect(snapshot), cancelled, pack, cache, pinCopy, backend.root);
         }
         if (cancelled()) {
             ir.ok = false;
