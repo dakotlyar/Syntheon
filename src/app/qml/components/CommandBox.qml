@@ -21,7 +21,7 @@ Rectangle {
     Accessible.name: label
 
     // Copies without showing anything: a text edit holds the text and copies its selection.
-    TextEdit { id: clip; visible: false; text: root.command }
+    TextEdit { id: copier; visible: false; text: root.command }
     Timer { id: reset; interval: 2000; onTriggered: copyButton.text = qsTr("Copy") }
 
     RowLayout {
@@ -53,8 +53,8 @@ Rectangle {
             text: qsTr("Copy")
             Accessible.name: qsTr("Copy %1").arg(root.label)
             onClicked: {
-                clip.selectAll()
-                clip.copy()
+                copier.selectAll()
+                copier.copy()
                 text = qsTr("Copied")
                 reset.restart()
             }

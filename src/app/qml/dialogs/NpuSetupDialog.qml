@@ -41,7 +41,7 @@ SbDialog {
         else
             NpuSetup.closeDialog()
     }
-    onOpened: (running ? background : failed ? retry : done).forceActiveFocus(Qt.TabFocusReason)
+    onOpened: (running ? backgroundButton : failed ? retry : done).forceActiveFocus(Qt.TabFocusReason)
 
     contentItem: ColumnLayout {
         spacing: 14
@@ -176,7 +176,7 @@ SbDialog {
                 onClicked: NpuSetup.cancelSetup()
             }
             SbButton {
-                id: background
+                id: backgroundButton
                 objectName: "setupBackground"
                 visible: root.running
                 primary: true
