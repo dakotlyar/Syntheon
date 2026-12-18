@@ -9,8 +9,13 @@ import Syntheon
 ScreenFrame {
     id: root
 
+    titleKind: "hero"
     title: qsTr("Settings")
     subtitle: qsTr("Changes apply right away")
+    // The version, where it can be read at a glance (it is on System too).
+    actions: [
+        SbText { objectName: "settingsVersion"; text: qsTr("Syntheon %1").arg(AppController.version); kind: "small" }
+    ]
 
     property string pendingFolder     // a folder that already holds a history (D7)
     property string message           // result of the last location change
@@ -60,18 +65,10 @@ ScreenFrame {
             spacing: 0
 
             // --- Theme ---
-            GridLayout {
-                Layout.fillWidth: true
-                Layout.margins: 14
-                columns: root.width < 640 ? 1 : 2
-                columnSpacing: 20
-                rowSpacing: 8
-                ColumnLayout {
-                    Layout.preferredWidth: 220
-                    spacing: 2
-                    SbText { text: qsTr("Theme"); font.weight: Font.DemiBold }
-                    SbText { text: qsTr("System follows your OS setting"); kind: "small" }
-                }
+            SettingsRow {
+                narrow: root.width < 640
+                label: qsTr("Theme")
+                hint: qsTr("System follows your OS setting")
                 Segmented {
                     objectName: "themeSegmented"
                     accessibleName: qsTr("Theme")
@@ -81,199 +78,166 @@ ScreenFrame {
                     onActivated: value => Settings.theme = value
                 }
             }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
 
-            // --- Licences (D11) ---
-            GridLayout {
+            // --- Where the runs are kept ---
+            SettingsRow {
+                narrow: root.width < 640
+                label: qsTr("Data location")
+                hint: qsTr("Where your history is kept on this PC")
+
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 14
-                columns: root.width < 640 ? 1 : 2
-                columnSpacing: 20
-                rowSpacing: 8
-                ColumnLayout {
-                    Layout.preferredWidth: 220
-                    spacing: 2
-                    SbText { text: qsTr("Licenses"); font.weight: Font.DemiBold }
+                spacing: 6
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    radius: Theme.radiusInner
+                    color: Theme.sunk
+                    border.color: Theme.line
                     SbText {
-                        text: qsTr("The open-source software Syntheon includes")
-                        kind: "small"
-                        wrapMode: Text.WordWrap
-                        Layout.preferredWidth: 220
+                        objectName: "dataPath"
+                        anchors.fill: parent
+                        anchors.leftMargin: 9
+                        anchors.rightMargin: 9
+                        verticalAlignment: Text.AlignVCenter
+                        text: StorageController.dbPath
+                        kind: "data"
+                        font.pixelSize: 13
+                        elide: Text.ElideMiddle
                     }
                 }
-                RowLayout {
+                SbButton {
+                    objectName: "changeLocation"
+                    text: qsTr("Change…")
+                    enabled: !StorageController.locked
+                    onClicked: picker.open()
+                }
+            }
+            SbText {
+                visible: StorageController.locked
+                text: StorageController.lockedReason
+                kind: "small"
+                color: Theme.warn
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            SbText {
+                objectName: "historyHint"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                kind: "small"
+                text: (StorageController.runCount === 1 ? qsTr("1 saved run")
+                       : qsTr("%1 saved runs").arg(StorageController.runCount))
+                      + " · " + StorageController.sizeText + qsTr(" · kept until you clear them")
+            }
+
+            // D7: the folder already has a history.
+            Rectangle {
+                objectName: "openExistingBox"
+                visible: root.pendingFolder.length > 0
+                Layout.fillWidth: true
+                implicitHeight: openCol.implicitHeight + 20
+                radius: Theme.radiusInner
+                color: "transparent"
+                border.color: Theme.accent
+                ColumnLayout {
+                    id: openCol
+                    anchors.fill: parent
+                    anchors.margins: 10
                     spacing: 8
-                    SbButton {
-                        objectName: "viewLicenses"
-                        text: qsTr("View licenses…")
-                        onClicked: licensesDialog.open()
+                    SbText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("That folder already has a Syntheon history. Open it? Your current history "
+                                   + "stays where it is, and the two are never merged.")
+                    }
+                    RowLayout {
+                        spacing: 6
+                        SbButton {
+                            objectName: "openExisting"
+                            text: qsTr("Open it")
+                            primary: true
+                            onClicked: {
+                                const result = StorageController.openHistoryIn(root.pendingFolder)
+                                root.pendingFolder = ""
+                                root.showMessage(result === "" ? qsTr("Switched to that history.") : result, result !== "")
+                            }
+                        }
+                        SbButton { text: qsTr("Cancel"); onClicked: root.pendingFolder = "" }
                     }
                 }
             }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
-
-            // --- Data location ---
-            GridLayout {
+            SbText {
+                objectName: "locationMessage"
+                visible: root.message.length > 0
                 Layout.fillWidth: true
-                Layout.margins: 14
-                columns: root.width < 640 ? 1 : 2
-                columnSpacing: 20
-                rowSpacing: 8
+                wrapMode: Text.WordWrap
+                kind: "small"
+                color: root.messageIsError ? Theme.bad : Theme.good
+                text: root.message
+            }
+
+            RowLayout {
+                spacing: 8
+                SbButton {
+                    objectName: "clearHistory"
+                    text: qsTr("Clear history…")
+                    danger: true
+                    enabled: !StorageController.locked && StorageController.runCount > 0
+                    onClicked: root.confirmingClear = true
+                }
+            }
+            Rectangle {
+                objectName: "clearConfirm"
+                visible: root.confirmingClear
+                Layout.fillWidth: true
+                implicitHeight: clearCol.implicitHeight + 20
+                radius: Theme.radiusInner
+                color: "transparent"
+                border.color: Theme.bad
                 ColumnLayout {
-                    Layout.preferredWidth: 220
-                    Layout.alignment: Qt.AlignTop
-                    spacing: 2
-                    SbText { text: qsTr("Data location"); font.weight: Font.DemiBold }
+                    id: clearCol
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 8
                     SbText {
-                        text: qsTr("Where run history is saved on this machine")
-                        kind: "small"
+                        Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        Layout.preferredWidth: 220
+                        text: (StorageController.runCount === 1 ? qsTr("Delete the saved run from this machine?")
+                               : qsTr("Delete all %1 saved runs from this machine?").arg(StorageController.runCount))
+                              + " " + qsTr("This can't be undone.")
+                    }
+                    RowLayout {
+                        spacing: 6
+                        SbButton {
+                            objectName: "clearYes"
+                            text: StorageController.runCount === 1 ? qsTr("Delete 1 run")
+                                  : qsTr("Delete %1 runs").arg(StorageController.runCount)
+                            danger: true
+                            onClicked: {
+                                const result = StorageController.clearHistory()
+                                root.confirmingClear = false
+                                root.showMessage(result === "" ? qsTr("History cleared.") : result, result !== "")
+                            }
+                        }
+                        SbButton { text: qsTr("Cancel"); onClicked: root.confirmingClear = false }
                     }
                 }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 10
+            }
+            }
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 34
-                            radius: Theme.radiusInner
-                            color: Theme.sunk
-                            border.color: Theme.line
-                            SbText {
-                                objectName: "dataPath"
-                                anchors.fill: parent
-                                anchors.leftMargin: 9
-                                anchors.rightMargin: 9
-                                verticalAlignment: Text.AlignVCenter
-                                text: StorageController.dbPath
-                                kind: "data"
-                                font.pixelSize: 13
-                                elide: Text.ElideMiddle
-                            }
-                        }
-                        SbButton {
-                            objectName: "changeLocation"
-                            text: qsTr("Change…")
-                            enabled: !StorageController.locked
-                            onClicked: picker.open()
-                        }
-                    }
-                    SbText {
-                        visible: StorageController.locked
-                        text: StorageController.lockedReason
-                        kind: "small"
-                        color: Theme.warn
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                    SbText {
-                        objectName: "historyHint"
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        kind: "small"
-                        text: (StorageController.runCount === 1 ? qsTr("1 saved run")
-                               : qsTr("%1 saved runs").arg(StorageController.runCount))
-                              + " · " + StorageController.sizeText + qsTr(" · kept until you clear them")
-                    }
+            // The NPU setup row joins here in phase 4d (the runtime and models, check files, remove, where to download from).
 
-                    // D7: the folder already has a history.
-                    Rectangle {
-                        objectName: "openExistingBox"
-                        visible: root.pendingFolder.length > 0
-                        Layout.fillWidth: true
-                        implicitHeight: openCol.implicitHeight + 20
-                        radius: Theme.radiusInner
-                        color: "transparent"
-                        border.color: Theme.accent
-                        ColumnLayout {
-                            id: openCol
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 8
-                            SbText {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: qsTr("That folder already has a Syntheon history. Open it? Your current history "
-                                           + "stays where it is, and the two are never merged.")
-                            }
-                            RowLayout {
-                                spacing: 6
-                                SbButton {
-                                    objectName: "openExisting"
-                                    text: qsTr("Open it")
-                                    primary: true
-                                    onClicked: {
-                                        const result = StorageController.openHistoryIn(root.pendingFolder)
-                                        root.pendingFolder = ""
-                                        root.showMessage(result === "" ? qsTr("Switched to that history.") : result, result !== "")
-                                    }
-                                }
-                                SbButton { text: qsTr("Cancel"); onClicked: root.pendingFolder = "" }
-                            }
-                        }
-                    }
-                    SbText {
-                        objectName: "locationMessage"
-                        visible: root.message.length > 0
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        kind: "small"
-                        color: root.messageIsError ? Theme.bad : Theme.good
-                        text: root.message
-                    }
-
-                    RowLayout {
-                        spacing: 8
-                        SbButton {
-                            objectName: "clearHistory"
-                            text: qsTr("Clear history…")
-                            danger: true
-                            enabled: !StorageController.locked && StorageController.runCount > 0
-                            onClicked: root.confirmingClear = true
-                        }
-                    }
-                    Rectangle {
-                        objectName: "clearConfirm"
-                        visible: root.confirmingClear
-                        Layout.fillWidth: true
-                        implicitHeight: clearCol.implicitHeight + 20
-                        radius: Theme.radiusInner
-                        color: "transparent"
-                        border.color: Theme.bad
-                        ColumnLayout {
-                            id: clearCol
-                            anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 8
-                            SbText {
-                                Layout.fillWidth: true
-                                wrapMode: Text.WordWrap
-                                text: (StorageController.runCount === 1 ? qsTr("Delete the saved run from this machine?")
-                                       : qsTr("Delete all %1 saved runs from this machine?").arg(StorageController.runCount))
-                                      + " " + qsTr("This can't be undone.")
-                            }
-                            RowLayout {
-                                spacing: 6
-                                SbButton {
-                                    objectName: "clearYes"
-                                    text: StorageController.runCount === 1 ? qsTr("Delete 1 run")
-                                          : qsTr("Delete %1 runs").arg(StorageController.runCount)
-                                    danger: true
-                                    onClicked: {
-                                        const result = StorageController.clearHistory()
-                                        root.confirmingClear = false
-                                        root.showMessage(result === "" ? qsTr("History cleared.") : result, result !== "")
-                                    }
-                                }
-                                SbButton { text: qsTr("Cancel"); onClicked: root.confirmingClear = false }
-                            }
-                        }
-                    }
+            // --- Licenses (D11) ---
+            SettingsRow {
+                last: true
+                narrow: root.width < 640
+                label: qsTr("Licenses")
+                hint: qsTr("The open-source software Syntheon includes")
+                SbButton {
+                    objectName: "viewLicenses"
+                    text: qsTr("View licenses…")
+                    onClicked: licensesDialog.open()
                 }
             }
         }

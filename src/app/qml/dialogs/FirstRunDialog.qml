@@ -12,72 +12,111 @@ SbDialog {
 
     signal finished()
 
-    width: Math.min(parent ? parent.width - 48 : 560, 560)
+    width: Math.min(parent ? parent.width - 48 : 780, 780)
 
     title: qsTr("Welcome to Syntheon")
-    subtitle: qsTr("Here is what this machine can run.")
+    subtitle: qsTr("Find out how fast your PC really is.")
 
-    contentItem: ColumnLayout {
-        spacing: 12
+    // Two columns: what Syntheon found on this PC, and (until the NPU setup arrives in 4d) where the runs are kept.
+    contentItem: GridLayout {
+        columns: dialog.width < 640 ? 1 : 2
+        columnSpacing: 28
+        rowSpacing: 16
 
-        Box {
+        ColumnLayout {
             objectName: "hardwareCheck"
             Layout.fillWidth: true
-            implicitHeight: checkCol.implicitHeight
-            ColumnLayout {
-                id: checkCol
-                width: parent.width
-                spacing: 0
-                SbText {
-                    visible: !Startup.hardwareReady
-                    text: qsTr("Checking your hardware…")
-                    padding: 12
-                }
-                Repeater {
-                    model: Startup.hardwareCheck
-                    delegate: Item {
-                        id: check
-                        required property var modelData
-                        required property int index
-                        objectName: "check-" + check.modelData.id
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+            spacing: 10
+            SbText { text: qsTr("This PC"); kind: "small" }
+            SbText {
+                visible: !Startup.hardwareReady
+                text: qsTr("Checking your hardware…")
+                kind: "muted"
+            }
+            Repeater {
+                model: Startup.hardwareCheck
+                delegate: RowLayout {
+                    id: check
+                    required property var modelData
+                    objectName: "check-" + check.modelData.id
+                    Layout.fillWidth: true
+                    spacing: 12
+                    TestTile {
+                        testId: check.modelData.id
+                        colorToken: check.modelData.colorToken
+                        size: 34
+                        dim: check.modelData.state === "na"
+                    }
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        implicitHeight: Math.max(40, detail.implicitHeight + 18)
-                        Rectangle { visible: check.index > 0; width: parent.width; height: 1; color: Theme.line }
-                        Swatch { x: 12; anchors.verticalCenter: parent.verticalCenter; implicitHeight: 22; color: Theme.testColor(check.modelData.colorToken) }
-                        SbText { x: 30; width: 110; anchors.verticalCenter: parent.verticalCenter; text: check.modelData.name; font.weight: Font.DemiBold }
+                        Layout.preferredWidth: 1
+                        spacing: 0
+                        SbText { text: check.modelData.name; font.weight: Font.DemiBold }
                         SbText {
                             id: detail
-                            x: 146; width: parent.width - 146 - 12
-                            anchors.verticalCenter: parent.verticalCenter
+                            Layout.fillWidth: true
                             wrapMode: Text.WordWrap
                             kind: "small"
-                            text: check.modelData.detail.length > 0 ? check.modelData.detail : (check.modelData.state === "na" ? qsTr("Not available") : qsTr("Ready"))
-                            color: check.modelData.state === "na" ? Theme.muted : Theme.ink
+                            text: check.modelData.detail.length > 0 ? check.modelData.detail : (check.modelData.state === "na" ? qsTr("Not available") : "")
+                            visible: text.length > 0
                         }
+                    }
+                    SbText {
+                        text: check.modelData.state === "na" ? qsTr("Not available") : check.modelData.state === "partial" ? qsTr("Partly") : qsTr("Ready")
+                        kind: "small"
+                        font.weight: Font.DemiBold
+                        color: check.modelData.state === "na" ? Theme.muted : check.modelData.state === "partial" ? Theme.warn : Theme.good
                     }
                 }
             }
         }
 
-        SbText { text: qsTr("Where your runs are kept"); font.weight: Font.DemiBold }
-        SbText {
-            objectName: "dataLocation"
+        // This column is a slot: the NPU setup (4d) takes it over when the runtime isn't installed.
+        Rectangle {
+            objectName: "rightColumn"
             Layout.fillWidth: true
-            wrapMode: Text.WrapAnywhere
-            text: StorageController.dataLocation
-            kind: "data"
-            font.pixelSize: 12
-        }
-        SbText {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            kind: "small"
-            text: qsTr("Every run is saved there so you can compare later. You can move it in Settings.")
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+            implicitHeight: rightCol.implicitHeight + 40
+            radius: Theme.radiusCard
+            color: Theme.sunk
+            border.color: Theme.line
+            ColumnLayout {
+                id: rightCol
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 10
+                SbText { text: qsTr("Where your runs are kept"); kind: "cardTitle" }
+                SbText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: qsTr("Every run is saved on this PC, so you can compare later. Nothing is uploaded.")
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: pathText.implicitHeight + 16
+                    radius: Theme.radiusInner
+                    color: Theme.raised
+                    SbText {
+                        id: pathText
+                        objectName: "dataLocation"
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        wrapMode: Text.WrapAnywhere
+                        text: StorageController.dataLocation
+                        kind: "data"
+                        font.pixelSize: 12
+                    }
+                }
+                SbText { Layout.fillWidth: true; wrapMode: Text.WordWrap; kind: "small"; text: qsTr("You can move it in Settings.") }
+            }
         }
     }
 
-    footer: DialogButtonBox {
-        background: Item {}
-        SbButton { objectName: "getStarted"; primary: true; text: qsTr("Get started"); onClicked: dialog.finished() }
+    footer: DialogButtons {
+        SbButton { objectName: "getStarted"; primary: true; large: true; text: qsTr("Get started"); onClicked: dialog.finished() }
     }
 }

@@ -61,6 +61,20 @@ TestCase {
         tryVerify(function() { return !dialog.visible }, 5000)
     }
 
+    // The version is in the page's corner; the rows are SettingsRows (the NPU setup is one more, later); no navigation row.
+    function test_versionAndRows() {
+        const screen = createTemporaryObject(screenComponent, test)
+        compare(findChild(screen, "settingsVersion").text, "Syntheon " + AppController.version)
+        verify(findChild(screen, "themeSegmented") !== null)
+        verify(findChild(screen, "dataPath") !== null)
+        verify(findChild(screen, "viewLicenses") !== null)
+        verify(findChild(screen, "layoutSegmented") === null)  // the "Navigation layout" row is gone
+        // At the narrowest width a row's controls go under its name and stay inside the page.
+        screen.width = 700
+        waitForRendering(screen)
+        verify(findChild(screen, "themeSegmented").mapToItem(screen, 0, 0).x + findChild(screen, "themeSegmented").width <= screen.width)
+    }
+
     function test_showsTheHistoryLocation() {
         const screen = createTemporaryObject(screenComponent, test)
         verify(findChild(screen, "dataPath").text.endsWith("syntheon.db"))

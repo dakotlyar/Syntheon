@@ -21,6 +21,7 @@ SbDialog {
         SbText {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
+            kind: "muted"
             text: qsTr("Syntheon may already be open, or a previous run ended abnormally. If another Syntheon window is open, quit and use that one. Otherwise take over.")
         }
         SbText {
@@ -33,8 +34,7 @@ SbDialog {
             kind: "small"
         }
     }
-    footer: DialogButtonBox {
-        background: Item {}
+    footer: DialogButtons {
         SbButton { objectName: "takeOver"; text: qsTr("Take over"); onClicked: dialog.takeOver() }
         SbButton { objectName: "quit"; primary: true; text: qsTr("Quit"); onClicked: dialog.quitClicked() }
     }

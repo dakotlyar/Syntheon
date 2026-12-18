@@ -19,7 +19,7 @@ SbDialog {
     signal quitClicked()
 
     width: Math.min(parent ? parent.width - 48 : 520, 520)
-    title: newerVersion ? qsTr("These saved runs are from a newer Syntheon") : qsTr("Your saved runs aren't available")
+    title: newerVersion ? qsTr("These saved runs are from a newer Syntheon") : qsTr("Saved runs can't be opened")
 
     FolderDialog {
         id: picker
@@ -32,6 +32,7 @@ SbDialog {
         SbText {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
+            kind: "muted"
             text: dialog.message
         }
         SbText {
@@ -44,10 +45,9 @@ SbDialog {
         }
     }
 
-    footer: DialogButtonBox {
-        background: Item {}
-        SbButton { text: qsTr("Use default location"); onClicked: dialog.useDefault() }
-        SbButton { text: qsTr("Choose…"); onClicked: picker.open() }
-        SbButton { text: qsTr("Quit"); onClicked: dialog.quitClicked() }
+    footer: DialogButtons {
+        SbButton { objectName: "storageQuit"; text: qsTr("Quit"); onClicked: dialog.quitClicked() }
+        SbButton { objectName: "storageDefault"; text: qsTr("Use default location"); onClicked: dialog.useDefault() }
+        SbButton { objectName: "storageChoose"; primary: true; text: qsTr("Choose another folder…"); onClicked: picker.open() }
     }
 }

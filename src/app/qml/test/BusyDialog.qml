@@ -34,7 +34,12 @@ SbDialog {
     Component.onCompleted: if (shown) open()
     // Esc, or any other way out: Cancel. (Run anyway and the automatic start close it by clearing the state.)
     onClosed: if (RunController.busyState !== "") RunController.busyCancel()
-    onOpened: (phase === "waiting" ? runAnyway : primaryAction).forceActiveFocus()
+    // Focus goes to the default button for each state. After Wait the focused button is hidden, so focus moves on at once:
+    // without it Esc would have nothing to go through.
+    function focusDefault() { (phase === "waiting" ? runAnyway : primaryAction).forceActiveFocus() }
+    onOpened: focusDefault()
+    onPhaseChanged: if (opened) Qt.callLater(focusDefault)
+    Keys.onEscapePressed: close()
 
     contentItem: ColumnLayout {
         spacing: 14

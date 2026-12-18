@@ -99,6 +99,8 @@ qt_add_qml_module(syntheon_ui
         qml/test/OptionsSheet.qml
         qml/test/BusyDialog.qml
         qml/components/ScoreRing.qml
+        qml/components/DialogButtons.qml
+        qml/components/SettingsRow.qml
         qml/results/ResultRow.qml
         qml/running/RunSegments.qml
         qml/running/RunQueue.qml

@@ -38,6 +38,41 @@ TestCase {
         compare(spy.count, 1)
     }
 
+    // The Welcome window has two columns; the right one says where runs are kept (it is the slot of the NPU setup in 4d).
+    function test_welcomeHasTwoColumnsAndTheRightOneSaysWhereRunsAreKept() {
+        const d = createTemporaryObject(firstRun, test)
+        d.open()
+        waitForRendering(test)
+        const left = findChild(d.contentItem, "hardwareCheck")
+        const right = findChild(d.contentItem, "rightColumn")
+        verify(left.mapToItem(d.contentItem, 0, 0).x < right.mapToItem(d.contentItem, 0, 0).x)
+        verify(Math.abs(left.mapToItem(d.contentItem, 0, 0).y - right.mapToItem(d.contentItem, 0, 0).y) < 2)
+        verify(findChild(right, "dataLocation").visible)
+        // A narrow window stacks them.
+        d.width = 560
+        waitForRendering(test)
+        verify(right.mapToItem(d.contentItem, 0, 0).y > left.mapToItem(d.contentItem, 0, 0).y)
+        d.close()
+    }
+
+    // Every dialog's buttons are at the bottom right with the main one last.
+    function test_dialogButtonsSitAtTheRightWithTheMainOneLast() {
+        const d = createTemporaryObject(authC, test, { message: "m" })
+        d.open()
+        waitForRendering(test)
+        const retry = findChild(d.footer, "authRetry"), quit = findChild(d.footer, "authQuit")
+        verify(retry.primary && !quit.primary)
+        verify(quit.mapToItem(d.footer, 0, 0).x < retry.mapToItem(d.footer, 0, 0).x)
+        verify(retry.mapToItem(d.footer, retry.width, 0).x > d.footer.width - 30)
+        const s = createTemporaryObject(storageC, test)
+        s.open()
+        waitForRendering(test)
+        verify(findChild(s.footer, "storageChoose").primary)
+        compare(s.closePolicy, 0)  // still blocking: Popup.NoAutoClose
+        compare(d.closePolicy, 0)
+        d.close(); s.close()
+    }
+
     function test_recoveryNoticeShowsItsMessageAndDismisses() {
         const d = createTemporaryObject(notice, test, { message: "Battery run recovered: 6 h 42 m" })
         d.open()

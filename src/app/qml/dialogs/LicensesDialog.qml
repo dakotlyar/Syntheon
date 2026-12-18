@@ -61,13 +61,9 @@ SbDialog {
             }
         }
     }
-    footer: Item {
-        implicitHeight: 52
+    footer: DialogButtons {
         SbButton {
             objectName: "closeLicenses"
-            anchors.right: parent.right
-            anchors.rightMargin: 22
-            anchors.verticalCenter: parent.verticalCenter
             text: qsTr("Close")
             onClicked: dialog.close()
         }

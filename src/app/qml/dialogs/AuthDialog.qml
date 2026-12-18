@@ -16,13 +16,14 @@ SbDialog {
     signal quitClicked()
 
     width: Math.min(parent ? parent.width - 48 : 480, 480)
-    title: authorising ? qsTr("Waiting for administrator approval") : qsTr("Syntheon needs administrator access")
+    title: authorising ? qsTr("Waiting for your approval") : qsTr("Syntheon needs administrator access")
 
     contentItem: ColumnLayout {
         spacing: 10
         SbText {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
+            kind: "muted"
             text: dialog.authorising
                   ? qsTr("Approve the administrator prompt to continue. Syntheon reads hardware details and runs its tests with administrator rights.")
                   : qsTr("Syntheon reads hardware details and runs its tests with administrator rights. It asks once each time it starts.")
@@ -37,25 +38,18 @@ SbDialog {
         }
     }
 
-    footer: Item {
-        implicitHeight: 52
-        RowLayout {
-            anchors.right: parent.right
-            anchors.rightMargin: 22
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
-            SbButton {
-                objectName: "authRetry"
-                visible: !dialog.authorising
-                text: qsTr("Retry")
-                primary: true
-                onClicked: dialog.retryClicked()
-            }
-            SbButton {
-                objectName: "authQuit"
-                text: qsTr("Quit")
-                onClicked: dialog.quitClicked()
-            }
+    footer: DialogButtons {
+        SbButton {
+            objectName: "authQuit"
+            text: qsTr("Quit")
+            onClicked: dialog.quitClicked()
+        }
+        SbButton {
+            objectName: "authRetry"
+            visible: !dialog.authorising
+            text: qsTr("Retry")
+            primary: true
+            onClicked: dialog.retryClicked()
         }
     }
 }

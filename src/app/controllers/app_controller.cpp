@@ -385,8 +385,7 @@ QVariantList AppController::systemRows() const
         shape << tr("%1 cores / %2 threads").arg(i.cpu.cores).arg(i.cpu.threads);
     if (i.cpu.performanceCores > 0 && i.cpu.efficiencyCores > 0)
         shape << tr("%1 performance + %2 efficiency").arg(i.cpu.performanceCores).arg(i.cpu.efficiencyCores);
-    if (i.cpu.maxMhz > 0)
-        shape << tr("up to %1 GHz").arg(i.cpu.maxMhz / 1000.0, 0, 'f', 1);
+    // No "up to N GHz": Windows only gives the base clock, so the top clock would be missing there (design §8, item 1).
     out << infoRow(tr("Processor"), shape.isEmpty() ? i.cpu.name : i.cpu.name + QStringLiteral(", ") + shape.join(QStringLiteral(", ")));
 
     QString mem = gibText(i.memory.totalBytes);

@@ -266,6 +266,24 @@ TestCase {
         Fixtures.realBusy()
     }
 
+    // Esc cancels while it waits too: the focused Wait button is hidden then, so focus moves to Run anyway.
+    function test_escapeCancelsWhileWaiting() {
+        Fixtures.fakeBusy(31)
+        const screen = createTemporaryObject(screenComponent, test)
+        RunController.toggle("ai")
+        Fixtures.busySeconds(10)
+        mouseClick(findChild(screen, "runButton"))
+        tryCompare(RunController, "busyState", "busy")
+        tryVerify(function() { return findChild(screen, "busyWait") !== null && findChild(screen, "busyWait").activeFocus })
+        mouseClick(findChild(screen, "busyWait"))
+        compare(RunController.busyState, "waiting")
+        tryVerify(function() { return findChild(screen, "busyRunAnyway").activeFocus })
+        keyClick(Qt.Key_Escape)
+        tryCompare(RunController, "busyState", "")
+        verify(!RunController.running)
+        Fixtures.realBusy()
+    }
+
     function test_noDialogOnAQuietPc() {
         Fixtures.fakeBusy(4)
         const screen = createTemporaryObject(screenComponent, test)

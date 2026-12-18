@@ -13,11 +13,11 @@ SbDialog {
     signal dismissed()
 
     width: Math.min(parent ? parent.width - 48 : 460, 460)
-    title: qsTr("A run was cut short")
+    title: qsTr("Your last run was cut short")
 
     contentItem: ColumnLayout {
         spacing: 10
-        SbText { objectName: "noticeText"; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: dialog.message }
+        SbText { objectName: "noticeText"; Layout.fillWidth: true; wrapMode: Text.WordWrap; kind: "muted"; text: dialog.message }
         SbText {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -25,8 +25,7 @@ SbDialog {
             text: qsTr("What was finished before it stopped is in History.")
         }
     }
-    footer: DialogButtonBox {
-        background: Item {}
+    footer: DialogButtons {
         SbButton { objectName: "dismiss"; primary: true; text: qsTr("OK"); onClicked: dialog.dismissed() }
     }
 }
