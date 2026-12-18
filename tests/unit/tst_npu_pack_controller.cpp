@@ -4,6 +4,7 @@
 // test and before the busy check, Cancel leaves nothing, "Run without NPU" skips
 // the NPU for that run only, a failure never blocks the other tests, and the NPU
 // settings lock while a run or a download is on. A local server stands in for GitHub.
+#include "dir_link.h"
 #include "pack_test_support.h"
 
 #include "app/app_runtime.h"
@@ -594,11 +595,11 @@ private slots:
         keep.write("mine");
         keep.close();
         QVERIFY(QDir().mkpath(cache() + QStringLiteral("/npu-models")));
-        if (!QFile::link(elsewhere.path(), cache() + QStringLiteral("/npu-models/1")))
+        if (!sb::testing::makeDirLink(elsewhere.path(), cache() + QStringLiteral("/npu-models/1")))
             QSKIP("this platform won't make a link here");
         pack().removeModels();
         QVERIFY(QFile::exists(keep.fileName()));   // what the link pointed to is untouched
-        QVERIFY(!QFileInfo(cache() + QStringLiteral("/npu-models/1")).isSymLink());   // the link itself went
+        QVERIFY(!QFileInfo::exists(cache() + QStringLiteral("/npu-models/1")));   // the link itself went
     }
 
     // --- Settings ---------------------------------------------------------------

@@ -6,6 +6,7 @@
 // QTemporaryDir cache root and test_isolation.cpp's Qt test mode).
 //
 // The server lives on the test's thread: the fetcher's own event loop serves it.
+#include "dir_link.h"
 #include "pack_test_support.h"
 #include "tests/npu/models/pack_fetcher.h"
 
@@ -203,20 +204,20 @@ private slots:
         const QString incomingDir = cache.path() + QStringLiteral("/npu-models/.incoming");
         QVERIFY(QDir().mkpath(incomingDir));
         // A link at a tag's folder (an old tag, so it would be emptied if it were followed).
-        if (!QFile::link(elsewhere.path(), incomingDir + QStringLiteral("/old-tag")))
+        if (!sb::testing::makeDirLink(elsewhere.path(), incomingDir + QStringLiteral("/old-tag")))
             QSKIP("this platform won't make a link here");
         PackFetcher::cleanStale(cache.path(), {QStringLiteral("intel-2")});
         QVERIFY(QFile::exists(keep.fileName()));
-        QVERIFY(!QFileInfo(incomingDir + QStringLiteral("/old-tag")).isSymbolicLink());   // the link itself went
+        QVERIFY(!QFileInfo::exists(incomingDir + QStringLiteral("/old-tag")));   // the link itself went
         // A link at .incoming itself.
         QDir(incomingDir).removeRecursively();
-        QVERIFY(QFile::link(elsewhere.path(), incomingDir));
+        QVERIFY(sb::testing::makeDirLink(elsewhere.path(), incomingDir));
         PackFetcher::cleanStale(cache.path(), {});
         QVERIFY(QFile::exists(keep.fileName()));
-        QVERIFY(!QFileInfo(incomingDir).isSymbolicLink());
+        QVERIFY(!QFileInfo::exists(incomingDir));   // the link itself went
         // A link at npu-models itself: left alone, nothing read through it.
         QDir(cache.path() + QStringLiteral("/npu-models")).removeRecursively();
-        QVERIFY(QFile::link(elsewhere.path(), cache.path() + QStringLiteral("/npu-models")));
+        QVERIFY(sb::testing::makeDirLink(elsewhere.path(), cache.path() + QStringLiteral("/npu-models")));
         PackFetcher::cleanStale(cache.path(), {});
         QVERIFY(QFile::exists(keep.fileName()));
     }
@@ -292,7 +293,7 @@ private slots:
         QTemporaryDir cache, elsewhere;
         QVERIFY(QDir().mkpath(cache.path() + QStringLiteral("/npu-models")));
         // npu-models/1 -> a folder somewhere else
-        if (!QFile::link(elsewhere.path(), cache.path() + QStringLiteral("/npu-models/") + kPackVersion))
+        if (!sb::testing::makeDirLink(elsewhere.path(), cache.path() + QStringLiteral("/npu-models/") + kPackVersion))
             QSKIP("this platform won't make a link here");
         PackFetcher fetcher(fx.pack, server.base(), cache.path());
         const FetchResult r = fetcher.fetch(kVendor);
@@ -323,7 +324,7 @@ private slots:
         const QString copy = elsewhere.path() + QStringLiteral("/copy.bin");
         QVERIFY(QFile::copy(target, copy));
         QVERIFY(QFile::remove(target));
-        if (!QFile::link(copy, target))
+        if (!sb::testing::makeFileLink(copy, target))
             QSKIP("this platform won't make a link here");
         QVERIFY(!fetcher.check(kVendor).complete);
         QVERIFY(!fetcher.quickCheck(kVendor).complete);

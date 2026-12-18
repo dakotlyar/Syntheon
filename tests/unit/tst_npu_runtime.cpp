@@ -2,6 +2,7 @@
 // The runtime installer and the pinned-runtime lookup (Phase 4d §4, §14): local archives, a fake tar and a
 // fake Visual C++ host. No real command, installer or download runs, and nothing is written outside the
 // test's own folder. (The real archives and the real tar are checked by hand, in a container.)
+#include "dir_link.h"
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/runtime/runtime_installer.h"
 
@@ -118,7 +119,7 @@ public:
             const QString dst = into + QLatin1Char('/') + m.name;
             QDir().mkpath(QFileInfo(dst).absolutePath());
             if (m.kind == 1) {
-                QFile::link(QString::fromUtf8(m.data), dst);   // what tar does with a link member
+                sb::testing::makeFileLink(QString::fromUtf8(m.data), dst);   // what tar does with a link member
             } else {
                 QFile f(dst);
                 if (!f.open(QIODevice::WriteOnly))
@@ -301,6 +302,15 @@ private:
         return !QFileInfo::exists(dest(f)) && !QFileInfo::exists(runtimes + QStringLiteral("/.staging-") + f.pin.folderName());
     }
 
+    // Skips the test where this account can't make a real symbolic link (Windows without Developer Mode).
+    void requireFileLinks()
+    {
+        QTemporaryDir d;
+        QFile target(d.filePath(QStringLiteral("t")));
+        if (!target.open(QIODevice::WriteOnly) || !sb::testing::makeFileLink(target.fileName(), d.filePath(QStringLiteral("l"))))
+            QSKIP("this account can't make a symbolic link (on Windows that needs Developer Mode)");
+    }
+
 private slots:
     void init()
     {
@@ -361,6 +371,9 @@ private slots:
 
     void linksAreMadeByTheAppAfterTheFilesAreChecked()
     {
+#if defined(Q_OS_WIN)
+        QSKIP("the app makes these links on Linux only (the Windows pins have none)");
+#endif
         const Fixture f = makeFixture(QStringLiteral("linux"), true);
         serve(f);
         const InstallResult r = RuntimeInstaller(f.pin, options()).install();
@@ -373,7 +386,7 @@ private slots:
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);
         // A link that points elsewhere is not the link it should be.
         QVERIFY(QFile::remove(l.filePath()));
-        QVERIFY(QFile::link(QStringLiteral("helper.bin"), l.filePath()));   // (engine.so should point at engine.so.1)
+        QVERIFY(sb::testing::makeFileLink(QStringLiteral("helper.bin"), l.filePath()));   // (engine.so should point at engine.so.1)
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
     }
 
@@ -438,6 +451,7 @@ private slots:
 
     void aLinkInTheArchiveIsRefused()
     {
+        requireFileLinks();
         Fixture f = makeFixture();
         // The listed member is itself a link (to somewhere else): tar would unpack it as a link.
         f.m0[1] = {QStringLiteral("top/lib/helper.bin"), 1, QByteArray("/etc/hostname")};
@@ -524,7 +538,7 @@ private slots:
         serve(f);
         QTemporaryDir elsewhere;
         QVERIFY(QDir().mkpath(runtimesRoot(m_root->path())));
-        if (!QFile::link(elsewhere.path(), runtimesRoot(m_root->path()) + QStringLiteral("/intel")))
+        if (!sb::testing::makeDirLink(elsewhere.path(), runtimesRoot(m_root->path()) + QStringLiteral("/intel")))
             QSKIP("this platform won't make a link here");
         const InstallResult r = RuntimeInstaller(f.pin, options()).install();
         QCOMPARE(r.kind, InstallError::Local);
@@ -695,7 +709,7 @@ private slots:
 
     void aGoodInstallIsReadyAndEveryKindOfDamageIsFound()
     {
-        const Fixture f = makeFixture(QStringLiteral("linux"), true);
+        const Fixture f = makeFixture(QStringLiteral("linux"), false);
         serve(f);
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::NotInstalled);
         QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
@@ -726,15 +740,24 @@ private slots:
         const RuntimeCheck gone = checkInstalledRuntime(f.pin, m_root->path(), false);
         QCOMPARE(gone.state, RuntimeState::Damaged);
         QVERIFY(gone.problem.contains(QLatin1StringView("plugin.bin is missing")));
-        // A file swapped for a link (to a copy of the right bytes).
+        QVERIFY(removeInstalledRuntime(f.pin, m_root->path()));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::NotInstalled);
+    }
+
+    // A file swapped for a link (to a copy of the right bytes) is damage, and the link is never followed.
+    void aFileSwappedForALinkIsDamaged()
+    {
+        requireFileLinks();
+        const Fixture f = makeFixture(QStringLiteral("linux"), false);
+        serve(f);
         QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        const QString engine = dest(f) + QStringLiteral("/lib/engine.bin");
         QTemporaryDir other;
         QVERIFY(QFile::copy(engine, other.filePath(QStringLiteral("copy"))));
         QVERIFY(QFile::remove(engine));
-        QVERIFY(QFile::link(other.filePath(QStringLiteral("copy")), engine));
+        QVERIFY(sb::testing::makeFileLink(other.filePath(QStringLiteral("copy")), engine));
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
         QVERIFY(removeInstalledRuntime(f.pin, m_root->path()));
-        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::NotInstalled);
         QVERIFY(QFileInfo::exists(other.filePath(QStringLiteral("copy"))));   // never followed
     }
 
