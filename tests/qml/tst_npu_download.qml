@@ -58,6 +58,7 @@ TestCase {
         tryVerify(function() { return dialog.opened }, 5000)
         compare(dialog.title, "The NPU models couldn't be downloaded")
         compare(findChild(dialog.contentItem, "failLine").text, "Can't reach github.com. Check your connection.")
+        compare(findChild(dialog.contentItem, "failLine").textFormat, Text.PlainText)
         verify(findChild(dialog.contentItem, "failHint").text.indexOf("Try again picks up where it stopped") >= 0)
         const details = findChild(dialog.contentItem, "failDetails")
         verify(!details.visible)   // collapsed
@@ -122,6 +123,7 @@ TestCase {
         compare(findChild(screen, "npuModelsInfo").text, "669 MB · 16 files")
         verify(findChild(screen, "npuCheckFiles").enabled)
         verify(findChild(screen, "npuRemoveModels").enabled)
+        compare(findChild(screen, "npuModelsMessage").textFormat, Text.PlainText)
         verify(!findChild(screen, "npuLockedNotice").visible)
         verify(!findChild(screen, "npuAddressReset").enabled)   // nothing to reset
 
@@ -152,6 +154,7 @@ TestCase {
         field.text = "http://mirror.example.com/p"
         field.editingFinished()
         verify(findChild(screen, "npuAddressError").visible)
+        compare(findChild(screen, "npuAddressError").textFormat, Text.PlainText)   // it can quote what was typed
         compare(NpuPack.address, "")
         field.text = "https://mirror.example.com/packs"
         field.editingFinished()

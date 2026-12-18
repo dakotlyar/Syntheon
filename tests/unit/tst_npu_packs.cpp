@@ -6,6 +6,9 @@
 #include "tests/npu/models/packs.h"
 
 #include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QTest>
 #include <QUrl>
@@ -165,6 +168,15 @@ private slots:
         QTest::newRow("question mark") << QStringLiteral("intel/x.bin?a=b");
         QTest::newRow("non-ascii") << QStringLiteral("intel/caf\u00e9.bin");
         QTest::newRow("newline") << QStringLiteral("intel/x.bin\n");
+        QTest::newRow("device name") << QStringLiteral("intel/CON/x.bin");
+        QTest::newRow("device name with extension") << QStringLiteral("intel/nul.txt");
+        QTest::newRow("device name, longer extension") << QStringLiteral("intel/Com1.bin.x");
+        QTest::newRow("lpt9") << QStringLiteral("intel/lpt9");
+        QTest::newRow("trailing dot") << QStringLiteral("intel/a./x.bin");
+        QTest::newRow("trailing dot, file") << QStringLiteral("intel/x.bin.");
+        QTest::newRow("underscore after slash") << QStringLiteral("intel/_a/x.bin");
+        QTest::newRow("underscore before slash") << QStringLiteral("intel/a_/x.bin");
+        QTest::newRow("trailing underscore") << QStringLiteral("intel/x.bin_");
     }
 
     void badPathsAreRefused()
@@ -173,7 +185,56 @@ private slots:
         QString error;
         QVERIFY(assetName(path, &error).isEmpty());
         QVERIFY(!error.isEmpty());
+        QVERIFY(!isStrictPackPath(path));   // the one rule behind the parser, assetName, check() and localPath()
         QVERIFY(assetUrl(QString(), QStringLiteral("intel-2"), path).isEmpty());
+    }
+
+    // The same rule is the manifest parser's: a pack that lists such a path is refused whole.
+    void theManifestParserUsesTheSameRule()
+    {
+        const auto manifestWith = [](const QStringList &paths) {
+            QJsonArray files;
+            for (const QString &p : paths)
+                files.append(QJsonObject{{QStringLiteral("path"), p},
+                                         {QStringLiteral("size"), 3},
+                                         {QStringLiteral("sha256"), QString(64, QLatin1Char('a'))}});
+            const QJsonObject model{{QStringLiteral("id"), QStringLiteral("m")},
+                                    {QStringLiteral("vendor"), QStringLiteral("intel")},
+                                    {QStringLiteral("workload"), QStringLiteral("classify")},
+                                    {QStringLiteral("precision"), QStringLiteral("INT8")},
+                                    {QStringLiteral("files"), files}};
+            return QJsonDocument(QJsonObject{{QStringLiteral("schema"), 1},
+                                             {QStringLiteral("pack_version"), QStringLiteral("9")},
+                                             {QStringLiteral("models"), QJsonArray{model}}})
+                .toJson();
+        };
+        QString error;
+        QVERIFY(packFromBytes(QStringLiteral("t"), manifestWith({QStringLiteral("intel/a/x.bin")}), &error));
+        for (const char *bad : {"intel/CON/x.bin", "intel/aux.txt", "intel/a./x", "intel/_a/x", "intel/a_/x", "intel/a__b/x", "intel/a:b/x",
+                                "intel\\a\\x"})
+            QVERIFY2(!packFromBytes(QStringLiteral("t"), manifestWith({QString::fromLatin1(bad)}), &error), bad);
+        // Two paths that differ only in case are one file on Windows and macOS.
+        QVERIFY(!packFromBytes(QStringLiteral("t"), manifestWith({QStringLiteral("intel/a/X.bin"), QStringLiteral("intel/a/x.bin")}), &error));
+        QVERIFY(error.contains(QLatin1StringView("ignoring case")));
+        for (const QString &p : kIntelPaths)
+            QVERIFY2(isStrictPackPath(p), qPrintable(p));
+    }
+
+    // --- Nothing secret in a URL that is shown or logged (§14, M1) ---
+
+    void urlsAreRedactedEverywhereTheyAreShown()
+    {
+        const QUrl u(QStringLiteral("https://user:token@host.example.com/a/b.bin?sig=abc&x=1#frag"));
+        QCOMPARE(redactedUrl(u), QStringLiteral("https://host.example.com/a/b.bin"));
+        const QString text = QStringLiteral("Error transferring https://user:token@host.example.com/a/b.bin?sig=abc&x=1 - server replied: Forbidden (see http://h/p?q=1)");
+        const QString out = redactUrls(text);
+        QVERIFY2(!out.contains(QLatin1StringView("token")) && !out.contains(QLatin1StringView("sig=")) && !out.contains(QLatin1StringView("user:")), qPrintable(out));
+        QVERIFY(out.contains(QLatin1StringView("https://host.example.com/a/b.bin")));
+        QVERIFY(out.contains(QLatin1StringView("server replied: Forbidden")));
+        // The address typed in Settings goes through the same filter when it is refused.
+        QString error;
+        QVERIFY(!validPackSource(QStringLiteral("ftp://user:token@host.example.com/p?sig=abc"), &error));
+        QVERIFY2(!error.contains(QLatin1StringView("token")) && !error.contains(QLatin1StringView("sig=")), qPrintable(error));
     }
 
     // --- The URL rule ----------------------------------------------------------
@@ -212,6 +273,9 @@ private slots:
         QVERIFY(validPackSource(QStringLiteral("  ")));
         QVERIFY(validPackSource(QStringLiteral("https://mirror.example.com/p")));
         QVERIFY(validPackSource(QStringLiteral("file:///srv/p")));
+        QVERIFY(validPackSource(QStringLiteral("file:///srv/my packs/p")));   // spaces, as typed
+        QCOMPARE(assetUrl(QStringLiteral("file:///srv/my packs"), QStringLiteral("intel-2"), kIntelPaths.at(1)).toLocalFile(),
+                 QStringLiteral("/srv/my packs/intel-2/intel__classify__resnet50-int8__1__resnet50.bin"));
         QVERIFY(validPackSource(QStringLiteral("http://127.0.0.1:8080/p")));   // loopback only
         QVERIFY(validPackSource(QStringLiteral("http://localhost:8080/p")));
         QString error;

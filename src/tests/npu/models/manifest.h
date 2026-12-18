@@ -43,6 +43,14 @@ struct Manifest {
 // is accepted and normalised).
 std::optional<Manifest> parse(const QByteArray &json, QString *error);
 
+// The one strict rule for a pack file path, used by parse(), assetName(), check() and
+// localPath() (Phase 4d §14, L2). Allowed: [A-Za-z0-9._-] in components joined by "/".
+// Refused: empty, absolute, an empty/"."/".." component, ':' or backslash (and any other
+// character), "__" or '_' at the start or end of a component, a trailing '.' or ' ', and a
+// Windows device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9) with or without an extension.
+// A manifest whose paths collide ignoring case is refused by parse().
+bool isStrictPackPath(const QString &path, QString *why = nullptr);
+
 // The models for one vendor (case-insensitive), in manifest order (N3: the
 // downloader only fetches the detected vendor's files).
 QVector<ManifestModel> forVendor(const Manifest &manifest, const QString &vendor);

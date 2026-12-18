@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/npu_pack_controller.h"
 
+#include "app/controllers/storage_controller.h"
+#include "core/fs_util.h"
 #include "storage/settings_store.h"
 #include "storage/storage.h"
 #include "tests/npu/npu_test.h"
@@ -53,9 +55,9 @@ QString filesAndSize(const ManifestModel &m)
 
 } // namespace
 
-NpuPackController::NpuPackController(SettingsStore &settings, Storage &storage, std::function<SystemSnapshot()> snapshot,
-                                     QObject *parent)
-    : QObject(parent), m_settings(settings), m_storage(storage), m_snapshot(std::move(snapshot))
+NpuPackController::NpuPackController(SettingsStore &settings, Storage &storage, StorageController &storageController,
+                                     std::function<SystemSnapshot()> snapshot, QObject *parent)
+    : QObject(parent), m_settings(settings), m_storage(storage), m_storageController(storageController), m_snapshot(std::move(snapshot))
 {
 }
 
@@ -64,6 +66,22 @@ NpuPackController::~NpuPackController()
     if (m_cancel)
         m_cancel->store(true);
     joinWorker();
+    unlockData();
+}
+
+// The data folder can't be moved or cleared while the models download or are checked (§14, AP-5 M1).
+void NpuPackController::lockData(const QString &reason)
+{
+    m_storageController.lock(QStringLiteral("npu-pack"), reason);
+    m_dataLocked = true;
+}
+
+void NpuPackController::unlockData()
+{
+    if (!m_dataLocked)
+        return;
+    m_dataLocked = false;
+    m_storageController.unlock(QStringLiteral("npu-pack"));
 }
 
 void NpuPackController::joinWorker()
@@ -140,8 +158,14 @@ void NpuPackController::refresh()
         for (const ManifestModel &m : forVendor(m_pack->manifest, m_vendorId))
             m_fileCount += int(m.files.size());
         m_missingFiles = m_forcedMissing >= 0 ? m_forcedMissing : st.missingFiles;
+        // Anything of this pack on disk (a file, or a half-done download) can be removed.
+        m_hasLeftovers = m_missingFiles == 0 || st.missingFiles < int(m_fileCount);
+        const QDir incoming(QDir(dataDir()).filePath(QStringLiteral("npu-models/.incoming/") + m_pack->tag));
+        if (!m_hasLeftovers && incoming.exists())
+            m_hasLeftovers = !incoming.entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty();
     } else {
         m_missingFiles = 0;
+        m_hasLeftovers = false;
     }
     emit stateChanged();
 }
@@ -168,7 +192,10 @@ QString NpuPackController::hostText() const
     if (s.isEmpty())
         return QStringLiteral("github.com");
     const QUrl u(s);
-    return u.isLocalFile() ? QStringLiteral("a folder on this PC") : (u.host().isEmpty() ? s : u.host());
+    // A file:// address with a host is a network share (UNC), never "a folder on this PC".
+    if (u.scheme() == QLatin1String("file"))
+        return u.host().isEmpty() ? QStringLiteral("a folder on this PC") : QStringLiteral("a network folder (%1)").arg(u.host());
+    return u.host().isEmpty() ? QStringLiteral("the download address") : u.host();
 }
 
 QString NpuPackController::licensesUrl() const
@@ -352,6 +379,7 @@ void NpuPackController::startDownload()
     if (!m_pack)
         return;
     joinWorker();
+    lockData(QStringLiteral("The NPU models are downloading."));
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     m_done = 0;
     m_lastDone = 0;
@@ -422,6 +450,7 @@ void NpuPackController::onProgress(const FetchProgress &p)
 void NpuPackController::onFinished(const FetchResult &r)
 {
     joinWorker();
+    unlockData();
     if (r.ok) {
         m_done = m_total;
         updateRows(m_total);
@@ -454,11 +483,11 @@ void NpuPackController::fail(const FetchResult &r)
     else
         hint.append(QStringLiteral("The other tests don't need the download."));
     m_failureHint = hint.join(QLatin1Char(' '));
-    m_failureDetails = r.detail;
+    m_failureDetails = redactUrls(r.detail);
     m_failureCanRetry = resumable;
     setPhase(QStringLiteral("failed"));
     emit failureChanged();
-    emit logLine(QStringLiteral("NPU models: download failed: %1").arg(r.detail.isEmpty() ? r.message : r.detail));
+    emit logLine(QStringLiteral("NPU models: download failed: %1").arg(redactUrls(r.detail.isEmpty() ? r.message : r.detail)));
 }
 
 // --------------------------------------------------------------------------- Settings
@@ -470,6 +499,7 @@ void NpuPackController::checkFiles()
     joinWorker();
     m_checking = true;
     m_message.clear();
+    lockData(QStringLiteral("The NPU model files are being checked."));
     emit stateChanged();
     emit lockedChanged();
     const Pack pack = *m_pack;
@@ -478,16 +508,27 @@ void NpuPackController::checkFiles()
     m_thread = QThread::create([this, pack, cache, vendor] {
         const PackFetcher fetcher(pack, {}, cache);
         const PackStatus st = fetcher.check(vendor);
-        QMetaObject::invokeMethod(this, [this, st] {
+        // What each damaged file looked like when it was hashed: only a file still the same is deleted.
+        QList<std::pair<QString, std::pair<qint64, QDateTime>>> stamps;
+        for (const QString &path : st.damagedPaths) {
+            const QFileInfo fi(path);
+            stamps.append({path, {fi.size(), fi.lastModified()}});
+        }
+        QMetaObject::invokeMethod(this, [this, st, stamps] {
             // A damaged file is deleted, so the next Start sees it as missing and asks again.
-            for (const QString &path : st.damagedPaths)
-                QFile::remove(path);
+            int removed = 0;
+            for (const auto &[path, stamp] : stamps) {
+                const QFileInfo fi(path);
+                if (fi.size() == stamp.first && fi.lastModified() == stamp.second && !fs::isLinkOrReparsePoint(path) && QFile::remove(path))
+                    ++removed;
+            }
             m_checking = false;
+            unlockData();
             if (st.complete)
                 m_message = QStringLiteral("All %1 files are intact.").arg(m_fileCount);
-            else if (!st.damagedPaths.isEmpty())
+            else if (removed > 0)
                 m_message = QStringLiteral("%1 changed or damaged files were removed. They download again the next time you run the NPU test.")
-                                .arg(st.damagedPaths.size());
+                                .arg(removed);
             else
                 m_message = QStringLiteral("%1 files aren't downloaded yet.").arg(st.missingFiles);
             refresh();
@@ -501,10 +542,21 @@ void NpuPackController::removeModels()
 {
     if (locked() || !m_pack)
         return;
-    // Only this pack's own folder (<data>/npu-models/<pack_version>) and its half-done downloads.
-    QDir(QDir(dataDir()).filePath(QStringLiteral("npu-models/") + m_pack->manifest.pack_version)).removeRecursively();
-    QDir(QDir(dataDir()).filePath(QStringLiteral("npu-models/.incoming/") + m_pack->tag)).removeRecursively();
-    QDir().rmdir(QDir(dataDir()).filePath(QStringLiteral("npu-models/.incoming")));
+    // Only this pack's own folder (<data>/npu-models/<pack_version>) and its half-done downloads. Nothing is
+    // followed through a link: a link on the way is removed as a link, and what it points to is left alone.
+    const QString top = QDir(dataDir()).filePath(QStringLiteral("npu-models"));
+    const QStringList targets = {top + QLatin1Char('/') + m_pack->manifest.pack_version, top + QStringLiteral("/.incoming/") + m_pack->tag};
+    if (fs::isLinkOrReparsePoint(top))
+        fs::removeLinkItself(top);
+    else
+        for (const QString &t : targets) {
+            // A link at the pack's folder or the tag's folder goes as a link; the tree below a real folder never follows one.
+            if (fs::isLinkOrReparsePoint(t))
+                fs::removeLinkItself(t);
+            else
+                fs::removeTreeNoFollow(t);
+        }
+    QDir().rmdir(top + QStringLiteral("/.incoming"));
     m_message = QStringLiteral("The models were removed. They download again the next time you run the NPU test.");
     refresh();
 }

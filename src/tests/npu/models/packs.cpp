@@ -73,25 +73,25 @@ std::optional<Pack> loadPack(const PackPin &pin, QString *error)
 
 QString assetName(const QString &path, QString *error)
 {
-    const auto refuse = [&](const QString &why) {
+    QString why;
+    if (!isStrictPackPath(path, &why)) {
         if (error)
             *error = QStringLiteral("unsafe pack file path '%1': %2").arg(path, why);
-        return QString();
-    };
-    if (path.isEmpty())
-        return refuse(QStringLiteral("empty"));
-    static const QRegularExpression allowed(QStringLiteral("\\A[A-Za-z0-9._/-]+\\z"));
-    if (!allowed.match(path).hasMatch())
-        return refuse(QStringLiteral("a character outside A-Z a-z 0-9 . _ - /"));
-    if (path.contains(QStringLiteral("__")))
-        return refuse(QStringLiteral("contains \"__\""));
-    if (path.startsWith(QLatin1Char('/')))
-        return refuse(QStringLiteral("absolute"));
-    const QStringList parts = path.split(QLatin1Char('/'));
-    for (const QString &p : parts)
-        if (p.isEmpty() || p == QLatin1String(".") || p == QLatin1String(".."))
-            return refuse(QStringLiteral("empty, '.' or '..' component"));
-    return parts.join(QStringLiteral("__"));
+        return {};
+    }
+    return QString(path).replace(QLatin1Char('/'), QStringLiteral("__"));
+}
+
+QString redactedUrl(const QUrl &url)
+{
+    return url.toDisplayString(QUrl::RemoveUserInfo | QUrl::RemoveQuery | QUrl::RemoveFragment);
+}
+
+QString redactUrls(const QString &text)
+{
+    static const QRegularExpression re(QStringLiteral("([A-Za-z][A-Za-z0-9+.-]*://)(?:[^/\\s@]*@)?([^\\s?#'\"]*)(?:[?#][^\\s'\"]*)?"));
+    QString out = text;
+    return out.replace(re, QStringLiteral("\\1\\2"));
 }
 
 QString defaultPackBase()
@@ -104,7 +104,7 @@ bool validPackSource(const QString &base, QString *error)
     const QString trimmed = base.trimmed();
     if (trimmed.isEmpty())
         return true;
-    const QUrl u(trimmed, QUrl::StrictMode);
+    const QUrl u(trimmed, QUrl::TolerantMode);   // a file:// path with spaces is taken as typed
     bool ok = false;
     if (u.isValid()) {
         const QString scheme = u.scheme();
@@ -112,11 +112,14 @@ bool validPackSource(const QString &base, QString *error)
             ok = !u.host().isEmpty();
         else if (scheme == QLatin1String("file"))
             ok = true;
+#ifdef SYNTHEON_DEV_HOOKS
+        // Developer builds and tests only: a local server on this PC. Released builds take https:// and file:// only.
         else if (scheme == QLatin1String("http"))
             ok = u.host() == QLatin1String("localhost") || QHostAddress(u.host()).isLoopback();
+#endif
     }
     if (!ok && error)
-        *error = QStringLiteral("the pack address must be an https:// or file:// URL (got '%1')").arg(base);
+        *error = QStringLiteral("the pack address must be an https:// or file:// URL (got '%1')").arg(redactUrls(base));
     return ok;
 }
 

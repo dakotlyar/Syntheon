@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tests/npu/models/pack_fetcher.h"
 
+#include "core/fs_util.h"
+
 #include <QByteArrayView>
 #include <QCryptographicHash>
 #include <QDir>
@@ -163,6 +165,27 @@ struct Sink {
     }
 };
 
+// True if `path` or any folder between <cache>/npu-models and it is a symbolic link, a junction
+// or another reparse point (Phase 4d §14, L1): nothing under npu-models/ is ever followed.
+bool hasLinkUnder(const QString &cacheRoot, const QString &path)
+{
+    const QString top = QDir(cacheRoot).filePath(QStringLiteral("npu-models"));
+    if (sb::fs::isLinkOrReparsePoint(top))
+        return true;
+    const QString rel = QDir(top).relativeFilePath(path);
+    if (rel.startsWith(QStringLiteral("..")))
+        return true;   // not under it at all
+    QString cur = top;
+    for (const QString &part : rel.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+        cur += QLatin1Char('/') + part;
+        if (QFileInfo::exists(cur) || QFileInfo(cur).isSymLink()) {
+            if (sb::fs::isLinkOrReparsePoint(cur))
+                return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 PackFetcher::PackFetcher(Pack pack, QString base, QString cacheRoot)
@@ -178,6 +201,8 @@ void PackFetcher::useSystemProxy()
 
 QString PackFetcher::localPath(const ManifestFile &file) const
 {
+    if (!isStrictPackPath(file.path))
+        return {};
     return QDir(m_cacheRoot).filePath(QStringLiteral("npu-models/") + m_pack.manifest.pack_version
                                       + QLatin1Char('/') + file.path);
 }
@@ -208,7 +233,9 @@ PackStatus PackFetcher::check(const QString &vendor, const std::function<bool()>
             st.totalBytes += file.size;
             const QString target = localPath(file);
             bool good = false;
-            if (QFileInfo(target).size() == file.size && QFile::exists(target)) {
+            // A link anywhere under npu-models/ is never followed: the file counts as not there.
+            const bool linked = target.isEmpty() || hasLinkUnder(m_cacheRoot, target);
+            if (!linked && QFileInfo(target).size() == file.size && QFile::exists(target)) {
                 const QByteArray digest = sha256HexFile(target, cancelled);
                 if (cancelled && cancelled())
                     return st;   // incomplete
@@ -232,8 +259,9 @@ PackStatus PackFetcher::quickCheck(const QString &vendor) const
     for (const ManifestModel &model : forVendor(m_pack.manifest, vendor)) {
         for (const ManifestFile &file : model.files) {
             st.totalBytes += file.size;
-            const QFileInfo fi(localPath(file));
-            if (!fi.exists() || fi.size() != file.size) {
+            const QString target = localPath(file);
+            const QFileInfo fi(target);
+            if (target.isEmpty() || hasLinkUnder(m_cacheRoot, target) || !fi.exists() || fi.size() != file.size) {
                 ++st.missingFiles;
                 st.missingBytes += file.size;
             }
@@ -309,6 +337,13 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
             total += file.size;
             ++fileCount;
         }
+
+    // Nothing under npu-models/ may be a link (a symlink or junction would point a download, or a delete, elsewhere).
+    for (const ManifestModel &model : models)
+        for (const ManifestFile &file : model.files)
+            if (hasLinkUnder(m_cacheRoot, localPath(file)) || hasLinkUnder(m_cacheRoot, partPath(file.path)))
+                return describeFailure(FetchError::Local, m_base, QStringLiteral("a link under the model folder: %1").arg(file.path), 0,
+                                       QStringLiteral("The NPU model folder contains a link, so Syntheon won't use it. Remove the folder from Settings."));
 
     // Free space: what is still needed (minus any .part already on disk) + 10%.
     if (!QDir().mkpath(QDir(m_cacheRoot).filePath(QStringLiteral("npu-models"))))
@@ -448,7 +483,7 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
                             sink.file.close();
                             removePart(part);
                             return describeFailure(FetchError::Refused, m_base,
-                                           QStringLiteral("cannot read %1: %2").arg(url.toString(), src.errorString()));
+                                           QStringLiteral("cannot read %1: %2").arg(redactedUrl(url), src.errorString()));
                         }
                         while (!src.atEnd()) {
                             if (isCancelled())
@@ -462,6 +497,8 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
                         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                                          QNetworkRequest::NoLessSafeRedirectPolicy);
                         req.setMaximumRedirectsAllowed(kMaxRedirects);
+                        // Bytes are hashed as they are, never decoded on the way (a transparent proxy's gzip would break the size cap's meaning).
+                        req.setRawHeader("Accept-Encoding", "identity");
                         if (resume)
                             req.setRawHeader("Range", QByteArray("bytes=") + QByteArray::number(sink.received) + "-");
                         QNetworkReply *reply = nam.get(req);
@@ -550,7 +587,7 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
                                 needRestart = true;
                             } else if (status >= 400) {
                                 err = describeFailure(status == 407 ? FetchError::ProxyAuth : FetchError::Refused, m_base,
-                                              QStringLiteral("%1: HTTP %2").arg(url.toString()).arg(status), status);
+                                              QStringLiteral("%1: HTTP %2").arg(redactedUrl(url)).arg(status), status);
                                 failed = true;
                             } else if (qerr != QNetworkReply::NoError) {
                                 FetchError kind = FetchError::Offline;
@@ -562,13 +599,13 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
                                          || qerr == QNetworkReply::ContentAccessDenied
                                          || qerr == QNetworkReply::AuthenticationRequiredError)
                                     kind = FetchError::Refused;
-                                err = describeFailure(kind, m_base, QStringLiteral("%1: %2").arg(url.toString(), qtext));
+                                err = describeFailure(kind, m_base, QStringLiteral("%1: %2").arg(redactedUrl(url), redactUrls(qtext)));
                                 failed = true;
                             }
                         }
                         if (!badRange.isEmpty()) {
                             err = describeFailure(FetchError::WrongFile, m_base,
-                                          QStringLiteral("%1: unexpected Content-Range '%2'").arg(url.toString(), badRange));
+                                          QStringLiteral("%1: unexpected Content-Range '%2'").arg(redactedUrl(url), badRange));
                             failed = true;
                         }
                     }

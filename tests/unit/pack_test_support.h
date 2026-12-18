@@ -8,6 +8,9 @@
 #include "tests/npu/models/pack_fetcher.h"
 
 #include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -95,6 +98,7 @@ struct Req {
     QString path;
     qint64 rangeStart = -1;
     QByteArray rangeHeader;
+    QByteArray acceptEncoding;
 };
 
 inline void send(QTcpSocket *s, int status, const QByteArray &reason, const QByteArray &extraHeaders,
@@ -172,6 +176,8 @@ public:
                     const QList<QByteArray> first = lines.first().trimmed().split(' ');
                     r.path = QString::fromLatin1(first.value(1));
                     for (const QByteArray &line : lines) {
+                        if (line.toLower().startsWith("accept-encoding:"))
+                            r.acceptEncoding = line.mid(16).trimmed();
                         if (line.toLower().startsWith("range:")) {
                             r.rangeHeader = line.mid(6).trimmed();
                             const QByteArray v = r.rangeHeader;   // "bytes=N-"
@@ -224,5 +230,28 @@ inline void serveFixture(TestServer &server, const Fixture &fx, const QString &p
     };
 }
 
+
+inline bool writeFlat(const QString &dir, const Fixture &fx, const QString &tamperPath = {})
+{
+    for (const QString &p : fx.order) {
+        const QString full = dir + QLatin1Char('/') + kTag + QLatin1Char('/') + fx.asset(p);
+        if (!QDir().mkpath(QFileInfo(full).absolutePath()))
+            return false;
+        QFile f(full);
+        if (!f.open(QIODevice::WriteOnly))
+            return false;
+        QByteArray b = fx.files.value(p);
+        if (p == tamperPath)
+            b[b.size() / 2] = char(b[b.size() / 2] ^ 0x5a);
+        f.write(b);
+    }
+    return true;
+}
+
+// Qt's own warnings, collected for the whole test: the fetcher must never provoke
+// one (an aborted or errored reply read after it closed prints a harmless but
+// ugly line, and none of Qt's lines may reach the user).
+QStringList g_qtWarnings;
+QtMessageHandler g_oldHandler = nullptr;
 
 } // namespace packtest

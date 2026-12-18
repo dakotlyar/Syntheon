@@ -20,6 +20,7 @@ namespace sb {
 
 class SettingsStore;
 class Storage;
+class StorageController;
 
 // QML singleton "NpuPack": the NPU model pack on this PC (Phase 4d §3.3, §3.4, §8).
 // It asks before the first download, downloads on a worker thread while RunController
@@ -58,6 +59,9 @@ class NpuPackController : public QObject
     Q_PROPERTY(QString modelsName READ modelsName NOTIFY stateChanged)
     Q_PROPERTY(QString modelsInfo READ modelsInfo NOTIFY stateChanged)
     Q_PROPERTY(QString modelsMessage READ modelsMessage NOTIFY stateChanged)
+    // Something of this pack is on disk (files or a half-done download): Remove is offered.
+    Q_PROPERTY(bool canRemove READ canRemove NOTIFY stateChanged)
+    Q_PROPERTY(bool checking READ checking NOTIFY lockedChanged)
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
     Q_PROPERTY(QString addressShown READ addressShown NOTIFY addressChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
@@ -65,8 +69,8 @@ class NpuPackController : public QObject
 
 public:
     // snapshot: this PC's system information (for the NPU's vendor).
-    NpuPackController(SettingsStore &settings, Storage &storage, std::function<SystemSnapshot()> snapshot,
-                      QObject *parent = nullptr);
+    NpuPackController(SettingsStore &settings, Storage &storage, StorageController &storageController,
+                      std::function<SystemSnapshot()> snapshot, QObject *parent = nullptr);
     ~NpuPackController() override;
 
     bool available() const { return m_pack.has_value(); }
@@ -91,6 +95,8 @@ public:
     QString modelsName() const;
     QString modelsInfo() const;
     QString modelsMessage() const { return m_message; }
+    bool canRemove() const { return m_hasLeftovers; }
+    bool checking() const { return m_checking; }
     QString address() const;
     QString addressShown() const;
     bool locked() const;
@@ -155,16 +161,21 @@ private:
     void buildRows();
     void updateRows(qint64 done);
     void joinWorker();
+    void lockData(const QString &reason);
+    void unlockData();
     QString dataDir() const;
     QString source() const;
 
     SettingsStore &m_settings;
     Storage &m_storage;
+    StorageController &m_storageController;
     std::function<SystemSnapshot()> m_snapshot;
     std::optional<sb::npu::Pack> m_pack;
     sb::npu::NpuVendor m_vendor = sb::npu::NpuVendor::Null;
     QString m_vendorId;   // the manifest's vendor id ("intel")
     int m_missingFiles = 0;
+    bool m_hasLeftovers = false;
+    bool m_dataLocked = false;
     int m_forcedMissing = -1;   // tests and pictures
     bool m_packForTest = false;
 

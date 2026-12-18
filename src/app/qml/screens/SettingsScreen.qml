@@ -273,12 +273,13 @@ ScreenFrame {
                         objectName: "npuRemoveModels"
                         text: qsTr("Remove")
                         danger: true
-                        enabled: !NpuPack.locked && NpuPack.modelsState === "ready"
+                        enabled: !NpuPack.locked && NpuPack.canRemove
                         onClicked: NpuPack.removeModels()
                     }
                 }
                 SbText {
                     objectName: "npuModelsMessage"
+                    textFormat: Text.PlainText
                     visible: text.length > 0
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -319,6 +320,7 @@ ScreenFrame {
                 }
                 SbText {
                     objectName: "npuAddressError"
+                    textFormat: Text.PlainText   // it can quote what was typed
                     visible: root.addressError.length > 0
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap

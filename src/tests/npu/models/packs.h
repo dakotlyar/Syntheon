@@ -52,6 +52,12 @@ std::optional<Pack> loadPack(const PackPin &pin, QString *error);
 // Parses manifest bytes that a caller already trusts (a test fixture).
 std::optional<Pack> packFromBytes(const QString &tag, const QByteArray &manifestBytes, QString *error);
 
+// The same URL with user info, query and fragment taken out: the only form that may reach a
+// message, a Details box or a log (a signed link or a token in the address is a secret).
+QString redactedUrl(const QUrl &url);
+// Text that may contain URLs (Qt's error text, a typed address): each one redacted the same way.
+QString redactUrls(const QString &text);
+
 // "intel/classify/resnet50-int8/1/resnet50.xml" -> "intel__classify__resnet50-int8__1__resnet50.xml".
 // Refuses (empty string, *error set) a path that already contains "__", has a
 // character outside [A-Za-z0-9._-/], is empty, absolute, or has an empty,

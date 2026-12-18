@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <cmath>
 
@@ -37,23 +38,38 @@ bool isSafeVersion(const QString &v)
            && v != QLatin1StringView("..") && v != QLatin1StringView(".");
 }
 
-// A manifest file path must stay inside the pack root (P-NET): relative, no
-// leading separator, no drive letter, no ".." traversal segment.
-bool isSafeRelativePath(const QString &p)
+} // namespace
+
+bool isStrictPackPath(const QString &path, QString *why)
 {
-    if (p.isEmpty())
+    const auto refuse = [&](const char *reason) {
+        if (why)
+            *why = QString::fromLatin1(reason);
         return false;
-    if (p.startsWith(QLatin1Char('/')) || p.startsWith(QLatin1Char('\\')))
-        return false;
-    if (p.size() >= 2 && p.at(1) == QLatin1Char(':'))   // "C:…"
-        return false;
-    const QStringList segs = p.split(QRegularExpression(QStringLiteral("[/\\\\]")), Qt::SkipEmptyParts);
-    for (const QString &seg : segs)
-        if (seg == QLatin1StringView(".."))
-            return false;
+    };
+    if (path.isEmpty())
+        return refuse("empty");
+    static const QRegularExpression allowed(QStringLiteral("\\A[A-Za-z0-9._/-]+\\z"));
+    if (!allowed.match(path).hasMatch())
+        return refuse("a character outside A-Z a-z 0-9 . _ - /");
+    if (path.startsWith(QLatin1Char('/')))
+        return refuse("absolute");
+    if (path.contains(QStringLiteral("__")))
+        return refuse("contains \"__\"");
+    static const QRegularExpression device(QStringLiteral("\\A(con|prn|aux|nul|com[1-9]|lpt[1-9])\\z"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    for (const QString &c : path.split(QLatin1Char('/'))) {
+        if (c.isEmpty() || c == QLatin1String(".") || c == QLatin1String(".."))
+            return refuse("empty, '.' or '..' component");
+        if (c.startsWith(QLatin1Char('_')) || c.endsWith(QLatin1Char('_')))
+            return refuse("'_' next to '/'");
+        if (c.endsWith(QLatin1Char('.')))
+            return refuse("trailing '.'");
+        if (device.match(c.section(QLatin1Char('.'), 0, 0)).hasMatch())
+            return refuse("a reserved device name");
+    }
     return true;
 }
-} // namespace
 
 std::optional<Manifest> parse(const QByteArray &json, QString *error)
 {
@@ -81,6 +97,7 @@ std::optional<Manifest> parse(const QByteArray &json, QString *error)
     m.schema = schema;
     m.pack_version = version;
 
+    QSet<QString> seenLower;
     const QJsonArray models = root.value(QStringLiteral("models")).toArray();
     for (const QJsonValue &mv : models) {
         const QJsonObject mo = mv.toObject();
@@ -105,8 +122,12 @@ std::optional<Manifest> parse(const QByteArray &json, QString *error)
             const QJsonObject fo = fv.toObject();
             ManifestFile file;
             file.path = fo.value(QStringLiteral("path")).toString();
-            if (!isSafeRelativePath(file.path))
+            if (!isStrictPackPath(file.path))
                 return fail(QStringLiteral("file of model %1 has an unsafe path '%2'").arg(model.id, file.path));
+            // Two paths that differ only in case are one file on Windows and macOS.
+            if (seenLower.contains(file.path.toLower()))
+                return fail(QStringLiteral("file %1 collides with another path ignoring case").arg(file.path));
+            seenLower.insert(file.path.toLower());
 
             const QJsonValue size = fo.value(QStringLiteral("size"));
             const double bytes = size.isDouble() ? size.toDouble() : -1.0;

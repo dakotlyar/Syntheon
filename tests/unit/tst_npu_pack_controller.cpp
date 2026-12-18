@@ -20,6 +20,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QUrl>
 
 using namespace sb;
@@ -58,6 +59,7 @@ private:
         pack().setPackForTest(m_fx.pack, sb::npu::NpuVendor::Intel);
         pack().setProgressIntervalMs(0);
         // A quiet PC, so the busy check lets a run through at once (a test that wants a busy one sets its own).
+        m_pc = FakePc{};
         useFakePc(m_pc);
         rc().setBusyWatching(true);
         seconds(m_pc, 10);
@@ -172,6 +174,35 @@ private slots:
         QCOMPARE(phases.count(), 0);
         QVERIFY(finished.wait(60000));
         QCOMPARE(phases.count(), 0);
+    }
+
+    // The download is on the running screen; the busy dialog (and any refusal) belong on the Test page.
+    void theBusyDialogAfterTheDownloadIsShownOnTheTestPage()
+    {
+        startRuntime();
+        TestServer server;
+        serveFixture(server, m_fx);
+        m_rt->settingsStore().setNpuPackSource(server.base());
+        m_pc.cpu = 60;
+        seconds(m_pc, 10);
+        pick();
+        rc().requestStart();
+        pack().answerDownload();
+        QCOMPARE(m_rt->app().section(), QStringLiteral("progress"));
+        QTRY_COMPARE_WITH_TIMEOUT(pack().phase(), QStringLiteral("idle"), 20000);
+        QCOMPARE(rc().busyState(), QStringLiteral("busy"));
+        QCOMPARE(m_rt->app().section(), QStringLiteral("run"));   // where the busy dialog lives
+        rc().busyCancel();
+        QCOMPARE(rc().busyState(), QString());
+        QCOMPARE(m_rt->app().section(), QStringLiteral("run"));   // not an empty Progress page
+        QVERIFY(!rc().running());
+        // Run without NPU from the failure dialog behaves the same.
+        m_rt->app().setSection(QStringLiteral("progress"));
+        pack().ask();
+        pack().answerWithout();
+        QCOMPARE(rc().busyState(), QStringLiteral("busy"));
+        QCOMPARE(m_rt->app().section(), QStringLiteral("run"));
+        rc().busyCancel();
     }
 
     void startItselfNeverAsksOrDownloads()
@@ -412,6 +443,162 @@ private slots:
         QCOMPARE(pack().phase(), QStringLiteral("idle"));
         const QVariantList rows = pack().models();
         QVERIFY(rows.isEmpty() || rows.size() == 2);
+    }
+
+    // --- §14 (AP-5 M1): the data folder can't move while models download or are checked ---
+
+    void theDataFolderIsLockedForTheWholeDownload()
+    {
+        startRuntime();
+        TestServer server;
+        server.handler = [&](const Req &r, QTcpSocket *s) {
+            for (const QString &p : m_fx.order)
+                if (r.path.endsWith(m_fx.asset(p))) {
+                    serveBytes(s, r, m_fx.files.value(p), true, p == kBig ? 50000 : -1, true);
+                    return;
+                }
+        };
+        m_rt->settingsStore().setNpuPackSource(server.base());
+        pick();
+        rc().requestStart();
+        QVERIFY(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));   // asking holds nothing
+        pack().answerDownload();
+        QVERIFY(m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
+        QTemporaryDir elsewhere;
+        QVERIFY(!m_rt->storageController().moveHistoryTo(elsewhere.path()).isEmpty());   // refused
+        QVERIFY(QDir(elsewhere.path()).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(server.requests.size() >= 2, 10000);
+        pack().cancelDownload();
+        QTRY_COMPARE_WITH_TIMEOUT(pack().phase(), QStringLiteral("idle"), 10000);
+        QVERIFY(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));   // released on cancel
+    }
+
+    void theLockIsReleasedOnFailureAndOnSuccess()
+    {
+        startRuntime();
+        quint16 dead = 0;
+        {
+            QTcpServer s;
+            QVERIFY(s.listen(QHostAddress::LocalHost, 0));
+            dead = s.serverPort();
+        }
+        m_rt->settingsStore().setNpuPackSource(QStringLiteral("http://127.0.0.1:%1").arg(dead));
+        pick();
+        rc().requestStart();
+        pack().answerDownload();
+        QVERIFY(m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
+        QTRY_COMPARE_WITH_TIMEOUT(pack().phase(), QStringLiteral("failed"), 20000);
+        QVERIFY(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));   // released on failure
+
+        TestServer server;
+        serveFixture(server, m_fx);
+        m_rt->settingsStore().setNpuPackSource(server.base());
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        pack().answerDownload();   // Try again
+        QVERIFY(m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")), 20000);
+        QVERIFY(finished.wait(60000));
+    }
+
+    void checkFilesLocksTheDataFolderAndStart()
+    {
+        startRuntime();
+        QTemporaryDir serverDir;
+        QVERIFY(writeFlat(serverDir.path(), m_fx));
+        m_rt->settingsStore().setNpuPackSource(QUrl::fromLocalFile(serverDir.path()).toString());
+        pick();
+        rc().requestStart();
+        pack().answerDownload();
+        QTRY_VERIFY_WITH_TIMEOUT(rc().running() || filesInCache() == 3, 20000);
+        QSignalSpy finished(&rc(), &RunController::runFinished);
+        if (rc().running())
+            QVERIFY(finished.wait(60000));
+        QVERIFY(rc().canStart());
+
+        pack().checkFiles();
+        QVERIFY(pack().checking());
+        QVERIFY(m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
+        QVERIFY(!rc().canStart());   // Start is off while the files are being checked
+        rc().requestStart();         // and pressing it does nothing
+        QCOMPARE(pack().phase(), QStringLiteral("idle"));
+        QVERIFY(!rc().running());
+        QTRY_VERIFY_WITH_TIMEOUT(!pack().checking(), 10000);
+        QVERIFY(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
+        QVERIFY(rc().canStart());
+    }
+
+    // A file that a download put there after it was hashed is not the file Check files saw.
+    void checkFilesNeverDeletesAFileThatChangedAfterItWasHashed()
+    {
+        startRuntime();
+        QTemporaryDir serverDir;
+        QVERIFY(writeFlat(serverDir.path(), m_fx));
+        sb::npu::PackFetcher f(m_fx.pack, QUrl::fromLocalFile(serverDir.path()).toString(), cache());
+        QVERIFY(f.fetch(QStringLiteral("intel")).ok);
+        pack().refresh();
+        QFile damaged(finalPath(kBig));
+        QVERIFY(damaged.open(QIODevice::ReadWrite));
+        damaged.write("Z");
+        damaged.close();
+        pack().checkFiles();
+        pack().waitForIdle();   // the hashing is done; its answer is still waiting to be handled
+        QThread::msleep(1100);   // no event loop here: the answer stays queued, and the new write gets a different time
+        QVERIFY(QFile::remove(finalPath(kBig)));
+        QFile good(finalPath(kBig));
+        QVERIFY(good.open(QIODevice::WriteOnly));
+        good.write(m_fx.files.value(kBig));   // what a later download would have put there
+        good.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!pack().checking(), 10000);
+        QVERIFY(QFile::exists(finalPath(kBig)));
+        QVERIFY(f.check(QStringLiteral("intel")).complete);
+    }
+
+    // --- §14 L4: where the files come from is said right; Remove clears what is left ---
+
+    void aNetworkShareIsNamedAsOne()
+    {
+        startRuntime();
+        m_rt->settingsStore().setNpuPackSource(QStringLiteral("file://fileserver/share/packs"));
+        QCOMPARE(pack().hostText(), QStringLiteral("a network folder (fileserver)"));
+        m_rt->settingsStore().setNpuPackSource(QStringLiteral("file:///srv/packs"));
+        QCOMPARE(pack().hostText(), QStringLiteral("a folder on this PC"));
+        m_rt->settingsStore().setNpuPackSource(QStringLiteral("https://mirror.example.com/p"));
+        QCOMPARE(pack().hostText(), QStringLiteral("mirror.example.com"));
+    }
+
+    void removeAlsoClearsAHalfDoneDownload()
+    {
+        startRuntime();
+        pack().refresh();
+        QVERIFY(!pack().canRemove());
+        const QString dir = cache() + QStringLiteral("/npu-models/.incoming/intel-2");
+        QVERIFY(QDir().mkpath(dir));
+        QFile part(dir + QStringLiteral("/intel__classify__m__1__a.bin.part"));
+        QVERIFY(part.open(QIODevice::WriteOnly));
+        part.write("half");
+        part.close();
+        pack().refresh();
+        QVERIFY(pack().canRemove());   // nothing downloaded, but there is something to clear
+        pack().removeModels();
+        QVERIFY(!QFile::exists(part.fileName()));
+        QVERIFY(!QDir(dir).exists());
+        QVERIFY(!pack().canRemove());
+    }
+
+    void removeNeverFollowsALink()
+    {
+        startRuntime();
+        QTemporaryDir elsewhere;
+        QFile keep(elsewhere.path() + QStringLiteral("/keep.bin"));
+        QVERIFY(keep.open(QIODevice::WriteOnly));
+        keep.write("mine");
+        keep.close();
+        QVERIFY(QDir().mkpath(cache() + QStringLiteral("/npu-models")));
+        if (!QFile::link(elsewhere.path(), cache() + QStringLiteral("/npu-models/1")))
+            QSKIP("this platform won't make a link here");
+        pack().removeModels();
+        QVERIFY(QFile::exists(keep.fileName()));   // what the link pointed to is untouched
+        QVERIFY(!QFileInfo(cache() + QStringLiteral("/npu-models/1")).isSymLink());   // the link itself went
     }
 
     // --- Settings ---------------------------------------------------------------

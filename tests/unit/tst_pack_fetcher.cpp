@@ -83,29 +83,6 @@ QString fileSourceFor(const QString &dir)
     return QUrl::fromLocalFile(dir).toString();
 }
 
-bool writeFlat(const QString &dir, const Fixture &fx, const QString &tamperPath = {})
-{
-    for (const QString &p : fx.order) {
-        const QString full = dir + QLatin1Char('/') + kTag + QLatin1Char('/') + fx.asset(p);
-        if (!QDir().mkpath(QFileInfo(full).absolutePath()))
-            return false;
-        QFile f(full);
-        if (!f.open(QIODevice::WriteOnly))
-            return false;
-        QByteArray b = fx.files.value(p);
-        if (p == tamperPath)
-            b[b.size() / 2] = char(b[b.size() / 2] ^ 0x5a);
-        f.write(b);
-    }
-    return true;
-}
-
-// Qt's own warnings, collected for the whole test: the fetcher must never provoke
-// one (an aborted or errored reply read after it closed prints a harmless but
-// ugly line, and none of Qt's lines may reach the user).
-QStringList g_qtWarnings;
-QtMessageHandler g_oldHandler = nullptr;
-
 } // namespace
 
 class TestPackFetcher : public QObject
@@ -235,6 +212,95 @@ private slots:
         QVERIFY(!st.complete);
         QCOMPARE(st.damagedPaths, QStringList{finalPath(cache.path(), kBig)});
         QVERIFY(fetcher.quickCheck(QStringLiteral("amd")).missingFiles == 0 && !fetcher.quickCheck(QStringLiteral("amd")).complete);
+    }
+
+    // --- §14: nothing secret in what is shown or logged; nothing decoded on the way ---
+
+    void aSecretInTheAddressNeverReachesAMessageOrTheDetails()
+    {
+        const Fixture fx = makeFixture();
+        TestServer server;
+        server.handler = [](const Req &, QTcpSocket *s) {
+            send(s, 403, "Forbidden", {}, "no");
+            s->disconnectFromHost();
+        };
+        QTemporaryDir cache;
+        const QString base = QStringLiteral("http://user:token@127.0.0.1:%1/p?sig=abc").arg(server.port());
+        const FetchResult r = PackFetcher(fx.pack, base, cache.path()).fetch(kVendor);
+        QVERIFY(!r.ok);
+        for (const QString &text : {r.message, r.detail})
+            QVERIFY2(!text.contains(QLatin1StringView("token")) && !text.contains(QLatin1StringView("sig=")) && !text.contains(QLatin1StringView("user:")),
+                     qPrintable(text));
+        QVERIFY(r.detail.contains(QLatin1StringView("127.0.0.1")));
+        // A source that is refused outright doesn't echo it either.
+        const FetchResult bad = PackFetcher(fx.pack, QStringLiteral("ftp://user:token@host/p?sig=abc"), cache.path()).fetch(kVendor);
+        QVERIFY2(!bad.detail.contains(QLatin1StringView("token")) && !bad.detail.contains(QLatin1StringView("sig=")), qPrintable(bad.detail));
+        // A file source that can't be read names the file, not a query.
+        QTemporaryDir empty;
+        const FetchResult gone = PackFetcher(fx.pack, fileSourceFor(empty.path()), cache.path()).fetch(kVendor);
+        QVERIFY(!gone.ok);
+    }
+
+    void everyRequestAsksForTheBytesAsTheyAre()
+    {
+        const Fixture fx = makeFixture();
+        TestServer server;
+        serveFixture(server, fx);
+        QTemporaryDir cache;
+        QVERIFY(PackFetcher(fx.pack, server.base(), cache.path()).fetch(kVendor).ok);
+        QVERIFY(!server.requests.isEmpty());
+        for (const Req &r : server.requests)
+            QCOMPARE(r.acceptEncoding, QByteArray("identity"));
+    }
+
+    // --- §14 L1: a link under npu-models/ is never followed ---
+
+    void aLinkedPackFolderIsRefusedAndNothingIsWrittenThroughIt()
+    {
+        const Fixture fx = makeFixture();
+        TestServer server;
+        serveFixture(server, fx);
+        QTemporaryDir cache, elsewhere;
+        QVERIFY(QDir().mkpath(cache.path() + QStringLiteral("/npu-models")));
+        // npu-models/1 -> a folder somewhere else
+        if (!QFile::link(elsewhere.path(), cache.path() + QStringLiteral("/npu-models/") + kPackVersion))
+            QSKIP("this platform won't make a link here");
+        PackFetcher fetcher(fx.pack, server.base(), cache.path());
+        const FetchResult r = fetcher.fetch(kVendor);
+        QCOMPARE(r.kind, FetchError::Local);
+        QVERIFY(r.message.contains(QLatin1StringView("link")));
+        QVERIFY(server.requests.isEmpty());
+        QVERIFY(QDir(elsewhere.path()).isEmpty());   // nothing went through the link
+        // check() and quickCheck() count the files as not there, even if the target holds good ones.
+        for (const QString &p : fx.order) {   // good files behind the link
+            QVERIFY(QDir().mkpath(QFileInfo(elsewhere.path() + QLatin1Char('/') + p).absolutePath()));
+            QFile f(elsewhere.path() + QLatin1Char('/') + p);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(fx.files.value(p));
+        }
+        QVERIFY(!fetcher.check(kVendor).complete);
+        QVERIFY(!fetcher.quickCheck(kVendor).complete);
+    }
+
+    void aLinkedFileIsNotUsed()
+    {
+        const Fixture fx = makeFixture();
+        QTemporaryDir serverDir, cache, elsewhere;
+        QVERIFY(writeFlat(serverDir.path(), fx));
+        PackFetcher fetcher(fx.pack, fileSourceFor(serverDir.path()), cache.path());
+        QVERIFY(fetcher.fetch(kVendor).ok);
+        // Replace one good file by a link to an identical copy elsewhere.
+        const QString target = finalPath(cache.path(), kSmall);
+        const QString copy = elsewhere.path() + QStringLiteral("/copy.bin");
+        QVERIFY(QFile::copy(target, copy));
+        QVERIFY(QFile::remove(target));
+        if (!QFile::link(copy, target))
+            QSKIP("this platform won't make a link here");
+        QVERIFY(!fetcher.check(kVendor).complete);
+        QVERIFY(!fetcher.quickCheck(kVendor).complete);
+        QVERIFY(fetcher.check(kVendor).damagedPaths.isEmpty());   // a link is never deleted as "damaged" through
+        const FetchResult r = fetcher.fetch(kVendor);
+        QCOMPARE(r.kind, FetchError::Local);
     }
 
     // --- Resume -----------------------------------------------------------------
@@ -612,14 +678,12 @@ private slots:
         const QJsonObject root{{QStringLiteral("schema"), 1},
                                {QStringLiteral("pack_version"), kPackVersion},
                                {QStringLiteral("models"), QJsonArray{model}}};
-        const auto pack = packFromBytes(kTag, QJsonDocument(root).toJson(), nullptr);
-        QVERIFY(pack);
+        // Refused as the pack is read (the manifest parser uses the same path rule): it never gets as far as a request.
+        QString error;
+        QVERIFY(!packFromBytes(kTag, QJsonDocument(root).toJson(), &error));
+        QVERIFY(error.contains(QLatin1StringView("unsafe path")));
         TestServer server;
         serveFixture(server, fx);
-        QTemporaryDir cache;
-        PackFetcher fetcher(*pack, server.base(), cache.path());
-        const FetchResult r = fetcher.fetch(kVendor);
-        QCOMPARE(r.kind, FetchError::Config);
         QVERIFY(server.requests.isEmpty());
     }
 

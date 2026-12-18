@@ -97,7 +97,7 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
       m_orchestrator(m_registry, m_sink, *m_inhibitor, withPrivileged(std::move(config), app)),
       m_queue(std::make_unique<RunQueueModel>()),
       m_prepQueue(std::make_unique<RunQueueModel>()),
-      m_npuPack(settings, storage, [this] { return m_app.snapshotForRun(); }),
+      m_npuPack(settings, storage, storageController, [this] { return m_app.snapshotForRun(); }),
       m_log(std::make_unique<LogModel>(5000)),
       m_live(std::make_unique<LiveModel>())
 {
@@ -111,6 +111,7 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
 
     // The NPU model download (Phase 4d §8.1): asked before the busy check, run before any test.
     connect(&m_npuPack, &NpuPackController::phaseChanged, this, &RunController::onNpuPhaseChanged);
+    connect(&m_npuPack, &NpuPackController::lockedChanged, this, &RunController::startabilityChanged);
     connect(&m_npuPack, &NpuPackController::downloaded, this, &RunController::continueRequestStart);
     connect(&m_npuPack, &NpuPackController::withoutNpu, this, [this] {
         m_npuUnticked = m_selection.isSelected(QStringLiteral("npu"));
@@ -950,7 +951,7 @@ QStringList RunController::problems() const
 bool RunController::canStart() const
 {
     return selectedCount() > 0 && problems().isEmpty() && !probing() && !m_storageController.lockedBy(QStringLiteral("recovery"))
-           && m_npuPack.phase() == QLatin1StringView("idle");
+           && m_npuPack.phase() == QLatin1StringView("idle") && !m_npuPack.checking();
 }
 
 void RunController::updatePreconditions()
@@ -1141,7 +1142,7 @@ void RunController::requestStart()
         return;
     }
     // An ask or a download is already open: nothing new starts under it.
-    if (m_npuPack.phase() != QLatin1StringView("idle"))
+    if (m_npuPack.phase() != QLatin1StringView("idle") || m_npuPack.checking())
         return;
     // The models come first, before the busy check, so that check still measures the PC right before the tests.
     if (m_selection.isSelected(QStringLiteral("npu")) && m_npuPack.needsModels()) {
@@ -1157,6 +1158,10 @@ void RunController::requestStart()
 
 void RunController::continueRequestStart()
 {
+    // The download is over (or was skipped): the busy dialog and any refusal show on the Test page, where
+    // the person can see them, not on the getting-ready screen.
+    if (!running() && m_app.section() == QLatin1StringView("progress"))
+        m_app.setSection(QStringLiteral("run"));
     m_busyMonitor.setDiskRule(!busyDriveMount().isEmpty());
     if (!m_busyClock.isValid())
         m_busyClock.start();

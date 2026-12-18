@@ -34,8 +34,8 @@ SbDialog {
     contentItem: ColumnLayout {
         spacing: 10
 
-        SbText { objectName: "failLine"; Layout.fillWidth: true; Layout.topMargin: 6; wrapMode: Text.WordWrap; text: NpuPack.failureLine }
-        SbText { objectName: "failHint"; Layout.fillWidth: true; wrapMode: Text.WordWrap; kind: "small"; text: NpuPack.failureHint }
+        SbText { objectName: "failLine"; textFormat: Text.PlainText; Layout.fillWidth: true; Layout.topMargin: 6; wrapMode: Text.WordWrap; text: NpuPack.failureLine }
+        SbText { objectName: "failHint"; textFormat: Text.PlainText; Layout.fillWidth: true; wrapMode: Text.WordWrap; kind: "small"; text: NpuPack.failureHint }
 
         // Details: folded away.
         Item {
