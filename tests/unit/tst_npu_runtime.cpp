@@ -884,7 +884,11 @@ private slots:
         QVERIFY(QDir().mkpath(old.path()));
         InstallOptions o = options();
         o.root = old.path();
-        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);
+        // The Windows fixture's pin names Visual C++ as a need; the fake says it is there, so the install is only the files
+        // (otherwise the VC++ step looks for Microsoft's installer on the fake server and the install fails).
+        m_vc.isPresent = true;
+        const InstallResult installed = RuntimeInstaller(f.pin, o).install();
+        QVERIFY2(installed.ok, qPrintable(installed.message + installed.detail));
         const NpuDetect both = detect(snap, old.path());
         QCOMPARE(both.reason, NaReason::None);
         QVERIFY(both.pinnedRuntime);
@@ -964,7 +968,9 @@ private slots:
             setSecurityHostForTest(nullptr);
         });
         serve(f);
-        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        m_vc.isPresent = true;   // see detectionPrefersThePinnedCopyAndFallsBack: only the files are installed here
+        const InstallResult installed = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY2(installed.ok, qPrintable(installed.message + installed.detail));
 #  if !defined(Q_OS_WIN)
         for (const char *lib : {"/usr/lib/libze_loader.so.1", "/usr/lib/libze_intel_npu.so.1"}) {
             QVERIFY(QDir().mkpath(m_root->path() + QStringLiteral("/usr/lib")));
