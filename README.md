@@ -54,8 +54,10 @@ part, then the charts and tables behind it.
 ![The CPU page](docs/screenshots/cpu.png)
 
 **History and Compare.** Tick two or more runs to put them next to each other.
-Runs that were stopped, ran on battery, or were scored by an older version of a
-test say so, and a score is only compared with one made the same way.
+The oldest one is the reference point, and every other run shows how it changed
+from there; you can pick a different one. Runs that were stopped, ran on battery,
+or were scored by an older version of a test say so, and a score is only compared
+with one made the same way.
 
 ![History](docs/screenshots/history.png)
 ![Comparing two runs](docs/screenshots/compare.png)

@@ -367,6 +367,31 @@ TestCase {
         Results.closeDetail()
     }
 
+    // From Results: the run the person came from is "This run", the older one they tick is the baseline.
+    function test_compareFromResultsReadsFromTheOlderRun() {
+        const screen = createTemporaryObject(screenComponent, test)
+        const older = Fixtures.saveRun([{ id: "cpu", score: 1000 }, { id: "ram", score: 500 }], 1, 300, "path pc")
+        const newer = Fixtures.saveRun([{ id: "cpu", score: 1100 }, { id: "ram", score: 450 }], 1, 100, "path pc")
+        History.reload()
+        compare(Results.openRun(newer), true)
+        tick()
+        AppController.section = "results"
+        mouseClick(findChild(screen, "compareWithAnother"))
+        compare(AppController.section, "history")
+        History.toggleChecked(older)  // the person ticks an older run
+        compare(Compare.setRuns(History.checkedUuids()), true)
+        compare(Compare.runs[0].uuid, newer)
+        compare(Compare.runs[0].overline, "This run")
+        compare(Compare.runs[1].overline, "Baseline")
+        compare(Compare.baselineUuid, older)
+        const cpu = Compare.scoreRows.filter(r => r.testId === "cpu")[0]
+        compare(cpu.cells[0].changeText, "+10%")  // from the older run to this one
+        const ram = Compare.scoreRows.filter(r => r.testId === "ram")[0]
+        compare(ram.cells[0].changeText, "-10%")
+        History.clearChecked()
+        AppController.section = "results"
+    }
+
     // "Compare with another run" only opens History with this run ticked.
     function test_compareWithAnotherRunOpensHistoryWithThisRunTicked() {
         const screen = createTemporaryObject(screenComponent, test)

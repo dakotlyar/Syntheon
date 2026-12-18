@@ -109,7 +109,7 @@ QString CompareController::subtitle() const
 {
     if (!valid())
         return tr("Pick two or more runs in History to compare them.");
-    return tr("Comparing %1 runs. Changes are measured against the baseline, the newest run unless you pick another.")
+    return tr("Comparing %1 runs. Changes are measured against the baseline, the oldest run unless you pick another.")
         .arg(m_runs.size());
 }
 
@@ -121,7 +121,7 @@ QString CompareController::rawTestName() const
 bool CompareController::setRuns(const QStringList &uuids)
 {
     m_runs.clear();
-    m_baseline = 0;
+    m_baseline = 0;  // set below: the oldest run
     if (m_storage.isOpen()) {
         RunRepository repo(m_storage.connection());
         for (const QString &id : uuids) {
@@ -130,7 +130,9 @@ bool CompareController::setRuns(const QStringList &uuids)
         }
     }
     std::sort(m_runs.begin(), m_runs.end(), [](const RunRecord &a, const RunRecord &b) { return a.startedAt > b.startedAt; });
-    // Default baseline: the newest run (index 0).
+    // The default baseline is the oldest run (the last, they are listed newest first): the newest is "This run", and a change
+    // reads from the baseline to a run.
+    m_baseline = m_runs.isEmpty() ? 0 : int(m_runs.size()) - 1;
     m_rawTestId.clear();
     rebuild();
     emit changed();
@@ -193,7 +195,7 @@ void CompareController::rebuild()
                  + (r.system.machineLabel.isEmpty() ? QString() : QStringLiteral(" · ") + r.system.machineLabel.section(QStringLiteral(" · "), 0, 0))},
             {QStringLiteral("status"), ResultsController::statusLabelFor(r.status)},
             {QStringLiteral("baseline"), i == m_baseline},
-            // "Baseline", "This run" (the newest) or "Run 3": what the header says above the machine.
+            // "Baseline", "This run" (the newest) or "Run 2", "Run 3" (in time order): what the header says above the machine.
             {QStringLiteral("overline"), i == m_baseline ? tr("Baseline")
                                          : (i == 0 || m_runs.size() == 2) ? tr("This run") : tr("Run %1").arg(i + 1)},
             {QStringLiteral("title"), r.system.machineLabel.isEmpty() ? ResultsController::formatDate(r.startedAt)

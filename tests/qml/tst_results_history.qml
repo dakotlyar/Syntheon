@@ -132,7 +132,9 @@ TestCase {
             compare(days[i].mapToItem(c, 0, 0).y, y0)
             compare(times[i].mapToItem(c, 0, 0).y, t0)
         }
-        compare(allNamed(c, "runOverline").map(o => o.text), ["Baseline", "Run 2", "Run 3"])
+        // The oldest run is the baseline, the newest "This run", the others numbered in time order.
+        compare(Compare.baselineUuid, Compare.runs[2].uuid)
+        compare(allNamed(c, "runOverline").map(o => o.text), ["This run", "Run 2", "Baseline"])
         // The overall has no change at all, in any column.
         for (const cell of Compare.scoreRows.filter(r => r.overall)[0].cells)
             compare(cell.changeText, "")
@@ -140,9 +142,10 @@ TestCase {
         compare(allNamed(c, "rowName").map(r => r.text).slice(0, 2), ["Overall", "CPU"])
         const changes = allNamed(c, "changeText").map(t => t.text)
         verify(changes.length > 0 && changes.some(t => t.indexOf("%") > 0), changes.join(","))
-        Compare.setBaseline(Compare.runs[2].uuid)
+        // Another baseline can still be picked: the newest.
+        Compare.setBaseline(Compare.runs[0].uuid)
         tick()
-        compare(allNamed(c, "runOverline").map(o => o.text), ["This run", "Run 2", "Baseline"])
+        compare(allNamed(c, "runOverline").map(o => o.text), ["Baseline", "Run 2", "Run 3"])
     }
 
     // A Partial result on either side has no change (the same rule as Results): the cell shows its score and nothing else.
@@ -151,9 +154,9 @@ TestCase {
         compare(Compare.setRuns(threeRuns(true)), true)
         tick()
         const cpu = Compare.scoreRows.filter(r => r.testId === "cpu")[0]
-        compare(cpu.cells[0].changeText, "")        // the baseline itself
+        compare(cpu.cells[2].changeText, "")        // the baseline itself (the oldest)
         compare(cpu.cells[1].changeText, "")        // the middle run's CPU is Partial: nothing to compare
-        verify(cpu.cells[2].changeText.length > 0)  // the oldest and the newest both ended Ok
+        verify(cpu.cells[0].changeText.length > 0)  // the newest and the oldest both ended Ok
         const ram = Compare.scoreRows.filter(r => r.testId === "ram")[0]
         verify(ram.cells[1].changeText.length > 0)
     }
@@ -168,17 +171,22 @@ TestCase {
         verify(findChild(c, "ringCards").visible)
         verify(findChild(c, "pairTable").visible)
         verify(!findChild(c, "scoreTable").visible)
+        // The older run is the reference point (decided 2026-12-18); the newest is "This run", and changes read baseline -> run.
         const newest = Compare.runs[0].uuid
-        compare(Compare.baselineUuid, newest)  // D5
         const older = Compare.runs[1].uuid
-        Compare.setBaseline(older)
         compare(Compare.baselineUuid, older)
-        tick()
         compare(Compare.runs[1].overline, "Baseline")
         compare(Compare.runs[0].overline, "This run")
+        compare(Compare.scoreRows.filter(r => r.testId === "cpu")[0].cells[0].changeText, "+20%")
+        compare(findChild(c, "baselinePicker").items[1].label.indexOf("(oldest)") > 0, true)
+        // Picking the newer one as the baseline turns it round.
+        Compare.setBaseline(newest)
+        compare(Compare.baselineUuid, newest)
+        tick()
+        compare(Compare.runs[0].overline, "Baseline")
+        compare(Compare.runs[1].overline, "This run")  // two runs: never "Run 2"
         // One name for the run, on its card and in the table header: "This run" (never "Run 2").
         compare(findChild(c, "ringCard-this") !== null, true)
-        compare(Compare.runs[0].overline, "This run")
         compare(allNamed(c, "ringTitle").length, 2)
     }
 
@@ -191,13 +199,13 @@ TestCase {
         compare(Compare.setRuns([now, old]), true)
         tick()
         const cpu = Compare.scoreRows.filter(r => r.testId === "cpu")[0]
-        compare(cpu.cells[1].scoringChanged, true)
-        compare(cpu.cells[1].changeText, "")  // not "0%"
-        compare(cpu.cells[1].direction, "none")
+        compare(cpu.cells[0].scoringChanged, true)
+        compare(cpu.cells[0].changeText, "")  // not "0%"
+        compare(cpu.cells[0].direction, "none")
         const ram = Compare.scoreRows.filter(r => r.testId === "ram")[0]
-        compare(ram.cells[1].changeText, "-9%")  // an unchanged scoring still compares
-        compare(Compare.rawRows[0].cells[1].scoringChanged, true)
-        compare(Compare.rawRows[0].cells[1].changeText, "")
+        compare(ram.cells[0].changeText, "+10%")  // an unchanged scoring still compares
+        compare(Compare.rawRows[0].cells[0].scoringChanged, true)
+        compare(Compare.rawRows[0].cells[0].changeText, "")
         verify(findChild(c, "scoringNotice").visible)
     }
 
@@ -212,11 +220,12 @@ TestCase {
         const ok = Fixtures.saveRun([{ id: "cpu", score: 900, metrics: m(90) }], 1, 400, "raw pc")
         compare(Compare.setRuns([base, partial, stopped, ok]), true)
         tick()
-        const cells = Compare.rawRows[0].cells  // newest first: base, partial, stopped, ok
+        const cells = Compare.rawRows[0].cells  // newest first: newest, partial, stopped, ok (the baseline, the oldest)
+        compare(cells[0].changeText, "+11%")    // Ok against Ok compares: 100 against 90
         compare(cells[1].changeText, "")        // Partial: has measurements, but no difference
         compare(cells[2].changeText, "")        // stopped: none
         compare(cells[2].scoringChanged, false) // another version, but it has no score: nothing to mark
-        compare(cells[3].changeText, "-10%")    // Ok against Ok still compares
+        compare(cells[3].changeText, "")        // the baseline itself
     }
 
     function metricRuns(scoringV) {

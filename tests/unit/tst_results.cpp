@@ -938,7 +938,8 @@ private slots:
         QVERIFY(!c.setRuns({older.uuid.toString(QUuid::WithoutBraces)}));  // needs two
         QVERIFY(c.setRuns({older.uuid.toString(QUuid::WithoutBraces), newer.uuid.toString(QUuid::WithoutBraces)}));
         QCOMPARE(c.runs().size(), 2);
-        QCOMPARE(c.baselineUuid(), newer.uuid.toString(QUuid::WithoutBraces));  // D5: newest
+        // D5, changed 2026-12-18: the default baseline is the OLDEST run; the newest is "This run".
+        QCOMPARE(c.baselineUuid(), older.uuid.toString(QUuid::WithoutBraces));
 
         auto row = [&](const QString &id) {
             for (const QVariant &v : c.scoreRows())
@@ -947,16 +948,19 @@ private slots:
             return QVariantMap{};
         };
         auto cell = [](const QVariantMap &r, int i) { return r.value(QStringLiteral("cells")).toList().at(i).toMap(); };
-        // Columns newest first: [newer(baseline), older]. older vs newer = -26%.
-        QCOMPARE(cell(row(QStringLiteral("cpu")), 0).value(QStringLiteral("changeText")).toString(), QString());
-        QCOMPARE(cell(row(QStringLiteral("cpu")), 1).value(QStringLiteral("changeText")).toString(), QStringLiteral("-26%"));
-        QCOMPARE(cell(row(QStringLiteral("cpu")), 1).value(QStringLiteral("direction")).toString(), QStringLiteral("bad"));
-
-        c.setBaseline(older.uuid.toString(QUuid::WithoutBraces));
-        QCOMPARE(c.baselineUuid(), older.uuid.toString(QUuid::WithoutBraces));
+        // Columns newest first: [newer, older(baseline)]. Newer against older = +36%, read from the baseline to the run.
         QCOMPARE(cell(row(QStringLiteral("cpu")), 0).value(QStringLiteral("changeText")).toString(), QStringLiteral("+36%"));
         QCOMPARE(cell(row(QStringLiteral("cpu")), 0).value(QStringLiteral("direction")).toString(), QStringLiteral("good"));
-        QVERIFY(c.runs().at(1).toMap().value(QStringLiteral("baseline")).toBool());
+        QCOMPARE(cell(row(QStringLiteral("cpu")), 1).value(QStringLiteral("changeText")).toString(), QString());
+        QCOMPARE(c.runs().at(0).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("This run"));
+        QCOMPARE(c.runs().at(1).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("Baseline"));
+
+        // Picking the newer one as the baseline turns it round: older against newer = -26%.
+        c.setBaseline(newer.uuid.toString(QUuid::WithoutBraces));
+        QCOMPARE(c.baselineUuid(), newer.uuid.toString(QUuid::WithoutBraces));
+        QCOMPARE(cell(row(QStringLiteral("cpu")), 1).value(QStringLiteral("changeText")).toString(), QStringLiteral("-26%"));
+        QCOMPARE(cell(row(QStringLiteral("cpu")), 1).value(QStringLiteral("direction")).toString(), QStringLiteral("bad"));
+        QVERIFY(c.runs().at(0).toMap().value(QStringLiteral("baseline")).toBool());
 
         // Raw metrics side by side.
         QCOMPARE(c.rawTestId(), QStringLiteral("cpu"));
@@ -978,7 +982,12 @@ private slots:
         CompareController &c = m_rt->compare();
         QVERIFY(c.setRuns(ids));
         QCOMPARE(c.runs().size(), 4);
-        QCOMPARE(c.baselineUuid(), ids[3]);
+        QCOMPARE(c.baselineUuid(), ids[0]);  // the oldest of the four is the default baseline (2026-12-18)
+        QCOMPARE(c.runs().at(0).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("This run"));
+        QCOMPARE(c.runs().at(1).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("Run 2"));
+        QCOMPARE(c.runs().at(2).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("Run 3"));
+        QCOMPARE(c.runs().at(3).toMap().value(QStringLiteral("overline")).toString(), QStringLiteral("Baseline"));
+        c.setBaseline(ids[3]);  // what follows reads the changes against the newest run
         QVariantMap cpu, overall;
         for (const QVariant &v : c.scoreRows()) {
             if (v.toMap().value(QStringLiteral("testId")).toString() == QLatin1StringView("cpu"))

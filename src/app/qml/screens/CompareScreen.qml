@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Syntheon
 
 // Two runs: two rings and a row per test; three or more: one column each. Changes are measured against a baseline the
-// user picks (default: the newest run) (D5), only between two results that both ended Ok. A "scoring changed" marker (and
+// user picks (default: the oldest run) (D5, changed 2026-12-18), only between two results that both ended Ok. A "scoring changed" marker (and
 // no difference) on a score or measurement made with another version of the test than the baseline's (D6, changed after the
 // B7 review). A Stopped or Interrupted run's overall carries a "partial" marker and no change at all (N2).
 ScreenFrame {
@@ -62,7 +62,7 @@ ScreenFrame {
             Layout.preferredWidth: Math.min(460, root.width - 180)
             popupMinimumWidth: 520
             items: root.runs.map(function(r, i) {
-                return { value: r.uuid, label: root.runLabel(r) + (i === 0 ? qsTr(" (newest)") : ""), detail: "" }
+                return { value: r.uuid, label: root.runLabel(r) + (i === root.runs.length - 1 ? qsTr(" (oldest)") : ""), detail: "" }
             })
             current: Compare.baselineUuid
             onChosen: value => Compare.setBaseline(value)

@@ -15,7 +15,7 @@ class Storage;
 class StorageController;
 
 // QML singleton "Compare": N runs side by side (D5). One column per run, the
-// change in % measured against a baseline the user picks (default: the newest
+// change in % measured against a baseline the user picks (default: the oldest
 // run). A row whose test or formula version differs between the runs is
 // marked "scoring changed" while the raw metrics are still compared (D6); a
 // Stopped run's overall is marked partial (N2). Comparison is local only.
