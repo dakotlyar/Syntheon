@@ -48,11 +48,15 @@ Item {
             ]
 
             // Nothing yet: an empty ring, and the way to the Test page.
-            ColumnLayout {
+            Item {
                 objectName: "emptyState"
                 visible: !Results.valid
                 Layout.fillWidth: true
                 Layout.topMargin: 40
+                implicitHeight: emptyColumn.implicitHeight
+            ColumnLayout {
+                id: emptyColumn
+                anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 10
                 ScoreRing {
                     Layout.alignment: Qt.AlignHCenter
@@ -73,6 +77,7 @@ Item {
                     text: qsTr("Go to Test")
                     onClicked: AppController.section = "run"
                 }
+            }
             }
 
             // The busy-PC line (design §11): the PC was busy when the run started, or when a later test did.

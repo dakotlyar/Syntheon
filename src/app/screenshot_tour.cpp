@@ -105,6 +105,10 @@ void ScreenshotTour::prepare()
     // presses Wait, then lets 5 minutes pass on a made-up clock. Everything is made-up readings.
     if (const QString busy = qEnvironmentVariable("SYNTHEON_TOUR_BUSY"); !busy.isEmpty())
         askBusy(busy);
+    // SYNTHEON_TOUR_RESULTS=full|partial|nothing|battery saves a made-up run of the made-up PC (with an earlier one of the
+    // same PC, so the rows say what changed) and shows it on Results. Its numbers are invented; only the pages are real.
+    if (const QString kind = qEnvironmentVariable("SYNTHEON_TOUR_RESULTS"); !kind.isEmpty())
+        m_busyRunUuid = seedPageRun(kind);
     // SYNTHEON_TOUR_RUN=1 starts the ticked tests; screenshots then wait
     // SYNTHEON_TOUR_DELAY ms (default 600) so a run can get under way, or finish.
     if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_RUN") != 0)
@@ -169,6 +173,9 @@ void ScreenshotTour::useMadeUpPc()
     GpuInfo gpu;
     gpu.name = qEnvironmentVariable("SYNTHEON_TOUR_GPUNAME", QStringLiteral("Intel(R) Arc(TM) 140V GPU"));
     info.gpus.append(gpu);
+    NpuInfo npu;
+    npu.name = QStringLiteral("Intel(R) AI Boost");
+    info.npus.append(npu);
     VolumeInfo vol;
     vol.mount = QStringLiteral("C:");
     vol.totalBytes = 1'000'204'886'016;
@@ -178,6 +185,9 @@ void ScreenshotTour::useMadeUpPc()
     vol.model = QStringLiteral("Example SSD");
     info.volumes.append(vol);
     info.os.name = QStringLiteral("Windows 11");
+    info.battery.present = true;
+    info.battery.acOnline = true;
+    info.battery.chargePct = 100;
     m_runtime.app().setSystemInfoForTest(info);
     emit m_runtime.app().systemInfoChanged();
 }
@@ -247,6 +257,113 @@ QString ScreenshotTour::seedBusyRun()
         r.tests.append(t);
     }
     r.overall = computeOverall(r.tests, [](const QString &) { return true; });
+    repo.saveRun(r);
+    m_runtime.history().reload();
+    return r.uuid.toString(QUuid::WithoutBraces);
+}
+
+QString ScreenshotTour::seedPageRun(const QString &kind)
+{
+    RunRepository repo(m_runtime.storage().connection());
+    const SystemSnapshot snapshot = m_runtime.app().systemInfo().toSnapshot();
+    const auto num = [](TestResult &t, const char *key, double v, const char *unit, bool headline = false) {
+        t.metrics.append({QLatin1String(key), {}, QLatin1String(key), v, QLatin1String(unit), Direction::HigherIsBetter, headline});
+    };
+    const auto text = [](TestResult &t, const char *key, const QString &v) {
+        t.metrics.append({QLatin1String(key), {}, QLatin1String(key), v, {}, Direction::Neutral, false});
+    };
+    const auto make = [&](double factor, bool full) {
+        RunRecord r;
+        r.uuid = QUuid::createUuid();
+        r.status = RunStatus::Completed;
+        r.startedAt = QDateTime::currentDateTimeUtc().addSecs(factor == 1.0 ? -1500 : -3 * 86400);
+        r.finishedAt = r.startedAt.addSecs(22 * 60);
+        r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
+        r.system = snapshot;
+        const auto test = [&](const char *id, double score, std::initializer_list<std::pair<const char *, double>> subs) {
+            TestResult t;
+            t.testId = QLatin1String(id);
+            t.status = Status::Ok;
+            t.score = score * factor;
+            if (const ITest *info = m_runtime.run().registry().find(t.testId)) {
+                t.testVersion = info->info().testVersion;
+                t.formulaVersion = info->info().formulaVersion;
+            }
+            for (const auto &[sub, f] : subs)
+                t.subResults.append({QLatin1String(sub), Status::Ok, {}, score * factor * f});
+            return t;
+        };
+        TestResult cpu = test("cpu", 1284, {{"int", 1.04}, {"fp", 1.0}, {"simd", 1.1}, {"compress", 0.9}, {"crypto", 1.2}, {"sort", 0.95}, {"physics", 0.8}});
+        num(cpu, "int.rate", 52400, "MOps/s");
+        num(cpu, "fp.rate", 31200, "MOps/s");
+        num(cpu, "single.mark", 1352, "points", true);
+        TestResult ram = test("ram", 612, {{"latency", 1.05}, {"bandwidth", 0.95}, {"loaded", 0.9}});
+        num(ram, "latency.dram", 74.2, "ns", true);
+        num(ram, "bandwidth.read", 72.4e0, "GB/s", true);
+        TestResult storage = test("storage", 938, {{"seq1m_q8t1", 1.02}, {"seq1m_q1t1", 1.0}, {"rnd4k_q32t1", 0.99}, {"rnd4k_q1t1", 0.96}, {"mixed", 1.06}, {"latency", 1.0}});
+        storage.options.insert(QStringLiteral("drive"), QStringLiteral("C:"));
+        num(storage, "seq1m_q8t1.read", 7012, "MB/s", true);
+        num(storage, "seq1m_q8t1.write", 6850, "MB/s");
+        num(storage, "seq1m_q1t1.read", 3908, "MB/s");
+        num(storage, "seq1m_q1t1.write", 3745, "MB/s");
+        num(storage, "rnd4k_q32t1.read_iops", 82400, "IOPS");
+        num(storage, "rnd4k_q32t1.write_iops", 61200, "IOPS");
+        num(storage, "rnd4k_q1t1.read_iops", 19400, "IOPS");
+        num(storage, "rnd4k_q1t1.write_iops", 18100, "IOPS");
+        num(storage, "mixed.throughput", 1110, "MB/s");
+        num(storage, "mixed.iops", 86900, "IOPS");
+        num(storage, "latency.p50", 64, "µs");
+        num(storage, "latency.p99", 210, "µs");
+        num(storage, "latency.p999", 1840, "µs");
+        num(storage, "wear.write_gb", 190, "GB");
+        text(storage, "target.kind", QStringLiteral("SSD"));
+        TestResult gpu = test("gpu", 1206, {{"scenes3d", 1.0}, {"native2d", 1.1}, {"fill2d", 0.9}});
+        text(gpu, "gpu.name", QStringLiteral("Intel(R) Arc(TM) 140V GPU"));
+        TestResult npu = test("npu", 1003, {{"classify", 1.0}, {"detect", 1.05}, {"llm", 0.95}});
+        num(npu, "classify.imgs", 1450, "img/s", true);
+        num(npu, "detect.imgs", 826, "img/s", true);
+        num(npu, "llm.tps", 50.4, "tok/s", true);
+        r.tests = {cpu, ram, storage, gpu};
+        if (full)
+            r.tests.append(npu);
+        return r;
+    };
+    // The earlier run (a little slower on some tests, so the rows have changes), then the one shown.
+    RunRecord earlier = make(0.97, false);
+    earlier.overall = computeOverall(earlier.tests, [](const QString &) { return true; });
+    repo.saveRun(earlier);
+    RunRecord r = make(1.0, true);
+    if (kind == QLatin1StringView("partial")) {
+        r.status = RunStatus::Stopped;
+        r.tests.resize(2);
+        for (const QString &id : {QStringLiteral("storage"), QStringLiteral("gpu"), QStringLiteral("npu")}) {
+            TestResult t;
+            t.testId = id;
+            t.status = id == QLatin1StringView("storage") ? Status::Error : id == QLatin1StringView("gpu") ? Status::Cancelled : Status::NotAvailable;
+            t.statusReason = id == QLatin1StringView("storage") ? QStringLiteral("The drive stopped responding.")
+                             : id == QLatin1StringView("gpu") ? QStringLiteral("You stopped the run before this test finished.")
+                                                              : QStringLiteral("No supported NPU was found on this PC. It isn't counted.");
+            r.tests.append(t);
+        }
+    } else if (kind == QLatin1StringView("nothing")) {
+        for (TestResult &t : r.tests) {
+            t.score.reset();
+            t.subResults.clear();
+            t.status = Status::Error;
+            t.statusReason = QStringLiteral("The test stopped before it measured anything.");
+        }
+    } else if (kind == QLatin1StringView("battery")) {
+        TestResult t;
+        t.testId = QStringLiteral("battery");
+        t.status = Status::Ok;
+        t.score = 900;
+        t.options.insert(QStringLiteral("profile"), QStringLiteral("mixed"));
+        t.metrics = {{QStringLiteral("runtime"), {}, QStringLiteral("Battery life"), 402.0, QStringLiteral("min"), Direction::HigherIsBetter, true}};
+        r.tests = {t};
+    }
+    r.overall = computeOverall(r.tests, [](const QString &id) { return id != QLatin1StringView("battery"); });
+    if (kind == QLatin1StringView("nothing") || kind == QLatin1StringView("battery"))
+        r.overall.reset();
     repo.saveRun(r);
     m_runtime.history().reload();
     return r.uuid.toString(QUuid::WithoutBraces);
@@ -372,7 +489,8 @@ void ScreenshotTour::step()
     m_runtime.app().setSection(section);
     if (section == QLatin1StringView("results")) {
         const QString detail = qEnvironmentVariable("SYNTHEON_TOUR_DETAIL");
-        if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_BUSY_RESULT") != 0 && !m_busyRunUuid.isEmpty())
+        if ((qEnvironmentVariableIntValue("SYNTHEON_TOUR_BUSY_RESULT") != 0 || !qEnvironmentVariable("SYNTHEON_TOUR_RESULTS").isEmpty())
+            && !m_busyRunUuid.isEmpty())
             m_runtime.results().openRun(m_busyRunUuid);
         else
             m_runtime.results().openCurrent();

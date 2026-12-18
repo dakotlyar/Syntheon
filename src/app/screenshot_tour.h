@@ -35,6 +35,7 @@ private:
     void useMadeUpPc();
     void askBusy(const QString &state);
     QString seedBusyRun();
+    QString seedPageRun(const QString &kind);
 
     QQuickWindow *m_window;
     AppRuntime &m_runtime;
