@@ -5,6 +5,7 @@
 #include "fixtures.h"
 #include "storage/run_repository.h"
 #include "tests/gpu/client/gpu_client.h"
+#include "tests/npu/models/packs.h"
 #include "tests/common/stub_clock.h"
 
 #include <QQmlContext>
@@ -44,6 +45,9 @@ public slots:
             r.startedAt = QDateTime::currentDateTimeUtc();
             repo.saveRun(r);
         }
+        // The NPU test is offered on this PC for the download screens, with the real Intel pack's sizes.
+        m_runtime->run().npuPack().setPackForTest(sb::npu::loadPack(*sb::npu::packFor(sb::npu::NpuVendor::Intel), nullptr),
+                                                  sb::npu::NpuVendor::Intel);
         m_runtime->registerQml();
         Fixtures::instance = &m_fixtures;
         Fixtures::app = &m_runtime->app();

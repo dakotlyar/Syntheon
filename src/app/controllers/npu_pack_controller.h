@@ -124,6 +124,11 @@ public:
     void setProgressIntervalMs(int ms) { m_progressMs = ms; }
     // Waits for the worker (tests).
     void waitForIdle();
+    // Pictures and QML tests: put the controller in a state without a network. `missingFiles` < 0 =
+    // what is on disk; `speedMBps` > 0 fills the speed and time-left lines. clearStateForTest() undoes it.
+    void setStateForTest(const QString &phase, qint64 doneBytes = 0, int missingFiles = -1, double speedMBps = 0);
+    void failForTest(sb::npu::FetchError kind, const QString &detail, int status = 0, const QString &extra = {});
+    void clearStateForTest();
 
 signals:
     void phaseChanged();
@@ -160,6 +165,7 @@ private:
     sb::npu::NpuVendor m_vendor = sb::npu::NpuVendor::Null;
     QString m_vendorId;   // the manifest's vendor id ("intel")
     int m_missingFiles = 0;
+    int m_forcedMissing = -1;   // tests and pictures
     bool m_packForTest = false;
 
     QString m_phase = QStringLiteral("idle");

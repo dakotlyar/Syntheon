@@ -11,6 +11,7 @@
 #include "app/controllers/settings_controller.h"
 #include "app/models/history_model.h"
 #include "core/busy_monitor.h"
+#include "tests/npu/models/pack_fetcher.h"
 #include "tests/common/stub_clock.h"
 
 #include <QCoreApplication>
@@ -56,6 +57,17 @@ void ScreenshotTour::gallery()
     };
     offerEverything();
     connect(&run, &RunController::probingChanged, this, offerEverything);
+    // The NPU model pack: the real Intel one (what the Download dialog sizes), its state forced for the pictures.
+    NpuPackController &npu = run.npuPack();
+    npu.setPackForTest(npu::loadPack(*npu::packFor(npu::NpuVendor::Intel), nullptr), npu::NpuVendor::Intel);
+    const auto npuPicks = [&run] {
+        run.clearSelection();
+        for (const char *id : {"cpu", "ram", "npu"}) run.toggle(QLatin1String(id));
+    };
+    const auto npuOver = [&run, &npu] {
+        npu.clearStateForTest();
+        run.clearSelection();
+    };
     const auto section = [&app](const char *s) { return [&app, s] { app.setSection(QLatin1String(s)); }; };
     const auto openRun = [this](const char *kind, const char *detail = "") {
         return [this, kind, detail] {
@@ -128,6 +140,36 @@ void ScreenshotTour::gallery()
         {QStringLiteral("busy-dialog"), busy("busy"), leaveBusy, 700},
         {QStringLiteral("busy-waiting"), busy("waiting"), leaveBusy, 700},
         {QStringLiteral("busy-gave-up"), busy("gaveup"), leaveBusy, 700},
+        // The NPU models (Phase 4d): the ask, the download on the running screen, two failures, the Settings rows.
+        {QStringLiteral("npu-ask"), [=, &app, &run] {
+             app.setSection(QStringLiteral("run"));
+             npuPicks();
+             for (const char *id : {"storage"}) run.toggle(QLatin1String(id));
+             run.requestStart();
+         }, [=, &npu] { npu.answerCancel(); npuOver(); }, 700},
+        {QStringLiteral("npu-downloading"), [=, &npu] {
+             npuPicks();
+             npu.setStateForTest(QStringLiteral("downloading"), 214000000, 16, 18);
+         }, [=, &app, &npu] { npuOver(); app.setSection(QStringLiteral("run")); }, 700},
+        {QStringLiteral("npu-failed-offline"), [=, &app, &npu] {
+             app.setSection(QStringLiteral("run"));
+             npuPicks();
+             npu.failForTest(npu::FetchError::Offline, QStringLiteral("HostNotFoundError · release-assets.githubusercontent.com"));
+         }, [=, &npu] { npu.answerCancel(); npuOver(); }, 700},
+        {QStringLiteral("npu-failed-certificate"), [=, &app, &npu] {
+             app.setSection(QStringLiteral("run"));
+             npuPicks();
+             npu.failForTest(npu::FetchError::Certificate, QStringLiteral("SslHandshakeFailedError · github.com"));
+         }, [=, &npu] { npu.answerCancel(); npuOver(); }, 700},
+        {QStringLiteral("settings-npu"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             app.setSection(QStringLiteral("settings"));
+         }, [=, &npu] { npu.clearStateForTest(); }, 500},
+        {QStringLiteral("settings-npu-locked"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             npu.setRunning(true);
+             app.setSection(QStringLiteral("settings"));
+         }, [=, &npu] { npu.setRunning(false); npu.clearStateForTest(); }, 500},
         {QStringLiteral("welcome"), dialog("firstrun"), closeDialog, 600},
         {QStringLiteral("results"), openRun("full"), leaveResults},
         {QStringLiteral("results-partial"), openRun("partial"), leaveResults},
@@ -188,6 +230,17 @@ void ScreenshotTour::gallery()
              run.start();
          }, none, 4000},
     };
+    // SYNTHEON_TOUR_SCENES=npu-,settings-npu: only the scenes whose names start with one of these.
+    if (const QStringList only = qEnvironmentVariable("SYNTHEON_TOUR_SCENES").split(QLatin1Char(','), Qt::SkipEmptyParts); !only.isEmpty()) {
+        QList<Scene> kept;
+        for (const Scene &scene : std::as_const(m_scenes))
+            for (const QString &prefix : only)
+                if (scene.name.startsWith(prefix)) {
+                    kept.append(scene);
+                    break;
+                }
+        m_scenes = kept;
+    }
     m_scene = 0;
     m_size = 0;
     m_theme = 0;

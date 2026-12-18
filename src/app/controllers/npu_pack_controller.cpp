@@ -22,7 +22,7 @@ using namespace sb::npu;
 
 QString mbText(qint64 bytes)
 {
-    return QStringLiteral("%1 MB").arg((bytes + 999999) / 1000000);
+    return QStringLiteral("%1 MB").arg(std::max<qint64>(1, (bytes + 500000) / 1000000));
 }
 
 // The model's name as the screens say it. An id the table doesn't know shows as it is.
@@ -139,7 +139,7 @@ void NpuPackController::refresh()
         m_fileCount = 0;
         for (const ManifestModel &m : forVendor(m_pack->manifest, m_vendorId))
             m_fileCount += int(m.files.size());
-        m_missingFiles = st.missingFiles;
+        m_missingFiles = m_forcedMissing >= 0 ? m_forcedMissing : st.missingFiles;
     } else {
         m_missingFiles = 0;
     }
@@ -242,6 +242,36 @@ QString NpuPackController::address() const
 QString NpuPackController::addressShown() const
 {
     return QStringLiteral("%1/…/syntheon-packs (default)").arg(QStringLiteral("https://github.com"));
+}
+
+void NpuPackController::setStateForTest(const QString &phase, qint64 doneBytes, int missingFiles, double speedMBps)
+{
+    m_forcedMissing = missingFiles;
+    refresh();
+    m_done = doneBytes;
+    if (phase == QLatin1String("downloading")) {
+        updateRows(doneBytes);
+        m_speedText = QStringLiteral("%1 MB/s").arg(qRound(speedMBps));
+        const double secs = speedMBps > 0 ? double(m_total - doneBytes) / (speedMBps * 1e6) : 0;
+        m_timeLeftText = QStringLiteral("about %1 s left").arg(int(std::round(secs / 5.0)) * 5);
+        m_fileText = QStringLiteral("File 15 of %1").arg(m_fileCount);
+    }
+    setPhase(phase);
+    emit progressChanged();
+}
+
+void NpuPackController::failForTest(FetchError kind, const QString &detail, int status, const QString &extra)
+{
+    fail(PackFetcher::describeFailure(kind, source(), detail, status, extra));
+}
+
+void NpuPackController::clearStateForTest()
+{
+    m_forcedMissing = -1;
+    m_checking = false;
+    m_message.clear();
+    setPhase(QStringLiteral("idle"));
+    refresh();
 }
 
 // --------------------------------------------------------------------------- the flow

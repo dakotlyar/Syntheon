@@ -10,6 +10,7 @@
 #include "storage/run_repository.h"
 #include "storage/storage.h"
 #include "tests/common/stub_clock.h"
+#include "tests/npu/models/pack_fetcher.h"
 
 #include <QJSEngine>
 #include <QObject>
@@ -105,6 +106,21 @@ public:
         layout.blocks.append({QString(), t});
         return sb::buildDetailBlocks(layout, sb::TestResult{}, QStringLiteral("t-gpu")).first().toMap();
     }
+    // The NPU models (Phase 4d): the real Intel pack is the controller's pack (main.cpp), so
+    // the sizes are the real ones. State without a network: phase "asking" | "downloading" | "idle";
+    // missing < 0 = what is on disk, 0 = all there.
+    Q_INVOKABLE void npuState(const QString &phase, double doneBytes = 0, int missing = -1, double mbps = 0)
+    {
+        run->npuPack().setStateForTest(phase, qint64(doneBytes), missing, mbps);
+    }
+    // kind: the sb::npu::FetchError value (Offline = 2, Certificate = 6, DiskSpace = 7).
+    Q_INVOKABLE void npuFail(int kind, const QString &detail)
+    {
+        run->npuPack().failForTest(sb::npu::FetchError(kind), detail, 0,
+                                   kind == int(sb::npu::FetchError::DiskSpace) ? QStringLiteral("Not enough space: needs 690 MB, 210 MB free") : QString());
+    }
+    Q_INVOKABLE void npuClear() { run->npuPack().clearStateForTest(); }
+    Q_INVOKABLE void npuRunning(bool on) { run->npuPack().setRunning(on); }
     // The busy-PC check on made-up readings: the processor share (and the drive's MB/s, -1 = not read)
     // other programs use, and a clock that moves only when busySeconds() says. realBusy() goes back to the machine.
     Q_INVOKABLE void fakeBusy(double cpuPercent, double diskMBps = -1)
