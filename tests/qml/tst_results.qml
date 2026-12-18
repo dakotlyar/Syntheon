@@ -366,4 +366,20 @@ TestCase {
         verify(findChild(screen, "breakdownCard").visible)
         Results.closeDetail()
     }
+
+    // "Compare with another run" only opens History with this run ticked.
+    function test_compareWithAnotherRunOpensHistoryWithThisRunTicked() {
+        const screen = createTemporaryObject(screenComponent, test)
+        const uuid = Fixtures.saveRun([{ id: "cpu", score: 1000 }])
+        History.reload()
+        compare(Results.openRun(uuid), true)
+        tick()
+        AppController.section = "results"
+        mouseClick(findChild(screen, "compareWithAnother"))
+        compare(AppController.section, "history")
+        compare(History.checkedCount, 1)
+        compare(History.checkedUuids(), [uuid])
+        History.clearChecked()
+        AppController.section = "results"
+    }
 }
