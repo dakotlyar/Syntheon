@@ -72,8 +72,9 @@ QString distroFromOsRelease(const QString &osReleaseText);
 // Elsewhere: <GenericDataLocation>/Syntheon/runtimes. Never the movable data folder: it is program code, and
 // doesn't belong on a network or synced folder. `root` (tests) replaces the base on every OS.
 QString runtimesRoot(const QString &root = {});
-// The Qualcomm compile cache: next to the runtimes (Windows: %ProgramData%\Syntheon\npu-cache), for the same reason.
-QString npuCacheRoot(const QString &root = {});
+// The Qualcomm compile cache, per machine and admin-only (NOT the data folder's model cache, which NpuPackController
+// and the run context call npuCacheRoot()): next to the runtimes (Windows: %ProgramData%\Syntheon\npu-cache), for the same reason.
+QString machineNpuCacheRoot(const QString &root = {});
 // <base>/Syntheon: the folder that is made first (with the protected ACL on Windows).
 QString syntheonBase(const QString &root = {});
 // <runtimesRoot>/<vendor id>/<id>-<version>

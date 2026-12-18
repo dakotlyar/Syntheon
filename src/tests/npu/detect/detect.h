@@ -30,6 +30,7 @@ enum class NaReason {
     RuntimeLoadFailed, // "the … runtime failed to load: …"
     RuntimeDamaged,    // "some of the … runtime's files are missing or changed" (Syntheon's own copy; Phase 4d §4.4)
     RuntimeUnsafeFolder, // Windows: a runtime folder's owner or permissions let others change it, so it isn't loaded from (Phase 4d §4.2)
+    RuntimeVcMissing,  // Windows: Syntheon's runtime files are fine but Microsoft's Visual C++ runtime isn't installed (a refused or failed step)
     NoDeviceAccess,    // Linux: the NPU's device file can't be opened by this account (the render group; §4.5)
 };
 QString reasonKey(NaReason);
@@ -65,6 +66,14 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root);
 
 // Internal (one compiled per OS, detect_win.cpp / detect_linux.cpp): fills
 // runtimePath/runtimeVersion and sets `reason` (None when the runtime is ready).
+// Windows only (compiled everywhere, so it is tested everywhere): the OpenVINO install under %ProgramFiles% that the
+// elevated app may load from. Not the user's own folders (pip, INTEL_OPENVINO_DIR): unelevated programs can write
+// those. A candidate is accepted only if every folder from %ProgramFiles% (not itself) down to it passes the
+// permission check with `security` (TrustedInstaller trusted for this check only); null `security` (tests with no
+// fake) skips the check. `refused` gets one line for each candidate that was found but refused.
+class SecurityHost;
+bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused);
+
 // What the OS needs before a runtime can matter (Phase 4d §4.5, Linux only; None elsewhere): Intel's user-space
 // driver (Level Zero and the NPU's driver library) and access to /dev/accel. `root` is the test seam.
 NaReason probeHost(NpuVendor vendor, const QString &root);

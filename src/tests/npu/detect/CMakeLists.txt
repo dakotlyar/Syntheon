@@ -5,6 +5,7 @@
 # syntax-checked on the Linux box).
 target_sources(syntheon_test_npu PRIVATE
     detect.h detect.cpp
+    detect_openvino_win.cpp
 )
 if(WIN32)
     target_sources(syntheon_test_npu PRIVATE detect_win.cpp)

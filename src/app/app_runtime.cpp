@@ -4,6 +4,7 @@
 #include "app/qml_singletons.h"
 #include "storage/legacy_migration.h"
 #include "tests/npu/models/pack_fetcher.h"
+#include "tests/npu/runtime/runtime_installer.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -156,6 +157,8 @@ void AppRuntime::start()
         m_begun = true;
         // Half-done NPU model downloads of an older pack, or older than a week, go (Phase 4d §3.3).
         npu::PackFetcher::cleanStale(m_storage->dataDir(), npu::currentPackTags());
+        // What a cut-short install or Visual C++ step left in the runtimes folder (staging, an installer's folder).
+        npu::cleanStaleRuntimeFolders();
         m_app->start();
         if (m_options.smoke)
             m_run->runSmoke();

@@ -23,9 +23,39 @@ QStringList trustedSids()
     return {QStringLiteral("S-1-5-18"), QStringLiteral("S-1-5-32-544")};
 }
 
+QString trustedInstallerSid()
+{
+    return QStringLiteral("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+}
+
+AceKind classifyAceType(unsigned type)
+{
+    switch (type) {
+    case 0x00:   // ACCESS_ALLOWED_ACE_TYPE
+        return AceKind::Allow;
+    case 0x01:   // ACCESS_DENIED_ACE_TYPE
+    case 0x06:   // ACCESS_DENIED_OBJECT_ACE_TYPE
+    case 0x0A:   // ACCESS_DENIED_CALLBACK_ACE_TYPE
+    case 0x0C:   // ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE
+        return AceKind::Deny;
+    default:     // allowed-object (5), compound (4), callback (9), callback-object (0x0B), anything new
+        return AceKind::Unknown;
+    }
+}
+
 QString checkSecurity(const SecurityInfo &info, bool requireProtected)
 {
-    const QStringList trusted = trustedSids();
+    SecurityPolicy p;
+    p.requireProtected = requireProtected;
+    return checkSecurity(info, p);
+}
+
+QString checkSecurity(const SecurityInfo &info, const SecurityPolicy &policy)
+{
+    const bool requireProtected = policy.requireProtected;
+    QStringList trusted = trustedSids();
+    if (policy.trustTrustedInstaller)
+        trusted << trustedInstallerSid();
     if (!trusted.contains(info.ownerSid))
         return QStringLiteral("owned by %1, not by Administrators or SYSTEM").arg(info.ownerSid.isEmpty() ? QStringLiteral("(unknown)") : info.ownerSid);
     if (!info.daclPresent)
@@ -35,6 +65,8 @@ QString checkSecurity(const SecurityInfo &info, bool requireProtected)
     for (const AceInfo &a : info.aces) {
         if (!a.allow)
             continue;   // a deny entry only narrows access
+        if (policy.ignoreInheritOnlyCreatorOwner && a.inheritOnly && a.sid == QLatin1String("S-1-3-0"))
+            continue;
         if ((a.mask & kWriteRights) && !trusted.contains(a.sid))
             return QStringLiteral("%1 can write to it").arg(a.sid);
     }
@@ -157,16 +189,19 @@ public:
                     if (!GetAce(dacl, i, &ace))
                         continue;
                     const auto *header = static_cast<ACE_HEADER *>(ace);
-                    if (header->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+                    const bool inheritOnly = (header->AceFlags & INHERIT_ONLY_ACE) != 0;
+                    switch (classifyAceType(header->AceType)) {
+                    case AceKind::Allow: {
                         const auto *a = static_cast<ACCESS_ALLOWED_ACE *>(ace);
-                        info->aces.append({sidText(reinterpret_cast<PSID>(const_cast<DWORD *>(&a->SidStart))), a->Mask, true});
-                    } else if (header->AceType == ACCESS_DENIED_ACE_TYPE) {
-                        const auto *a = static_cast<ACCESS_DENIED_ACE *>(ace);
-                        info->aces.append({sidText(reinterpret_cast<PSID>(const_cast<DWORD *>(&a->SidStart))), a->Mask, false});
-                    } else if (header->AceType == ACCESS_ALLOWED_CALLBACK_ACE_TYPE || header->AceType == ACCESS_ALLOWED_OBJECT_ACE_TYPE
-                               || header->AceType == ACCESS_ALLOWED_COMPOUND_ACE_TYPE) {
-                        // Entries this check doesn't read: treat as a grant to an unknown account, which is refused.
-                        info->aces.append({QStringLiteral("(unreadable entry)"), 0xFFFFFFFFu, true});
+                        info->aces.append({sidText(reinterpret_cast<PSID>(const_cast<DWORD *>(&a->SidStart))), a->Mask, true, inheritOnly});
+                        break;
+                    }
+                    case AceKind::Deny:
+                        break;   // a deny entry only narrows access; the ones this check cares about are allows
+                    case AceKind::Unknown:
+                        // An entry this check doesn't read could grant anything: a grant to an unknown account, refused.
+                        info->aces.append({QStringLiteral("(unreadable entry, type %1)").arg(unsigned(header->AceType)), 0xFFFFFFFFu, true, false});
+                        break;
                     }
                 }
             }

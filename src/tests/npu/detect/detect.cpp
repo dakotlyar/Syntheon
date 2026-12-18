@@ -22,6 +22,7 @@ QString keyUnsupported() { return QStringLiteral("unsupported_vendor"); }
 QString keyLoadFailed() { return QStringLiteral("runtime_load_failed"); }
 QString keyNoAccess() { return QStringLiteral("no_device_access"); }
 QString keyUnsafeFolder() { return QStringLiteral("runtime_unsafe_folder"); }
+QString keyVcMissing() { return QStringLiteral("runtime_vc_missing"); }
 QString keyDamaged() { return QStringLiteral("runtime_damaged"); }
 
 // The user strings (§3.3), exactly. %1 = vendor, %2 = platform, %3 = error.
@@ -42,6 +43,8 @@ QString templateFor(NaReason r)
         return QStringLiteral("the %1 runtime failed to load: %3");
     case NaReason::RuntimeDamaged:
         return QStringLiteral("some of the %1 runtime's files are missing or changed. Reinstall it.");
+    case NaReason::RuntimeVcMissing:
+        return QStringLiteral("the %1 runtime needs Microsoft's Visual C++ runtime, which isn't installed. Use Download and install.");
     case NaReason::RuntimeUnsafeFolder:
         // %3 is the folder. The app doesn't remove it for you: it isn't the folder Syntheon made, so what is in it is not Syntheon's to delete.
         return QStringLiteral("the folder %3 can be changed by accounts that aren't administrators, so Syntheon won't load the %1 runtime from it. "
@@ -140,6 +143,8 @@ QString reasonKey(NaReason r)
         return keyDamaged();
     case NaReason::RuntimeUnsafeFolder:
         return keyUnsafeFolder();
+    case NaReason::RuntimeVcMissing:
+        return keyVcMissing();
     case NaReason::NoDeviceAccess:
         return keyNoAccess();
     case NaReason::None:
@@ -245,6 +250,10 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
             out.runtimePath = c.engineDir;
             out.pinnedRuntime = true;
             out.reason = NaReason::None;
+            return out;
+        }
+        if (c.state == RuntimeState::VcMissing) {
+            out.reason = NaReason::RuntimeVcMissing;
             return out;
         }
         if (c.state == RuntimeState::UnsafeFolder) {

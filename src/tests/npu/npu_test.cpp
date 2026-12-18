@@ -343,9 +343,13 @@ TestResult NpuRun::run()
                     return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
                 if (rc.state != sb::npu::RuntimeState::Ready) {
                     const bool unsafe = rc.state == sb::npu::RuntimeState::UnsafeFolder;
+                    const bool noVc = rc.state == sb::npu::RuntimeState::VcMissing;
                     m_ctx.log(LogLevel::Error, unsafe ? QStringLiteral("The runtime's folder isn't safe to load from: %1").arg(rc.problem)
+                              : noVc                  ? QStringLiteral("The runtime can't load: %1").arg(rc.problem)
                                                       : QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem));
-                    sb::npu::NpuDetect why{det.vendor, det.deviceName, det.driver, {}, {}, unsafe ? sb::npu::NaReason::RuntimeUnsafeFolder : sb::npu::NaReason::RuntimeDamaged};
+                    sb::npu::NpuDetect why{det.vendor, det.deviceName, det.driver, {}, {}, unsafe ? sb::npu::NaReason::RuntimeUnsafeFolder
+                                                                                             : noVc ? sb::npu::NaReason::RuntimeVcMissing
+                                                                                                    : sb::npu::NaReason::RuntimeDamaged};
                     why.problemPath = QDir::toNativeSeparators(rc.problemFolder);
                     return TestResult::notAvailable(naText(why));
                 }
@@ -503,6 +507,7 @@ Availability NpuTest::probe(const ProbeContext &ctx) const
         a.capabilities.append({QStringLiteral("model pack downloads on first run"), Tone::Neutral});
         return a;
     }
+    case sb::npu::NaReason::RuntimeVcMissing:
     case sb::npu::NaReason::RuntimeDamaged:   // Syntheon's own copy changed: a fixable install, like a missing one
     case sb::npu::NaReason::RuntimeMissing:
         if (det.vendor == sb::npu::NpuVendor::Amd) {
@@ -549,6 +554,8 @@ OptionSchema NpuTest::options(const ProbeContext &ctx, const Availability &) con
         runtime = QStringLiteral("missing — guided setup");
     else if (det.reason == sb::npu::NaReason::RuntimeDamaged)
         runtime = QStringLiteral("damaged — reinstall it");
+    else if (det.reason == sb::npu::NaReason::RuntimeVcMissing)
+        runtime = QStringLiteral("needs Microsoft's Visual C++ runtime");
     else
         runtime = naText(det);
     info("runtime", "Runtime", runtime);
@@ -578,6 +585,14 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
     // runtime is installed (D4). AMD keeps its N/A + link in probe(). The
     // descriptive text + URL live in `label` (the fill-width text); `detail` is
     // a short status badge so the Pill doesn't overflow.
+    if (det.reason == sb::npu::NaReason::RuntimeVcMissing) {
+        Precondition p;
+        p.id = QStringLiteral("runtime");
+        p.label = QStringLiteral("The %1 NPU runtime needs Microsoft's Visual C++ runtime, which isn't installed.").arg(vendor);
+        p.state = Precondition::State::NotMet;
+        p.detail = QStringLiteral("Needs one more part");
+        out.append(p);
+    }
     if (det.reason == sb::npu::NaReason::RuntimeDamaged) {
         Precondition p;
         p.id = QStringLiteral("runtime");

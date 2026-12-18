@@ -199,7 +199,7 @@ QString runtimesRoot(const QString &root)
     return syntheonBase(root) + QStringLiteral("/runtimes");
 }
 
-QString npuCacheRoot(const QString &root)
+QString machineNpuCacheRoot(const QString &root)
 {
     return syntheonBase(root) + QStringLiteral("/npu-cache");
 }

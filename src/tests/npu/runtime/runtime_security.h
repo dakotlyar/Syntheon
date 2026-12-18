@@ -24,7 +24,14 @@ struct AceInfo {
     QString sid;          // "S-1-5-32-544"
     quint32 mask = 0;     // the access mask as stored
     bool allow = true;    // false: a deny entry
+    bool inheritOnly = false;   // applies to what is made inside, not to this folder itself
 };
+
+// What a Windows ACE type is to this check. Only a plain "allow" (type 0) and the deny types are understood;
+// every other type (callback, object, compound, ...) could grant access in a way this doesn't read, so it is
+// Unknown and the folder is refused.
+enum class AceKind { Allow, Deny, Unknown };
+AceKind classifyAceType(unsigned type);
 
 struct SecurityInfo {
     QString ownerSid;
@@ -42,9 +49,22 @@ constexpr quint32 kWriteRights = 0x00000002 | 0x00000004 | 0x00000010 | 0x000000
 // The only accounts that may own the folder or have any of kWriteRights on it.
 QStringList trustedSids();   // SYSTEM (S-1-5-18) and Administrators (S-1-5-32-544)
 
+// The SID of Windows' TrustedInstaller account, which owns %ProgramFiles% and what the OS puts there. It is
+// trusted only where a check says so (the Program Files search), never for the folders Syntheon makes.
+QString trustedInstallerSid();
+
+struct SecurityPolicy {
+    bool requireProtected = false;        // the folder was created with inheritance off
+    bool trustTrustedInstaller = false;   // Program Files: TrustedInstaller may own and write
+    // An inherit-only CREATOR OWNER entry (every Program Files subfolder has one) applies to new files, which are
+    // owned by whoever makes them; it gives nobody anything on the folder itself.
+    bool ignoreInheritOnlyCreatorOwner = false;
+};
+
 // "" if the folder is as it should be, else what is wrong, in a line for the log. `requireProtected`: the
 // folder was created with inheritance off (the Syntheon and runtimes folders); the folders below them inherit.
 QString checkSecurity(const SecurityInfo &info, bool requireProtected);
+QString checkSecurity(const SecurityInfo &info, const SecurityPolicy &policy);
 
 // The Windows side, behind an interface so it can be faked.
 class SecurityHost

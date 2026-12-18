@@ -12,6 +12,8 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 
+#include <thread>
+
 #if defined(Q_OS_WIN)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -273,8 +275,16 @@ public:
             if (WaitForSingleObject(sei.hProcess, 200) == WAIT_OBJECT_0)
                 break;
             if (cancelled && cancelled()) {
-                // The installer runs with the person's say-so; waiting for it is all that is cancelled.
-                CloseHandle(sei.hProcess);
+                // The installer runs with the person's say-so; waiting for it is all that is cancelled. It is left to
+                // finish, and its folder (the installer is held open in it) is removed when it exits. If Syntheon is
+                // closed first, the next start removes it (cleanStaleRuntimeFolders).
+                const HANDLE process = sei.hProcess;
+                const QString dir = QFileInfo(path).absolutePath();
+                std::thread([process, dir] {
+                    WaitForSingleObject(process, INFINITE);
+                    CloseHandle(process);
+                    QDir(dir).removeRecursively();
+                }).detach();
                 if (error)
                     *error = QStringLiteral("cancelled");
                 return false;

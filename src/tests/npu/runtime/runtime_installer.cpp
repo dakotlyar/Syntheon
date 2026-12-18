@@ -118,8 +118,10 @@ InstallResult RuntimeInstaller::install(const CancelFn &cancelled, const std::fu
 InstallResult RuntimeInstaller::installVcRuntime(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress)
 {
     InstallResult done;
-    done.ok = true;
     done.folder = installFolder(m_pin, m_o.root);
+    if (!QFileInfo(done.folder).isDir())
+        return failure(InstallError::Local, QStringLiteral("The NPU runtime isn't installed yet."), done.folder);
+    done.ok = true;
     done.filesInstalled = true;
     return vcStep(cancelled, progress, done);
 }
@@ -385,16 +387,20 @@ InstallResult RuntimeInstaller::run(const CancelFn &cancelled, const std::functi
             QDir().rename(old, dest);
         return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), dest);
     }
-    removeAnything(old);
-    removeAnything(staging);
-    removeAnything(dlRoot);   // the archives have done their job
+    // The earlier copy stays as `.old` until the new folder's permissions pass: if they don't, it comes back.
     if (m_o.security) {
         const QString why = verifyFolderChain(*m_o.security, syntheonBase(m_o.root), dest, 2);
         if (!why.isEmpty()) {
             removeAnything(dest);   // never leave code in a folder others can write
+            if (QFileInfo(old).exists())
+                QDir().rename(old, dest);   // the runtime that worked before is still there
+            removeAnything(staging);
             return failure(InstallError::Local, QStringLiteral("Syntheon's runtime folder has the wrong permissions, so nothing was installed."), why);
         }
     }
+    removeAnything(old);
+    removeAnything(staging);
+    removeAnything(dlRoot);   // the archives have done their job
 
     InstallResult done;
     done.ok = true;
@@ -414,6 +420,19 @@ InstallResult RuntimeInstaller::vcStep(const CancelFn &cancelled, const std::fun
         return done;
     if (m_o.vcHost->present(m_pin.arch))
         return done;
+    // Everything the step downloads and runs lives in the runtimes folder, so that folder, the vendor's and the
+    // install folder are checked first: this step can be the only thing run (the files were installed earlier).
+    if (m_o.security) {
+        const QString why = verifyFolderChain(*m_o.security, syntheonBase(m_o.root), installFolder(m_pin, m_o.root), 2);
+        if (!why.isEmpty()) {
+            InstallResult r = done;
+            r.ok = false;
+            r.kind = InstallError::Local;
+            r.message = QStringLiteral("Syntheon's runtime folder has the wrong permissions, so Microsoft's Visual C++ runtime wasn't installed.");
+            r.detail = why;
+            return r;
+        }
+    }
     const VcRedistPin *vc = m_o.vcPin ? m_o.vcPin : vcRedistPinFor(m_pin.arch);
     const auto fail = [&](InstallError kind, const QString &msg, const QString &detail) {
         InstallResult r = done;
@@ -493,7 +512,16 @@ InstallResult RuntimeInstaller::vcStep(const CancelFn &cancelled, const std::fun
 
 // --------------------------------------------------------------------------- finding and checking
 
-RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled, SecurityHost *security)
+static VcHost *g_testVcHost = nullptr;
+void setVcHostForTest(VcHost *host) { g_testVcHost = host; }
+VcHost *systemVcHost()
+{
+    static const std::unique_ptr<VcHost> host = makeSystemVcHost();
+    return host.get();
+}
+
+RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled, SecurityHost *security,
+                                   VcHost *vc)
 {
     RuntimeCheck c;
     c.folder = installFolder(pin, root);
@@ -550,8 +578,46 @@ RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, b
         if (!fi.isSymbolicLink() || QFileInfo(fi.symLinkTarget()).fileName() != l.target || !QFileInfo(fi.symLinkTarget()).exists())
             return damaged(QStringLiteral("%1 isn't the link it should be").arg(l.installPath));
     }
+    // Windows: the files are right, but the vendors' DLLs import Microsoft's Visual C++ runtime. If it isn't there (the
+    // person refused the prompt, or the step failed), loading would fail with no message: say it needs that one step.
+    if (pin.os == QLatin1String("windows") && vcRedistPinFor(pin.arch)) {
+        if (!vc)
+            vc = g_testVcHost ? g_testVcHost : (root.isEmpty() ? systemVcHost() : nullptr);
+        if (vc && !vc->present(pin.arch)) {
+            c.state = RuntimeState::VcMissing;
+            c.problem = QStringLiteral("Microsoft's Visual C++ runtime isn't installed");
+            return c;
+        }
+    }
     c.state = RuntimeState::Ready;
     return c;
+}
+
+void cleanStaleRuntimeFolders(const QString &root)
+{
+    const QString runtimes = runtimesRoot(root);
+    if (isLink(runtimes))
+        return;
+    for (const QFileInfo &fi : QDir(runtimes).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
+        const QString n = fi.fileName();
+        if (n.startsWith(QStringLiteral(".staging-")) || n.startsWith(QStringLiteral(".vc-")))
+            removeAnything(fi.absoluteFilePath());
+    }
+    // A vendor folder's `<id>-<version>.old` is the earlier copy a swap was cut short with: it comes back if the
+    // new folder never got in (the swap renames the old one aside first), else it is just removed.
+    for (const QFileInfo &v : QDir(runtimes).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (isLink(v.absoluteFilePath()))
+            continue;
+        for (const QFileInfo &fi : QDir(v.absoluteFilePath()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            if (!fi.fileName().endsWith(QStringLiteral(".old")) || isLink(fi.absoluteFilePath()))
+                continue;
+            const QString original = fi.absoluteFilePath().chopped(4);
+            if (!QFileInfo::exists(original))
+                QDir().rename(fi.absoluteFilePath(), original);
+            else
+                removeAnything(fi.absoluteFilePath());
+        }
+    }
 }
 
 bool removeInstalledRuntime(const RuntimePin &pin, const QString &root)

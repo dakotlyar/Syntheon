@@ -66,6 +66,10 @@ public:
 };
 // The real one on Windows; on other systems the runtime is "present" (nothing to install).
 std::unique_ptr<VcHost> makeSystemVcHost();
+// One shared instance of the real one (stateless); the check of an installed runtime uses it.
+VcHost *systemVcHost();
+// Tests: this host answers "is the Visual C++ runtime there?" for the checks below even when a `root` is given.
+void setVcHostForTest(VcHost *host);
 
 // The fixed arguments of the Visual C++ installer.
 QStringList vcRedistArguments();
@@ -140,6 +144,7 @@ enum class RuntimeState {
     Ready,
     Damaged,        // a file is missing, the wrong size (or SHA-256), or not a plain file
     UnsafeFolder,   // Windows: a folder's owner or permissions let accounts that aren't administrators change it
+    VcMissing,      // Windows: the files are fine but Microsoft's Visual C++ runtime isn't there (a refused or failed VC++ step)
 };
 
 struct RuntimeCheck {
@@ -157,7 +162,14 @@ struct RuntimeCheck {
 // Test page). True also re-hashes every file (before a load: the engine must never load a file that
 // isn't the pinned one) and, for the links, that each still points where it should.
 RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled = {},
-                                   SecurityHost *security = nullptr);
+                                   SecurityHost *security = nullptr, VcHost *vc = nullptr);
+
+// Windows: with the files right, a missing Visual C++ runtime is VcMissing (checked with `vc`, else the system's when
+// there is no `root`): the fix is that one step, not another download of the runtime.
+
+// Removes what an install or the VC++ step leaves when it is cut short (.staging-*, .vc-*, *.old, in the runtimes
+// folder). Run at app start; a download kept for "Try again" (.dl) stays.
+void cleanStaleRuntimeFolders(const QString &root = {});
 
 // Removes the install folder (never following a link).
 bool removeInstalledRuntime(const RuntimePin &pin, const QString &root = {});

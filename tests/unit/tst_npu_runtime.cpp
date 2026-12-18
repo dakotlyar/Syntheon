@@ -221,9 +221,13 @@ public:
             *error = QStringLiteral("not signed by Microsoft");
         return signatureOk;
     }
-    bool launchElevated(const QString &path, const QStringList &arguments, const CancelFn &, int *code, QString *error) override
+    bool launchElevated(const QString &path, const QStringList &arguments, const CancelFn &cancelled, int *code, QString *error) override
     {
         log << QStringLiteral("launch");
+        if (cancelled && cancelled()) {   // cancelled while waiting for the installer
+            *error = QStringLiteral("cancelled");
+            return false;
+        }
         launched = path;
         args = arguments;
         heldAtLaunch = held;
@@ -349,6 +353,22 @@ private:
         QFile target(d.filePath(QStringLiteral("t")));
         if (!target.open(QIODevice::WriteOnly) || !sb::testing::makeFileLink(target.fileName(), d.filePath(QStringLiteral("l"))))
             QSKIP("this account can't make a symbolic link (on Windows that needs Developer Mode)");
+    }
+
+private:
+    struct VcFixture {
+        QByteArray exe = body(77, 20000);
+        VcRedistPin pin;
+    };
+    VcFixture serveVc()
+    {
+        VcFixture v;
+        QFile ef(m_server->filePath(QStringLiteral("VC_redist.x64.exe")));
+        if (ef.open(QIODevice::WriteOnly))
+            ef.write(v.exe);
+        v.pin = {QStringLiteral("x86_64"), QStringLiteral("VC_redist.x64.exe"), QStringLiteral("https://example.com/VC_redist.x64.exe"),
+                 QStringLiteral("14.44.1.0"), QString::fromLatin1(sha256Hex(v.exe)), v.exe.size(), QStringLiteral("Microsoft Corporation")};
+        return v;
     }
 
 private slots:
@@ -1087,7 +1107,7 @@ private slots:
     {
         QCOMPARE(syntheonBase(QStringLiteral("/x")), QStringLiteral("/x/Syntheon"));
         QCOMPARE(runtimesRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/runtimes"));
-        QCOMPARE(npuCacheRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/npu-cache"));
+        QCOMPARE(machineNpuCacheRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/npu-cache"));
 #if defined(Q_OS_WIN)
         // The per-machine folder: not the signed-in account's own, which unelevated programs can write.
         const QString pd = QDir::fromNativeSeparators(qEnvironmentVariable("ProgramData"));
@@ -1098,6 +1118,343 @@ private slots:
 #else
         QVERIFY(runtimesRoot().contains(QStringLiteral("/Syntheon/runtimes")));
         QVERIFY(!systemSecurityHost());   // the app doesn't run as root here; the folder is the person's own
+#endif
+    }
+
+    // --- the Visual C++ step on its own, and when it is cut short -------------------------------------------------------
+
+    // "Try again" after a refused prompt, and a runtime found without its Visual C++ runtime: only that step runs.
+    void theVisualCStepRunsOnItsOwnWithoutDownloadingTheRuntimeAgain()
+    {
+        const Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        VcFixture vc = serveVc();
+        InstallOptions o = options();
+        o.vcPin = &vc.pin;
+        m_vc.isPresent = true;
+        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);   // the files are in; Visual C++ was there
+        QVERIFY(QFile::remove(m_server->filePath(f.pin.archives.at(0).name)));   // a second download would fail
+        QVERIFY(QFile::remove(m_server->filePath(f.pin.archives.at(1).name)));
+        m_vc = FakeVc();   // now it isn't there
+        const int lists = m_tar.lists;
+        const InstallResult r = RuntimeInstaller(f.pin, o).installVcRuntime();
+        QVERIFY2(r.ok, qPrintable(r.message + r.detail));
+        QCOMPARE(m_vc.args, vcRedistArguments());
+        QCOMPARE(m_tar.lists, lists);   // no archive was opened
+        QVERIFY(!QFileInfo::exists(runtimesRoot(m_root->path()) + QStringLiteral("/.dl")));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);   // the files are as they were
+        // Not installed at all: it says so and runs nothing.
+        QVERIFY(removeInstalledRuntime(f.pin, m_root->path()));
+        m_vc = FakeVc();
+        const InstallResult none = RuntimeInstaller(f.pin, o).installVcRuntime();
+        QCOMPARE(none.kind, InstallError::Local);
+        QVERIFY(!m_vc.log.contains(QStringLiteral("launch")));
+    }
+
+    // Kallus N1: the Visual C++-only path checks the folders it downloads into and runs from.
+    void theVisualCOnlyPathChecksTheFolderPermissionsFirst()
+    {
+        const Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        VcFixture vc = serveVc();
+        FakeSecurity sec;
+        InstallOptions o = options();
+        o.vcPin = &vc.pin;
+        o.security = &sec;
+        m_vc.isPresent = true;
+        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);
+        m_vc = FakeVc();
+        SecurityInfo open = FakeSecurity::good(true);
+        open.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true});   // Users can write the runtimes folder
+        sec.info.insert(runtimesRoot(m_root->path()), open);
+        const InstallResult r = RuntimeInstaller(f.pin, o).installVcRuntime();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::Local);
+        QVERIFY(r.message.contains(QLatin1StringView("wrong permissions")));
+        QCOMPARE(m_vc.log, QStringList{QStringLiteral("present")});   // nothing downloaded, held or run
+        QVERIFY(QDir(runtimesRoot(m_root->path())).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).filter(QStringLiteral(".vc-")).isEmpty());
+    }
+
+    // Cancelled while the installer waits: the files stay, nothing of the step's is left behind, and it says cancelled.
+    void cancellingTheVisualCStepKeepsTheRuntimeAndCleansUp()
+    {
+        const Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        VcFixture vc = serveVc();
+        InstallOptions o = options();
+        o.vcPin = &vc.pin;
+        bool cancel = false;
+        m_vc.isPresent = true;
+        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);
+        m_vc = FakeVc();
+        const InstallResult r = RuntimeInstaller(f.pin, o).installVcRuntime([&] { return cancel; }, [&](const InstallProgress &p) {
+            if (p.step == QLatin1String("vcruntime"))
+                cancel = true;   // pressed Cancel as the step starts
+        });
+        QCOMPARE(r.kind, InstallError::Cancelled);
+        QVERIFY(r.filesInstalled);
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);
+        QVERIFY(!m_vc.held);
+        QVERIFY(QDir(runtimesRoot(m_root->path())).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).filter(QStringLiteral(".vc-")).isEmpty());
+    }
+
+    // The files are right but the Visual C++ runtime is gone: detection and the load check say so (not "damaged").
+    void aMissingVisualCRuntimeIsItsOwnState()
+    {
+        Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        VcFixture vc = serveVc();
+        InstallOptions o = options();
+        o.vcPin = &vc.pin;
+        m_vc.isPresent = true;
+        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true, {}, nullptr, &m_vc).state, RuntimeState::Ready);
+        m_vc.isPresent = false;
+        const RuntimeCheck c = checkInstalledRuntime(f.pin, m_root->path(), true, {}, nullptr, &m_vc);
+        QCOMPARE(c.state, RuntimeState::VcMissing);
+        QVERIFY(c.problem.contains(QLatin1StringView("Visual C++")));
+        QCOMPARE(reasonKey(NaReason::RuntimeVcMissing), QStringLiteral("runtime_vc_missing"));
+        const QString text = reasonString(NaReason::RuntimeVcMissing, {QStringLiteral("Intel")});
+        QVERIFY(text.contains(QLatin1StringView("Visual C++")) && text.contains(QLatin1StringView("Download and install")));
+        // Missing files still come first: that is damage, not "one more part".
+        QVERIFY(QFile::remove(dest(f) + QStringLiteral("/lib/helper.bin")));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false, {}, nullptr, &m_vc).state, RuntimeState::Damaged);
+        // A Linux pin never asks for it.
+        const Fixture l = makeFixture(QStringLiteral("linux"));
+        serve(l);
+        QVERIFY(RuntimeInstaller(l.pin, options()).install().ok);
+        QCOMPARE(checkInstalledRuntime(l.pin, m_root->path(), true, {}, nullptr, &m_vc).state, RuntimeState::Ready);
+    }
+
+    // --- the swap: the earlier copy is kept until the new one's permissions pass ----------------------------------------------
+
+    void aSwapThatFailsThePermissionCheckPutsTheEarlierRuntimeBack()
+    {
+        const Fixture good = makeFixture();
+        serve(good);
+        FakeSecurity sec;
+        InstallOptions o = options();
+        o.security = &sec;
+        QVERIFY(RuntimeInstaller(good.pin, o).install().ok);
+        // The reinstall comes out in a folder others can write.
+        SecurityInfo open = FakeSecurity::good(false);
+        open.aces.append({QStringLiteral("S-1-1-0"), 0x2, true});
+        sec.info.insert(dest(good), open);
+        // (the earlier copy has one extra file, to tell it from the new one)
+        QFile marker(dest(good) + QStringLiteral("/lib/earlier-copy-marker"));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.close();
+        const InstallResult r = RuntimeInstaller(good.pin, o).install();
+        QVERIFY(!r.ok);
+        QVERIFY(r.message.contains(QLatin1StringView("wrong permissions")));
+        QVERIFY2(QFileInfo::exists(dest(good) + QStringLiteral("/lib/earlier-copy-marker")), "the earlier runtime didn't come back");
+        QVERIFY(!QFileInfo::exists(dest(good) + QStringLiteral(".old")));
+        QVERIFY(!QFileInfo::exists(runtimesRoot(m_root->path()) + QStringLiteral("/.staging-") + good.pin.folderName()));
+        sec.info.remove(dest(good));
+        QCOMPARE(checkInstalledRuntime(good.pin, m_root->path(), true, {}, &sec).state, RuntimeState::Ready);
+    }
+
+    // Left over from a crash or a quit: leftovers go, and an earlier copy comes back if the new one never got in.
+    void staleFoldersAreCleanedAtStart()
+    {
+        const QString runtimes = runtimesRoot(m_root->path());
+        const QString vendor = runtimes + QStringLiteral("/intel");
+        QVERIFY(QDir().mkpath(runtimes + QStringLiteral("/.vc-abc")));
+        QVERIFY(QDir().mkpath(runtimes + QStringLiteral("/.staging-testrt-1.2.3/x0")));
+        QVERIFY(QDir().mkpath(runtimes + QStringLiteral("/.dl")));   // a download kept for Try again stays
+        QVERIFY(QDir().mkpath(vendor + QStringLiteral("/a-1.old")));   // the new folder never got in: the old one comes back
+        QVERIFY(QDir().mkpath(vendor + QStringLiteral("/b-2.old")));   // a good copy is there: this one is junk
+        QVERIFY(QDir().mkpath(vendor + QStringLiteral("/b-2")));
+        cleanStaleRuntimeFolders(m_root->path());
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/.vc-abc")));
+        QVERIFY(!QFileInfo::exists(runtimes + QStringLiteral("/.staging-testrt-1.2.3")));
+        QVERIFY(QFileInfo::exists(runtimes + QStringLiteral("/.dl")));
+        QVERIFY(QFileInfo::exists(vendor + QStringLiteral("/a-1")));
+        QVERIFY(!QFileInfo::exists(vendor + QStringLiteral("/a-1.old")));
+        QVERIFY(QFileInfo::exists(vendor + QStringLiteral("/b-2")));
+        QVERIFY(!QFileInfo::exists(vendor + QStringLiteral("/b-2.old")));
+    }
+
+    // --- Kallus N4: an access-control entry this doesn't understand is refused ------------------------------------------------------
+
+    void onlyPlainAllowAndTheDenyTypesAreUnderstood()
+    {
+        for (unsigned t = 0; t <= 0x20; ++t) {
+            const AceKind k = classifyAceType(t);
+            if (t == 0x00)
+                QCOMPARE(k, AceKind::Allow);
+            else if (t == 0x01 || t == 0x06 || t == 0x0A || t == 0x0C)
+                QCOMPARE(k, AceKind::Deny);
+            else
+                QVERIFY2(k == AceKind::Unknown, qPrintable(QStringLiteral("type 0x%1").arg(t, 0, 16)));   // incl. 0x0B, callback-object allow
+        }
+        // What the Windows reader records for an unknown entry is a grant to nobody Syntheon knows: refused.
+        SecurityInfo i = FakeSecurity::good(true);
+        i.aces.append({QStringLiteral("(unreadable entry, type 11)"), 0xFFFFFFFFu, true, false});
+        QVERIFY(!checkSecurity(i, true).isEmpty());
+    }
+
+    // --- Windows: only an OpenVINO under Program Files whose folders only administrators can change (Kallus F1) ---------------
+
+    void thePolicyForProgramFilesTrustsTheOsButNotCreatorOwnerOrUsers()
+    {
+        SecurityInfo i;
+        i.ownerSid = trustedInstallerSid();
+        i.daclPresent = true;
+        i.aces = {{trustedInstallerSid(), 0x1f01ff, true, false}, {QStringLiteral("S-1-5-18"), 0x1f01ff, true, false},
+                  {QStringLiteral("S-1-5-32-544"), 0x1301bf, true, false}, {QStringLiteral("S-1-5-32-545"), 0x1200a9, true, false},
+                  {QStringLiteral("S-1-3-0"), 0x10000000, true, true}};
+        SecurityPolicy pf;
+        pf.trustTrustedInstaller = true;
+        pf.ignoreInheritOnlyCreatorOwner = true;
+        QCOMPARE(checkSecurity(i, pf), QString());
+        QVERIFY(!checkSecurity(i, false).isEmpty());   // our own folders never trust TrustedInstaller
+        SecurityPolicy noCreator = pf;
+        noCreator.ignoreInheritOnlyCreatorOwner = false;
+        QVERIFY(!checkSecurity(i, noCreator).isEmpty());
+        i.aces.last().inheritOnly = false;              // CREATOR OWNER with real effect here is not fine
+        QVERIFY(!checkSecurity(i, pf).isEmpty());
+        i.aces.removeLast();
+        i.aces.append({QStringLiteral("S-1-5-11"), 0x2, true, false});   // Authenticated Users can write
+        QVERIFY(!checkSecurity(i, pf).isEmpty());
+    }
+
+    void onlyAProgramFilesOpenVinoWithAPassingChainIsUsedOnWindows()
+    {
+        QTemporaryDir root;
+        const QString pf = root.path() + QStringLiteral("/Program Files");
+        const QString release = pf + QStringLiteral("/Intel/openvino_2025.3.0/runtime/bin/intel64/Release");
+        QVERIFY(QDir().mkpath(release));
+        for (const char *n : {"openvino.dll", "openvino_c.dll", "openvino_intel_npu_plugin.dll"}) {
+            QFile file(release + QLatin1Char('/') + QLatin1String(n));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        const QString v = pf + QStringLiteral("/Intel/openvino_2025.3.0");
+        const QStringList chain = {pf + QStringLiteral("/Intel"), v, v + QStringLiteral("/runtime"), v + QStringLiteral("/runtime/bin"),
+                                   v + QStringLiteral("/runtime/bin/intel64"), release};
+        const auto makeGood = [] {
+            SecurityInfo i;
+            i.ownerSid = QStringLiteral("S-1-5-32-544");
+            i.daclPresent = true;
+            i.aces = {{QStringLiteral("S-1-5-32-544"), 0x1f01ff, true, false}, {QStringLiteral("S-1-5-18"), 0x1f01ff, true, false},
+                      {QStringLiteral("S-1-5-32-545"), 0x1200a9, true, false}, {QStringLiteral("S-1-3-0"), 0x10000000, true, true}};
+            return i;
+        };
+        QString dir;
+        QStringList refused;
+        // No permission check given (the plain test seam): found, as before.
+        QVERIFY(findOpenVinoWindows(root.path(), nullptr, &dir, &refused));
+        QCOMPARE(dir, release);
+        // A passing chain: accepted. %ProgramFiles% itself isn't part of the chain (the OS owns it).
+        FakeSecurity sec;
+        for (const QString &c : chain)
+            sec.info.insert(c, makeGood());
+        SecurityInfo badPf = makeGood();
+        badPf.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        sec.info.insert(pf, badPf);
+        dir.clear();
+        QVERIFY(findOpenVinoWindows(root.path(), &sec, &dir, &refused));
+        QCOMPARE(dir, release);
+        QVERIFY(refused.isEmpty());
+        // TrustedInstaller may own a folder on the way.
+        SecurityInfo ti = makeGood();
+        ti.ownerSid = trustedInstallerSid();
+        sec.info.insert(chain.at(1), ti);
+        QVERIFY(findOpenVinoWindows(root.path(), &sec, &dir, &refused));
+        // Each way a folder on the way can be wrong refuses the install, without the unsafe-folder reason (it isn't ours).
+        const auto expectRefused = [&](const QString &folder, const SecurityInfo &info, const char *why) {
+            FakeSecurity s2;
+            for (const QString &c : chain)
+                s2.info.insert(c, makeGood());
+            s2.info.insert(folder, info);
+            QString d2;
+            QStringList r2;
+            QVERIFY2(!findOpenVinoWindows(root.path(), &s2, &d2, &r2), why);
+            QVERIFY2(r2.size() == 1 && r2.first().contains(folder) && r2.first().contains(QLatin1StringView("is not used")), why);
+        };
+        SecurityInfo owned = makeGood();
+        owned.ownerSid = QStringLiteral("S-1-5-21-1-2-3-1001");
+        expectRefused(chain.at(0), owned, "a user owns Program Files\\Intel");
+        SecurityInfo usersWrite = makeGood();
+        usersWrite.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true, false});
+        expectRefused(release, usersWrite, "Users can write the Release folder");
+        SecurityInfo authWrite = makeGood();
+        authWrite.aces.append({QStringLiteral("S-1-5-11"), 0x1301bf, true, false});
+        expectRefused(chain.at(3), authWrite, "Authenticated Users can modify bin");
+        SecurityInfo noDacl = makeGood();
+        noDacl.daclPresent = false;
+        expectRefused(chain.at(2), noDacl, "no access list");
+        SecurityInfo unknown = makeGood();
+        unknown.aces.append({QStringLiteral("(unreadable entry, type 11)"), 0xFFFFFFFFu, true, false});
+        expectRefused(chain.at(4), unknown, "an entry that can't be read");
+    }
+
+    // The user's own places are never looked at on Windows, whatever is in them (pip, INTEL_OPENVINO_DIR, an SDK root).
+    void theUsersOwnOpenVinoFoldersAreIgnoredOnWindows()
+    {
+        QTemporaryDir user, emptyPf;
+        const auto dlls = [](const QString &dir) {
+            QVERIFY(QDir().mkpath(dir));
+            for (const char *n : {"openvino.dll", "openvino_c.dll", "openvino_intel_npu_plugin.dll"}) {
+                QFile file(dir + QLatin1Char('/') + QLatin1String(n));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+            }
+        };
+        dlls(user.path() + QStringLiteral("/AppData/Local/Programs/Python/Python312/Lib/site-packages/openvino/libs"));   // pip
+        dlls(user.path() + QStringLiteral("/sdk/runtime/bin/intel64/Release"));                                              // INTEL_OPENVINO_DIR
+        const QByteArray oldPf = qgetenv("ProgramFiles");
+        qputenv("INTEL_OPENVINO_DIR", (user.path() + QStringLiteral("/sdk")).toUtf8());
+        qputenv("LOCALAPPDATA", (user.path() + QStringLiteral("/AppData/Local")).toUtf8());
+        qputenv("ProgramFiles", emptyPf.path().toUtf8());
+        const auto restore = qScopeGuard([&] {
+            qunsetenv("INTEL_OPENVINO_DIR");
+            qunsetenv("LOCALAPPDATA");
+            if (oldPf.isEmpty())
+                qunsetenv("ProgramFiles");
+            else
+                qputenv("ProgramFiles", oldPf);
+        });
+        QString dir;
+        FakeSecurity sec;
+        QVERIFY(!findOpenVinoWindows(QString(), &sec, &dir, nullptr));   // real-Windows mode (no root): nothing under Program Files
+        QVERIFY(dir.isEmpty());
+    }
+
+    // On Linux the app isn't root, and the old search stays: /opt/intel and pip are still found.
+    void linuxStillFindsAPipInstallAndTheOptIntelOne()
+    {
+#if defined(Q_OS_LINUX)
+        const auto driver = [](const QString &root) {
+            QVERIFY(QDir().mkpath(root + QStringLiteral("/usr/lib")));
+            for (const char *n : {"libze_loader.so.1", "libze_intel_npu.so.1"}) {
+                QFile file(root + QStringLiteral("/usr/lib/") + QLatin1String(n));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+            }
+        };
+        QJsonObject npu{{QStringLiteral("name"), QStringLiteral("Intel(R) AI Boost")}, {QStringLiteral("vendor"), QStringLiteral("Intel")},
+                        {QStringLiteral("driver"), QStringLiteral("intel_vpu")}};
+        sb::SystemSnapshot snap;
+        snap.data.insert(QStringLiteral("npus"), QJsonArray{npu});
+        QTemporaryDir pip, opt;
+        driver(pip.path());
+        driver(opt.path());
+        const QString libs = pip.path() + QStringLiteral("/usr/local/lib/python3.12/site-packages/openvino/libs");
+        QVERIFY(QDir().mkpath(libs));
+        for (const char *n : {"libopenvino.so", "libopenvino_c.so", "libopenvino_intel_npu_plugin.so"}) {
+            QFile file(libs + QLatin1Char('/') + QLatin1String(n));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QCOMPARE(detect(snap, pip.path()).reason, NaReason::None);
+        QCOMPARE(detect(snap, pip.path()).runtimePath, libs);
+        const QString intel = opt.path() + QStringLiteral("/opt/intel/openvino/runtime/lib/intel64");
+        QVERIFY(QDir().mkpath(intel));
+        for (const char *n : {"libopenvino.so", "libopenvino_c.so", "libopenvino_intel_npu_plugin.so"}) {
+            QFile file(intel + QLatin1Char('/') + QLatin1String(n));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        QCOMPARE(detect(snap, opt.path()).runtimePath, intel);
+#else
+        QSKIP("the old search is kept on Linux only");
 #endif
     }
 
