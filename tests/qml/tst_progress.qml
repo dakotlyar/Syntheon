@@ -34,6 +34,9 @@ TestCase {
         verify(!findChild(screen, "stopRun").visible)
         verify(!findChild(screen, "viewResults").visible)
         compare(screen.title, "Progress")
+        // The words of the Test page (B5): the old "Run tests" screen is gone.
+        compare(findChild(screen, "emptyText").text, "Pick tests on the Test page and start them. Progress, a live log and the Stop button appear here.")
+        compare(findChild(screen, "goToTest").text, "Go to the Test page")
     }
 
     function test_2_aRunShowsQueueLogAndStop() {
@@ -227,6 +230,21 @@ TestCase {
         tryVerify(function() { return findChild(screen, "liveChart") === null })
         verify(findChild(screen, "readings").visible)
         verify(findChild(screen, "reading-seq.read") !== null)
+        stopSlowRun()
+    }
+
+    // Plain names first, the technical name small beside them (display only; the stored label is unchanged).
+    function test_6a_plainNamesWithTheTechnicalOneBeside() {
+        const screen = createTemporaryObject(screenComponent, test)
+        startSlowRun(screen)
+        Fixtures.liveValue("seq1m_q8t1.read", "Seq 1M Q8T1 read", 3200, "MB/s")
+        tryVerify(function() { return findChild(screen, "reading-seq1m_q8t1.read") !== null })
+        const reading = findChild(screen, "reading-seq1m_q8t1.read")
+        compare(findChild(reading, "readingTechnical").text, "Seq 1M Q8T1 read")
+        compare(reading.Accessible.name, "Sequential, 8 at once · read speed (Seq 1M Q8T1 read), 3,200 MB/s")
+        // A name that is already plain has no technical part beside it.
+        Fixtures.liveValue("seq.read", "Sequential read", 7012, "MB/s")
+        verify(!findChild(findChild(screen, "reading-seq.read"), "readingTechnical").visible)
         stopSlowRun()
     }
 

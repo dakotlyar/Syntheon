@@ -17,6 +17,7 @@ qt_add_library(syntheon_appcore STATIC
     self_check.h self_check.cpp
     models/history_model.h models/history_model.cpp
     models/live_model.h models/live_model.cpp
+    models/plain_names.h models/plain_names.cpp
     models/detail_blocks.h models/detail_blocks.cpp
     models/log_filter_model.h models/log_filter_model.cpp
     models/options_model.h models/options_model.cpp
@@ -93,6 +94,11 @@ qt_add_qml_module(syntheon_ui
         qml/components/FocusRing.qml
         qml/components/Notice.qml
         qml/components/TestTile.qml
+        qml/test/TestCard.qml
+        qml/test/LastRunCard.qml
+        qml/test/RunBar.qml
+        qml/test/OptionsSheet.qml
+        qml/test/BusyDialog.qml
         qml/running/RunSegments.qml
         qml/running/RunQueue.qml
         qml/running/LiveCard.qml

@@ -193,7 +193,7 @@ Box {
                     Layout.fillWidth: true
                     spacing: 0
                     Accessible.role: Accessible.ListItem
-                    Accessible.name: modelData.label + ", " + modelData.valueText
+                    Accessible.name: modelData.label + (modelData.technical.length > 0 ? " (" + modelData.technical + ")" : "") + ", " + modelData.valueText
                     Rectangle { visible: reading.index > 0; Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
                     RowLayout {
                         Layout.fillWidth: true
@@ -203,6 +203,16 @@ Box {
                             Layout.fillWidth: true
                             text: reading.modelData.label
                             wrapMode: Text.WordWrap
+                            Accessible.ignored: true
+                        }
+                        // The technical name, small, beside the plain one.
+                        SbText {
+                            objectName: "readingTechnical"
+                            visible: text.length > 0
+                            Layout.maximumWidth: 150
+                            text: reading.modelData.technical
+                            kind: "caption"
+                            elide: Text.ElideRight
                             Accessible.ignored: true
                         }
                         SbText {
@@ -265,7 +275,7 @@ Box {
                     Layout.fillWidth: true
                     spacing: 10
                     Accessible.role: Accessible.ListItem
-                    Accessible.name: modelData.name + ", " + word
+                    Accessible.name: modelData.name + (modelData.technical.length > 0 ? " (" + modelData.technical + ")" : "") + ", " + word
                     Icon {
                         objectName: "stepIcon"
                         Layout.preferredWidth: 12
@@ -293,6 +303,15 @@ Box {
                         wrapMode: Text.WordWrap
                         font.weight: stepRow.modelData.state === "now" ? Font.DemiBold : Font.Normal
                         color: stepRow.outcome === "waiting" || stepRow.outcome === "skipped" ? Theme.muted : Theme.ink
+                        Accessible.ignored: true
+                    }
+                    SbText {
+                        objectName: "stepTechnical"
+                        visible: text.length > 0
+                        Layout.maximumWidth: 140
+                        text: stepRow.modelData.technical
+                        kind: "caption"
+                        elide: Text.ElideRight
                         Accessible.ignored: true
                     }
                     SbText {

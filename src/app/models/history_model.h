@@ -6,6 +6,7 @@
 #include <QAbstractListModel>
 #include <QSet>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace sb {
 
@@ -23,6 +24,8 @@ class HistoryModel : public QAbstractListModel
     Q_PROPERTY(int checkedCount READ checkedCount NOTIFY checkedChanged)
     Q_PROPERTY(QString compareText READ compareText NOTIFY checkedChanged)
     Q_PROPERTY(bool canCompare READ canCompare NOTIFY checkedChanged)
+    // The newest run, for the Test page's last-run card: {uuid, date, overall, partial, status, testCount}; empty for none.
+    Q_PROPERTY(QVariantMap latest READ latest NOTIFY totalChanged)
 
 public:
     enum Role {
@@ -48,6 +51,7 @@ public:
     int totalCount() const { return m_total; }
     int checkedCount() const { return int(m_checked.size()); }
     QString compareText() const;
+    QVariantMap latest() const;
     bool canCompare() const { return m_checked.size() >= 2; }
     // The ticked runs, newest first.
     Q_INVOKABLE QStringList checkedUuids() const;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/run_controller.h"
+#include "app/models/plain_names.h"
 #include "sysinfo/hardware_text.h"
 
 #include "app/controllers/app_controller.h"
@@ -463,7 +464,10 @@ QVariantList RunController::steps() const
         const QString state = m_ended.contains(id)   ? stepState(m_ended.value(id))
                               : m_begun.contains(id) ? QStringLiteral("now")
                                                      : QStringLiteral("waiting");
-        out.append(QVariantMap{{QStringLiteral("name"), name}, {QStringLiteral("state"), state}});
+        const PlainName plain = plainMeasurementName(name);
+        out.append(QVariantMap{{QStringLiteral("name"), plain.plain},
+                               {QStringLiteral("technical"), plain.technical},
+                               {QStringLiteral("state"), state}});
     }
     return out;
 }
@@ -777,6 +781,14 @@ QObject *RunController::options()
 }
 
 // ---------------------------------------------------------------- estimate and start
+
+QString RunController::estimateDuration() const
+{
+    if (selectedCount() == 0 || runsAloneSelected())
+        return {};
+    const QString text = estimateText();  // "estimated 4 min 30 s": the one place the sum is made
+    return text.startsWith(tr("estimated ")) ? text.mid(tr("estimated ").size()) : text;
+}
 
 QString RunController::estimateText() const
 {

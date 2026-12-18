@@ -101,6 +101,22 @@ public:
         layout.blocks.append({QString(), t});
         return sb::buildDetailBlocks(layout, sb::TestResult{}, QStringLiteral("t-gpu")).first().toMap();
     }
+    // The busy-PC check on made-up readings: the processor share (and the drive's MB/s, -1 = not read)
+    // other programs use, and a clock that moves only when busySeconds() says. realBusy() goes back to the machine.
+    Q_INVOKABLE void fakeBusy(double cpuPercent, double diskMBps = -1)
+    {
+        m_busyCpu = cpuPercent;
+        m_busyDisk = diskMBps;
+        run->setBusySamplerForTest([this] { return sb::BusySample{m_busyCpu, m_busyDisk}; }, [this] { return m_busyNow; });
+    }
+    Q_INVOKABLE void busySeconds(int n)
+    {
+        for (int i = 0; i < n; ++i) {
+            m_busyNow += 1;
+            run->busyTick();
+        }
+    }
+    Q_INVOKABLE void realBusy() { run->setBusySamplerForTest(nullptr, nullptr); }
     Q_INVOKABLE void setPower(bool present, bool acOnline, double chargePct)
     {
         sb::BatteryInfo b;
@@ -169,4 +185,7 @@ public:
 
 private:
     std::vector<std::unique_ptr<sb::OptionValues>> m_values;
+
+private:
+    double m_busyCpu = 3, m_busyDisk = -1, m_busyNow = 0;
 };

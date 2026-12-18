@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/models/live_model.h"
+#include "app/models/plain_names.h"
 
 #include "app/models/detail_blocks.h"
 #include "core/units.h"
@@ -166,8 +167,11 @@ void LiveModel::addSample(const QString &key, QPointF point)
 
 void LiveModel::addReading(const LiveValue &v)
 {
+    // Plain name first, the stored one beside it (display only; the stored label is unchanged).
+    const PlainName name = plainMeasurementName(v.label);
     const QVariantMap row{{QStringLiteral("key"), v.key},
-                          {QStringLiteral("label"), v.label},
+                          {QStringLiteral("label"), name.plain},
+                          {QStringLiteral("technical"), name.technical},
                           {QStringLiteral("valueText"), valueWithUnit(v.value, v.unit)}};
     for (QVariant &r : m_readings) {
         if (r.toMap().value(QStringLiteral("key")).toString() == v.key) {

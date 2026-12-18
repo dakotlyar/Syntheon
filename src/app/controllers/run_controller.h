@@ -54,6 +54,8 @@ class RunController : public QObject
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(bool runsAloneSelected READ runsAloneSelected NOTIFY selectionChanged)
     Q_PROPERTY(QString estimateText READ estimateText NOTIFY estimateChanged)
+    // "21 min" for the picked tests (empty for none, and for a Battery run, which has no countdown).
+    Q_PROPERTY(QString estimateDuration READ estimateDuration NOTIFY estimateChanged)
     Q_PROPERTY(QString runButtonText READ runButtonText NOTIFY selectionChanged)
     Q_PROPERTY(bool canStart READ canStart NOTIFY startabilityChanged)
     Q_PROPERTY(QStringList problems READ problems NOTIFY startabilityChanged)
@@ -133,6 +135,7 @@ public:
     int selectedCount() const { return m_selection.selectedCount(); }
     bool runsAloneSelected() const { return m_selection.runsAloneSelected(); }
     QString estimateText() const;
+    QString estimateDuration() const;
     // "45 s", "4 min 30 s", "1 h 05 min" (the ETA's and the estimates' wording).
     static QString durationText(qint64 secs);
     QString runButtonText() const;

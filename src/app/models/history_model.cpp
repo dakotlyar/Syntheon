@@ -71,6 +71,23 @@ QHash<int, QByteArray> HistoryModel::roleNames() const
             {OverallRole, "overall"}, {PartialRole, "partial"},   {StatusRole, "status"},   {CheckedRole, "checked"}};
 }
 
+QVariantMap HistoryModel::latest() const
+{
+    if (!m_storage.isOpen())
+        return {};
+    RunRepository repo(m_storage.connection());
+    const auto rows = repo.listRuns(0, 1);
+    if (rows.isEmpty())
+        return {};
+    const auto &s = rows.first();
+    return {{QStringLiteral("uuid"), s.uuid.toString(QUuid::WithoutBraces)},
+            {QStringLiteral("date"), ResultsController::formatDate(s.startedAt)},
+            {QStringLiteral("overall"), overallText(s)},
+            {QStringLiteral("partial"), isPartialRun(s.status) && s.overall.has_value()},
+            {QStringLiteral("status"), ResultsController::statusLabelFor(s.status)},
+            {QStringLiteral("testCount"), int(s.testIds.size())}};
+}
+
 bool HistoryModel::canFetchMore(const QModelIndex &parent) const
 {
     return !parent.isValid() && m_fetched < m_total;

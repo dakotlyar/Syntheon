@@ -121,13 +121,15 @@ ScreenFrame {
             spacing: 10
             SbText { text: qsTr("No run in progress"); font.weight: Font.DemiBold }
             SbText {
+                objectName: "emptyText"
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Pick tests on the Run tests screen and start them. Progress, a live log and the Stop button appear here.")
+                text: qsTr("Pick tests on the Test page and start them. Progress, a live log and the Stop button appear here.")
                 kind: "small"
             }
             SbButton {
-                text: qsTr("Go to Run tests")
+                objectName: "goToTest"
+                text: qsTr("Go to the Test page")
                 onClicked: AppController.section = "run"
             }
         }
