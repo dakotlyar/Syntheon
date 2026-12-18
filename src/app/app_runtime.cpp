@@ -3,6 +3,7 @@
 
 #include "app/qml_singletons.h"
 #include "storage/legacy_migration.h"
+#include "tests/npu/models/pack_fetcher.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -76,6 +77,7 @@ AppRuntime::~AppRuntime()
     release(qml::Instance<AppController>::object, m_app.get());
     release(qml::Instance<StorageController>::object, m_storageController.get());
     release(qml::Instance<RunController>::object, m_run.get());
+    release(qml::Instance<NpuPackController>::object, &m_run->npuPack());
     release(qml::Instance<ResultsController>::object, m_results.get());
     release(qml::Instance<StartupController>::object, m_startup.get());
     release(qml::Instance<HistoryModel>::object, m_history.get());
@@ -90,6 +92,7 @@ void AppRuntime::registerQml()
     qml::Instance<AppController>::object = m_app.get();
     qml::Instance<StorageController>::object = m_storageController.get();
     qml::Instance<RunController>::object = m_run.get();
+    qml::Instance<NpuPackController>::object = &m_run->npuPack();
     qml::Instance<ResultsController>::object = m_results.get();
     qml::Instance<StartupController>::object = m_startup.get();
     qml::Instance<HistoryModel>::object = m_history.get();
@@ -147,6 +150,8 @@ void AppRuntime::start()
         if (m_begun)
             return;
         m_begun = true;
+        // Half-done NPU model downloads of an older pack, or older than a week, go (Phase 4d §3.3).
+        npu::PackFetcher::cleanStale(m_storage->dataDir(), npu::currentPackTags());
         m_app->start();
         if (m_options.smoke)
             m_run->runSmoke();

@@ -267,12 +267,10 @@ TestResult NpuRun::run()
                                                           : vendorName)
                   .arg(det.runtimeVersion.isEmpty() ? QString() : QStringLiteral(" runtime ") + det.runtimeVersion));
 
-    // §7 step 2: the model pack, before (and off) the measured run clock. The
-    // source override and cache root are read LIVE from the context. The pack's
-    // manifest is the one embedded in the app and checked against its pin
-    // (Phase 4d §2.1); a context may supply a fixture manifest (tests only).
-    // Until batch 2 moves the download in front of the run, it still happens here.
-    const QString packSource = m_ctx.npuPackSource();
+    // §7 step 2: the model pack. The download happened before the run (Phase 4d §3.3,
+    // §8.1); here the files are only checked, offline, before the measured clock. The
+    // pack's manifest is the one embedded in the app and checked against its pin
+    // (§2.1); a context may supply a fixture manifest (tests only).
     const QString cacheRoot = m_ctx.npuCacheRoot();
     // An empty cache root would make the fetcher's QDir("") write to the process
     // CWD (P-HOME leak), so refuse it up front.
@@ -293,22 +291,23 @@ TestResult NpuRun::run()
         return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
     }
 
-    report(0.0, QStringLiteral("Downloading the model pack"));
-    sb::npu::PackFetcher fetcher(*pack, packSource, cacheRoot);
-    const sb::npu::FetchResult dl = fetcher.fetch(manifestVendor, cancelFn());
-    if (!dl.ok) {
-        if (cancelled())
-            return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
-        m_ctx.log(LogLevel::Error, dl.detail.isEmpty() ? dl.message : dl.detail);
-        // A tampered/offline pack fails closed (P-NET): model_missing, never a
-        // run against an unverified model.
+    report(0.0, QStringLiteral("Checking the model pack"));
+    sb::npu::PackFetcher fetcher(*pack, {}, cacheRoot);
+    const sb::npu::PackStatus status = fetcher.check(manifestVendor, cancelFn());
+    if (cancelled())
+        return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
+    if (!status.complete) {
+        // Missing or damaged files fail closed (P-NET): model_missing, never a run against an unverified model.
+        m_ctx.log(LogLevel::Error, QStringLiteral("The NPU models are not all on this PC (%1 of their files are missing or changed)")
+                                       .arg(status.missingFiles));
         return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
     }
+    const QVector<sb::npu::ManifestModel> packModels = sb::npu::forVendor(pack->manifest, manifestVendor);
     m_packVersion = pack->manifest.pack_version;
 
     // §7 step 3: resolve the three models, then build + load the engine.
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
-        const sb::npu::ManifestModel *mm = findModel(dl.models, w);
+        const sb::npu::ManifestModel *mm = findModel(packModels, w);
         if (!mm)
             return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
         sb::npu::LoadedModel lm;
@@ -609,6 +608,12 @@ TestResult NpuTest::run(RunContext &ctx, const OptionValues &)
 ScoreBreakdown NpuTest::score(const TestResult &result) const
 {
     return sb::npu::formula_v1::score(result);
+}
+
+sb::npu::NpuVendor npuPackVendor(const SystemSnapshot &snapshot)
+{
+    const sb::npu::NpuVendor v = fakeNullVendor() ? sb::npu::NpuVendor::Intel : sb::npu::detect(snapshot).vendor;
+    return sb::npu::packFor(v) ? v : sb::npu::NpuVendor::Null;
 }
 
 } // namespace sb::tests

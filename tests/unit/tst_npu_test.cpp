@@ -9,6 +9,7 @@
 #include "tests/npu/formula_v1.h"
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/ids.h"
+#include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/workloads/workloads.h"
 
 #include <QCborMap>
@@ -186,6 +187,17 @@ bool writeServer(QTemporaryDir &fixture, bool tamper = false, QByteArray *manife
     return true;
 }
 
+// The pack download happens before the run now (Phase 4d §8.1): put the fixture pack in the cache
+// the way the app does, with the fetcher, from a file source.
+bool fetchInto(const QString &serverDir, const QString &cacheDir, const QByteArray &manifest)
+{
+    const auto pack = sb::npu::packFromBytes(QStringLiteral("intel-2"), manifest, nullptr);
+    if (!pack)
+        return false;
+    sb::npu::PackFetcher fetcher(*pack, QUrl::fromLocalFile(serverDir).toString(), cacheDir);
+    return fetcher.fetch(QStringLiteral("intel")).ok;
+}
+
 double num(const TestResult &r, const char *key)
 {
     const Metric *m = r.metric(QLatin1StringView(key));
@@ -237,9 +249,9 @@ private slots:
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
         ctx.setNpuManifestOverride(manifest);
+        fetchInto(server.path(), cache.path(), manifest);
         const TestResult r = t.run(ctx, {});
         for (const Metric &m : r.metrics)
             QVERIFY2(!m.label.isEmpty() && m.label != m.key, qPrintable(m.key + QStringLiteral(" has label '") + m.label + QLatin1Char('\'')));
@@ -296,13 +308,51 @@ private slots:
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
         // Deliberately no setNpuManifestOverride(): the embedded pinned pack applies.
         const TestResult r = t.run(ctx, {});
 
         QCOMPARE(r.status, Status::NotAvailable);
         QVERIFY2(r.statusReason.contains(QLatin1StringView("model pack")), qPrintable(r.statusReason));
+    }
+
+    // Phase 4d §8.1: run() only checks the files. A source that has them is not used, and
+    // nothing lands in the cache; a file that changed on disk counts as missing.
+    void runNeverDownloadsAndRejectsDamagedFiles()
+    {
+        qputenv("SYNTHEON_NPU_FAKE_VENDOR", "null");
+        const auto restore = qScopeGuard([] { qunsetenv("SYNTHEON_NPU_FAKE_VENDOR"); });
+
+        QTemporaryDir server;
+        QTemporaryDir cache;
+        QByteArray manifest;
+        QVERIFY(writeServer(server, false, &manifest));
+
+        NpuTest t;
+        FakeRunContext ctx;
+        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
+        ctx.setNpuCacheRoot(cache.path());
+        ctx.setNpuManifestOverride(manifest);
+        TestResult r = t.run(ctx, {});
+        QCOMPARE(r.status, Status::NotAvailable);
+        QVERIFY2(r.statusReason.contains(QLatin1StringView("model pack")), qPrintable(r.statusReason));
+        QVERIFY2(!QFileInfo::exists(cache.filePath(QStringLiteral("npu-models"))), "run() wrote to the cache");
+
+        // The same files, fetched the way the app does: the run goes through ...
+        QVERIFY(fetchInto(server.path(), cache.path(), manifest));
+        r = t.run(ctx, {});
+        QVERIFY2(r.status == Status::Ok, qPrintable(r.statusReason));
+
+        // ... until one of them is changed (same size): it fails closed.
+        QFile f(cache.filePath(QStringLiteral("npu-models/1/intel/classify/resnet50-int8/1/model.bin")));
+        QVERIFY(f.open(QIODevice::ReadWrite));
+        f.write("Z");
+        f.close();
+        FakeRunContext ctx2;
+        ctx2.setNpuCacheRoot(cache.path());
+        ctx2.setNpuManifestOverride(manifest);
+        r = t.run(ctx2, {});
+        QCOMPARE(r.status, Status::NotAvailable);
     }
 
     void noNpuIsNotAvailable()
@@ -355,9 +405,9 @@ private slots:
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
         ctx.setNpuManifestOverride(manifest);
+        fetchInto(server.path(), cache.path(), manifest);
         ctx.cancelOn(QStringLiteral("Detect · window 2 of 3"));
 
         const TestResult r = t.run(ctx, {});
@@ -382,9 +432,9 @@ private slots:
 
         NpuTest t;
         FakeRunContext ctx;
-        ctx.setNpuPackSource(QUrl::fromLocalFile(server.path() + QLatin1Char('/')).toString());
         ctx.setNpuCacheRoot(cache.path());
         ctx.setNpuManifestOverride(manifest);
+        fetchInto(server.path(), cache.path(), manifest);
         const TestResult r = t.run(ctx, {});
 
         // The SHA256 mismatch aborts the download → model_missing N/A, never a

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/busy_sources.h"
+#include "app/controllers/npu_pack_controller.h"
 #include "app/models/live_model.h"
 #include "core/busy_monitor.h"
 #include "core/orchestrator.h"
@@ -68,6 +69,8 @@ class RunController : public QObject
     Q_PROPERTY(bool probing READ probing NOTIFY probingChanged)
     // Bumps when a pick (drive, GPU) or the system information changes, so a card re-reads hardwareOf().
     Q_PROPERTY(int hardwareRevision READ hardwareRevision NOTIFY hardwareChanged)
+    // The tests waiting for the NPU model download: "This run" on the getting-ready screen.
+    Q_PROPERTY(QAbstractItemModel *prepQueue READ prepQueue CONSTANT)
     // --- the busy-PC check (design §11): Start asks through requestStart(); start() never waits ---
     // "" (no dialog), "checking", "busy", "waiting" or "gaveup".
     Q_PROPERTY(QString busyState READ busyState NOTIFY busyChanged)
@@ -161,6 +164,9 @@ public:
     QString runTitle() const;
     QString runSubtitle() const;
     QAbstractItemModel *queue();
+    QAbstractItemModel *prepQueue();
+    // The NPU model pack: the ask, the download, the Settings rows (a QML singleton of its own).
+    NpuPackController &npuPack() { return m_npuPack; }
     QAbstractItemModel *log();
     QString currentStage() const { return m_stage; }
     QString currentTestColor() const { return m_stageColor; }
@@ -210,6 +216,8 @@ public:
     // wait or ask. It records the processor load if the monitor has a reading.
     Q_INVOKABLE bool start();
     // What the Start button calls: starts at once on a quiet PC, or when the load can't be read;
+    // Before the busy check, if the NPU is picked and its models aren't on this PC, it asks (NpuPack
+    // phase "asking") and downloads first; the rest follows when that finishes. start() never does.
     // otherwise opens the busy dialog (busyState) and waits for busyWait / busyRunAnyway / busyCancel.
     Q_INVOKABLE void requestStart();
     Q_INVOKABLE void busyWait();
@@ -292,6 +300,9 @@ private:
     std::unique_ptr<ProbeContext> makeProbeContext() const;
     QStringList validationErrors() const;
     bool startRun(bool recordBusy);
+    void continueRequestStart();
+    void restoreNpuTick();
+    void onNpuPhaseChanged();
     void applyBusyOutcome(BusyGate::Outcome outcome);
     double busyNowSec() const;
     QString busyDriveMount() const;
@@ -309,6 +320,9 @@ private:
     std::unique_ptr<PowerInhibitor> m_inhibitor;
     Orchestrator m_orchestrator;
     std::unique_ptr<RunQueueModel> m_queue;
+    std::unique_ptr<RunQueueModel> m_prepQueue;
+    NpuPackController m_npuPack;
+    bool m_npuUnticked = false;   // "Run without NPU": the tick comes back when that run is over
     std::unique_ptr<LogModel> m_log;
     std::map<QString, std::unique_ptr<TestState>> m_state;
     QStringList m_previousSelection;

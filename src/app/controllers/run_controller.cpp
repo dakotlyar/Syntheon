@@ -96,6 +96,8 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
       m_inhibitor(createSystemPowerInhibitor()),
       m_orchestrator(m_registry, m_sink, *m_inhibitor, withPrivileged(std::move(config), app)),
       m_queue(std::make_unique<RunQueueModel>()),
+      m_prepQueue(std::make_unique<RunQueueModel>()),
+      m_npuPack(settings, storage, [this] { return m_app.snapshotForRun(); }),
       m_log(std::make_unique<LogModel>(5000)),
       m_live(std::make_unique<LiveModel>())
 {
@@ -106,6 +108,34 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
 
     connect(&m_selection, &SelectionModel::selectionChanged, this, &RunController::onSelectionChanged);
     connectOrchestrator();
+
+    // The NPU model download (Phase 4d §8.1): asked before the busy check, run before any test.
+    connect(&m_npuPack, &NpuPackController::phaseChanged, this, &RunController::onNpuPhaseChanged);
+    connect(&m_npuPack, &NpuPackController::downloaded, this, &RunController::continueRequestStart);
+    connect(&m_npuPack, &NpuPackController::withoutNpu, this, [this] {
+        m_npuUnticked = m_selection.isSelected(QStringLiteral("npu"));
+        if (m_npuUnticked)
+            m_selection.setSelected(QStringLiteral("npu"), false);
+        if (m_selection.selectedCount() == 0) {
+            restoreNpuTick();
+            m_startErrors = {tr("The NPU test was the only one picked. Pick another test, or download the NPU models.")};
+            emit startErrorsChanged();
+            emit startRefused(m_startErrors);
+            m_app.setSection(QStringLiteral("run"));
+            return;
+        }
+        continueRequestStart();
+    });
+    connect(&m_npuPack, &NpuPackController::dismissed, this, [this] { m_app.setSection(QStringLiteral("run")); });
+    connect(&m_npuPack, &NpuPackController::logLine, this, [this](const QString &message) {
+        LogLine line;
+        line.timestamp = QDateTime::currentDateTime();
+        line.level = LogLevel::Error;
+        line.testId = QStringLiteral("npu");
+        line.message = message;
+        m_log->append(line);
+    });
+    connect(this, &RunController::runFinished, this, [this] { restoreNpuTick(); });
 
     // The one tick a second: what a run reported since the last one, the elapsed
     // times, the ETA and the polled preconditions.
@@ -403,6 +433,7 @@ bool RunController::minimizeOnHold() const
 
 void RunController::updateRunning()
 {
+    m_npuPack.setRunning(running());
     emit runningChanged();
     emit startabilityChanged();
 }
@@ -492,6 +523,11 @@ QString RunController::runTimeText() const
     if (!run.startedAt.isValid() || !run.finishedAt.isValid())
         return {};
     return durationText(run.startedAt.secsTo(run.finishedAt));
+}
+
+QAbstractItemModel *RunController::prepQueue()
+{
+    return m_prepQueue.get();
 }
 
 QAbstractItemModel *RunController::queue()
@@ -688,6 +724,8 @@ void RunController::setOption(const QString &testId, const QString &key, const Q
 
 void RunController::toggle(const QString &testId)
 {
+    if (testId == QLatin1StringView("npu"))
+        m_npuUnticked = false;   // the user's own pick now
     m_selection.toggle(testId);
 }
 
@@ -698,6 +736,7 @@ void RunController::selectAll()
 
 void RunController::clearSelection()
 {
+    m_npuUnticked = false;
     m_selection.clear();
 }
 
@@ -910,7 +949,8 @@ QStringList RunController::problems() const
 
 bool RunController::canStart() const
 {
-    return selectedCount() > 0 && problems().isEmpty() && !probing() && !m_storageController.lockedBy(QStringLiteral("recovery"));
+    return selectedCount() > 0 && problems().isEmpty() && !probing() && !m_storageController.lockedBy(QStringLiteral("recovery"))
+           && m_npuPack.phase() == QLatin1StringView("idle");
 }
 
 void RunController::updatePreconditions()
@@ -1086,6 +1126,7 @@ void RunController::applyBusyOutcome(BusyGate::Outcome outcome)
     emit busyChanged();
     if (outcome == BusyGate::Outcome::StartNow && !startRun(true)) {
         // Refused (the reasons show in the run bar): close the dialog, stay on the page.
+        restoreNpuTick();
         m_busyGate.cancel();
         m_busyShown = {};
         emit busyChanged();
@@ -1099,6 +1140,23 @@ void RunController::requestStart()
         start();
         return;
     }
+    // An ask or a download is already open: nothing new starts under it.
+    if (m_npuPack.phase() != QLatin1StringView("idle"))
+        return;
+    // The models come first, before the busy check, so that check still measures the PC right before the tests.
+    if (m_selection.isSelected(QStringLiteral("npu")) && m_npuPack.needsModels()) {
+        if (!m_startErrors.isEmpty()) {
+            m_startErrors.clear();
+            emit startErrorsChanged();
+        }
+        m_npuPack.ask();
+        return;
+    }
+    continueRequestStart();
+}
+
+void RunController::continueRequestStart()
+{
     m_busyMonitor.setDiskRule(!busyDriveMount().isEmpty());
     if (!m_busyClock.isValid())
         m_busyClock.start();
@@ -1109,6 +1167,27 @@ void RunController::requestStart()
         m_busyTimer.start();
     }
     applyBusyOutcome(outcome);
+}
+
+void RunController::restoreNpuTick()
+{
+    if (!m_npuUnticked)
+        return;
+    m_npuUnticked = false;
+    m_selection.setSelected(QStringLiteral("npu"), true);
+}
+
+void RunController::onNpuPhaseChanged()
+{
+    emit startabilityChanged();
+    if (m_npuPack.phase() != QLatin1StringView("downloading"))
+        return;
+    // The running screen takes over while the models download; the tests wait in "This run".
+    QVector<RunQueueModel::Planned> plan;
+    for (const QString &id : m_selection.selectedIds())
+        plan.append({id, testName(id), testColor(id)});
+    m_prepQueue->setPlan(plan);
+    m_app.setSection(QStringLiteral("progress"));
 }
 
 void RunController::busyWait()
@@ -1128,6 +1207,7 @@ void RunController::busyRunAnyway()
 
 void RunController::busyCancel()
 {
+    restoreNpuTick();
     m_busyGate.cancel();
     m_busyShown = {};
     if (!m_busyWatching)

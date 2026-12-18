@@ -15,6 +15,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <optional>
@@ -30,6 +31,9 @@ struct PackPin {
 
 // The pin for a vendor, or nullptr when that vendor has no pack yet.
 const PackPin *packFor(NpuVendor vendor);
+
+// The release tags of every pack this build knows ("intel-2"): what half-done downloads are kept for.
+QStringList currentPackTags();
 
 // The embedded manifest bytes for a pin (empty if the resource is missing).
 QByteArray embeddedManifest(const PackPin &pin);

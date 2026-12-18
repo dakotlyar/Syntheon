@@ -65,6 +65,7 @@ struct PackStatus {
     int missingFiles = 0;
     qint64 totalBytes = 0;
     qint64 missingBytes = 0;
+    QStringList damagedPaths;        // check(): files that are there but fail their hash (full paths)
 };
 
 class PackFetcher
@@ -87,6 +88,10 @@ public:
     // Which of `vendor`'s files are missing or damaged. No network. `cancelled`
     // is polled while hashing; a cancel returns complete=false.
     PackStatus check(const QString &vendor, const std::function<bool()> &cancelled = {}) const;
+
+    // The same, by size alone (no hashing): fast enough for pressing Start. A file
+    // changed without changing its size is only caught by check() and by fetch().
+    PackStatus quickCheck(const QString &vendor) const;
 
     // Download and verify whatever is missing (cached files are re-hashed and
     // reused). Fail-closed.

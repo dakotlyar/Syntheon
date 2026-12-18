@@ -213,8 +213,27 @@ PackStatus PackFetcher::check(const QString &vendor, const std::function<bool()>
                 if (cancelled && cancelled())
                     return st;   // incomplete
                 good = digest == file.sha256;
+                if (!good)
+                    st.damagedPaths.append(target);
             }
             if (!good) {
+                ++st.missingFiles;
+                st.missingBytes += file.size;
+            }
+        }
+    }
+    st.complete = st.totalBytes > 0 && st.missingFiles == 0;
+    return st;
+}
+
+PackStatus PackFetcher::quickCheck(const QString &vendor) const
+{
+    PackStatus st;
+    for (const ManifestModel &model : forVendor(m_pack.manifest, vendor)) {
+        for (const ManifestFile &file : model.files) {
+            st.totalBytes += file.size;
+            const QFileInfo fi(localPath(file));
+            if (!fi.exists() || fi.size() != file.size) {
                 ++st.missingFiles;
                 st.missingBytes += file.size;
             }

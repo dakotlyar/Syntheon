@@ -29,6 +29,14 @@ const PackPin *packFor(NpuVendor vendor)
     return nullptr;
 }
 
+QStringList currentPackTags()
+{
+    QStringList tags;
+    for (const PackPin &p : kPins)
+        tags << p.tag;
+    return tags;
+}
+
 QByteArray embeddedManifest(const PackPin &pin)
 {
     QFile f(pin.manifestResource);

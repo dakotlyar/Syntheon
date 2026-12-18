@@ -10,6 +10,7 @@
 // §1.1).
 
 #include "core/itest.h"
+#include "tests/npu/ids.h"
 
 namespace sb::tests {
 
@@ -32,5 +33,9 @@ public:
 private:
     TestInfo m_info;
 };
+
+// The vendor whose model pack this PC's NPU test would use (Intel for the dev
+// hook's null engine); NpuVendor::Null when there is no NPU or no pack for it.
+sb::npu::NpuVendor npuPackVendor(const SystemSnapshot &snapshot);
 
 } // namespace sb::tests

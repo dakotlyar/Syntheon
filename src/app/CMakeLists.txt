@@ -9,6 +9,7 @@ qt_add_library(syntheon_appcore STATIC
     controllers/settings_controller.h controllers/settings_controller.cpp
     controllers/storage_controller.h controllers/storage_controller.cpp
     controllers/run_controller.h controllers/run_controller.cpp
+    controllers/npu_pack_controller.h controllers/npu_pack_controller.cpp
     controllers/results_controller.h controllers/results_controller.cpp
     controllers/compare_controller.h controllers/compare_controller.cpp
     controllers/startup_controller.h controllers/startup_controller.cpp
