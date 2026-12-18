@@ -13,6 +13,7 @@
 #include "core/busy_monitor.h"
 #include "storage/settings_store.h"
 #include "tests/common/stub_clock.h"
+#include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/gpu/client/gpu_client.h"
 
 #include <QDir>
@@ -584,6 +585,29 @@ private slots:
         QVERIFY(!QFile::exists(part.fileName()));
         QVERIFY(!QDir(dir).exists());
         QVERIFY(!pack().canRemove());
+    }
+
+    // Qualcomm's engine runs from copies in the administrator-only tree: Remove clears them with the models, and an Intel pack's Remove
+    // leaves them alone.
+    void removeAlsoClearsTheQualcommCopies()
+    {
+        startRuntime();
+        const QString copies = sb::npu::qualcommStageRoot() + QStringLiteral("/resnet50-w8a8-0123456789abcdef");
+        const auto makeCopy = [&] {
+            QVERIFY(QDir().mkpath(copies));
+            QFile f(copies + QStringLiteral("/resnet50.onnx"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("copy");
+        };
+        const auto restore = qScopeGuard([&] { QDir(sb::npu::qualcommStageRoot()).removeRecursively(); });
+        makeCopy();
+        pack().setPackForTest(m_fx.pack, sb::npu::NpuVendor::Intel);
+        pack().removeModels();
+        QVERIFY(QFileInfo::exists(copies + QStringLiteral("/resnet50.onnx")));
+        pack().setPackForTest(m_fx.pack, sb::npu::NpuVendor::Qualcomm);
+        pack().removeModels();
+        QVERIFY(!QFileInfo::exists(copies));
+        QVERIFY(pack().modelsMessage().contains(QLatin1StringView("removed")));
     }
 
     void removeNeverFollowsALink()

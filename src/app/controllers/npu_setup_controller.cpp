@@ -5,7 +5,9 @@
 #include "app/controllers/storage_controller.h"
 #include "storage/settings_store.h"
 #include "storage/storage.h"
+#include "tests/npu/detect/detect.h"
 #include "tests/npu/engine/engine.h"
+#include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/models/packs.h"
 #include "tests/npu/npu_test.h"
 #include "tests/npu/runtime/runtime_pins.h"
@@ -86,8 +88,8 @@ qint64 folderBytes(const QString &folder)
     return n;
 }
 
-QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancelled, const Pack &pack, const QString &cacheRoot,
-                  const RuntimePin &pin, const QString &runtimesParent)
+QString realCheck(NpuVendor vendor, const NpuDetect &det, const SystemSnapshot &snapshot, const CancelFn &cancelled, const Pack &pack,
+                  const QString &cacheRoot, const RuntimePin &pin, const QString &runtimesParent)
 {
     if (det.reason != NaReason::None)
         return reasonString(det.reason, {vendorName(vendor), QString(), det.problemPath});
@@ -105,10 +107,26 @@ QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancel
     }
     if (vendor == NpuVendor::Amd || vendor == NpuVendor::Null)
         return {};
+    const EngineVendor ev = vendor == NpuVendor::Intel ? EngineVendor::Intel : EngineVendor::Qualcomm;
+    return npuSetupModelCheck(vendor, det, snapshot, cancelled, pack, cacheRoot, [&](QString *error) { return makeEngine(ev, det.runtimePath, error); });
+}
+
+} // namespace
+
+QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, const SystemSnapshot &snapshot, const std::function<bool()> &cancelled,
+                           const npu::Pack &pack, const QString &cacheRoot,
+                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine)
+{
+    using namespace npu;
     const PackFetcher fetcher(pack, {}, cacheRoot);
     const QString v = vendorId(vendor);
-    if (fetcher.quickCheck(v).missingFiles > 0)
-        return {};   // no models yet: the first test compiles on the NPU, and says so if it can't
+    // Every file's SHA-256 is checked, not only its size, before an elevated engine compiles it (Phase 4d §14.3 S2): a file of the right
+    // size with other contents must not get as far as a compiler.
+    const PackStatus status = fetcher.check(v, cancelled);
+    if (cancelled && cancelled())
+        return QStringLiteral("Cancelled");
+    if (!status.complete)
+        return {};   // no models yet (or a damaged file): the first test says so; the check here is only that the runtime loads
     const QVector<ManifestModel> models = forVendor(pack.manifest, v);
     const ManifestModel *classify = nullptr;
     for (const ManifestModel &m : models)
@@ -116,24 +134,32 @@ QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancel
             classify = &m;
     if (!classify || classify->files.isEmpty())
         return {};
-    LoadedModel lm;
-    lm.name = classify->id;
-    lm.precision = classify->precision;
-    lm.path = fetcher.localPath(classify->files.first());
-    lm.dir = QFileInfo(lm.path).absolutePath();
-    const EngineVendor ev = vendor == NpuVendor::Intel ? EngineVendor::Intel : EngineVendor::Qualcomm;
+    const LoadedModel lm = loadedModelFor(fetcher, *classify);
     QString error;
-    std::unique_ptr<INpuEngine> engine = makeEngine(ev, det.runtimePath, &error);
+    std::unique_ptr<INpuEngine> engine = makeTheEngine(&error);
     if (cancelled && cancelled())
         return QStringLiteral("Cancelled");
     if (!engine)
         return error;
-    if (!engine->init(lm, &error))
+    // The Qualcomm engine opens the LLM as well as the image models, and names its compile cache from the chip and driver: it needs
+    // the same context a test run gives it (without it init() could never succeed).
+    if (vendor == NpuVendor::Qualcomm) {
+        EngineContext ec;
+        ec.deviceName = det.deviceName;
+        ec.driverVersion = npuDriverVersion(snapshot, vendor);
+        ec.cancelled = cancelled;
+        for (const ManifestModel &m : models)
+            if (const auto w = workloadFromId(QStringView{m.workload}))
+                ec.models[workloadId(*w)] = loadedModelFor(fetcher, m);
+        engine->setContext(ec);
+    }
+    if (!engine->init(lm, &error)) {
+        if (cancelled && cancelled())
+            return QStringLiteral("Cancelled");
         return error;
+    }
     return {};
 }
-
-} // namespace
 
 NpuSetupController::NpuSetupController(SettingsStore &settings, Storage &storage, StorageController &storageController, RunController &run,
                                        std::function<SystemSnapshot()> snapshot, QObject *parent)
@@ -720,7 +746,7 @@ void NpuSetupController::startWorker()
             err = backend.check(vendor, cancelled);
         } else {
             // The runtime was just installed: look again, then load it.
-            err = realCheck(vendor, npu::detect(snapshot), cancelled, pack, cache, pinCopy, backend.root);
+            err = realCheck(vendor, npu::detect(snapshot), snapshot, cancelled, pack, cache, pinCopy, backend.root);
         }
         if (cancelled()) {
             ir.ok = false;

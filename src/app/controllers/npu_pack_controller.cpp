@@ -5,6 +5,7 @@
 #include "core/fs_util.h"
 #include "storage/settings_store.h"
 #include "storage/storage.h"
+#include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/npu/npu_test.h"
 
 #include <QDir>
@@ -568,6 +569,12 @@ void NpuPackController::removeModels()
         }
     QDir().rmdir(top + QStringLiteral("/.incoming"));
     m_message = QStringLiteral("The models were removed. They download again the next time you run the NPU test.");
+    // Qualcomm's engine runs from copies of the models in the administrator-only tree (Phase 4d §14.3): they go too.
+    if (m_vendor == NpuVendor::Qualcomm) {
+        QString why;
+        if (!removeQualcommStaging(systemSecurityHost(), {}, &why))
+            m_message = QStringLiteral("The models were removed, but the copies Syntheon keeps for the NPU weren't. %1").arg(why);
+    }
     refresh();
 }
 

@@ -3,6 +3,7 @@
 
 #include "core/result.h"
 #include "tests/npu/detect/detect.h"
+#include "tests/npu/engine/engine.h"
 #include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/runtime/runtime_installer.h"
 
@@ -38,6 +39,13 @@ class StorageController;
 //               press) | "unsafe" (Windows: the runtime folder can be changed by non-administrators, so it isn't
 //               loaded from; the person deletes it as an administrator, then installs) | "driver" | "access"
 //               (Linux: what the OS needs first).
+// The part of the setup's last step that needs the models (Phase 4d §14.3): every model file is checked against its pin (the full SHA-256,
+// not only the size), then the engine, made by `makeTheEngine`, is started on the pack. A Qualcomm engine is first given what a test run
+// gives it (the chip, the driver, all three models) or it could never start. "" if all is well or there are no models yet, else why not.
+QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, const SystemSnapshot &snapshot, const std::function<bool()> &cancelled,
+                           const npu::Pack &pack, const QString &cacheRoot,
+                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine);
+
 class NpuSetupController : public QObject
 {
     Q_OBJECT
