@@ -9,6 +9,7 @@
 #include <QByteArray>
 #include <QString>
 #include <functional>
+#include <map>
 #include <memory>
 
 #include <cstdint>
@@ -55,6 +56,19 @@ struct Inference {
     double ttftSeconds = 0.0;
 };
 
+// What the test knows that an engine may need and `init()` doesn't carry (Phase 4d §5). Every field has a harmless
+// default; the Intel, AMD and null engines ignore it (setContext() does nothing by default).
+struct EngineContext {
+    QString deviceName;           // the NPU's name from the snapshot ("Snapdragon(R) X Elite - X1E78100 - ... NPU")
+    QString driverVersion;        // the NPU driver's version, "" if unknown
+    // All three models, by workload id ("classify", "detect", "llm"): the Qualcomm worker opens the LLM at init, so the
+    // test can be N/A before any image window runs.
+    std::map<QString, LoadedModel> models;
+    // Dev-hooks builds only (SYNTHEON_NPU_LLM_BASIS=decode): count the LLM rate as decode-only (§13.8). Always false in
+    // a release build.
+    bool decodeBasis = false;
+};
+
 class INpuEngine {
 public:
     virtual ~INpuEngine() = default;
@@ -71,6 +85,15 @@ public:
     virtual bool runWindow(const QString &workload, const LoadedModel &model,
                            Inference &out, QString *error,
                            const std::function<bool()> &cancelled = {}) = 0;
+
+    // Optional, called before init(). Default: nothing.
+    virtual void setContext(const EngineContext &) {}
+    // After a failed init(): non-empty means the NPU test can't run on this PC at all, and is the user's text for the
+    // N/A (not "the runtime failed to load"). Default: "".
+    virtual QString notAvailableReason() const { return {}; }
+    // The basis of this engine's llm.tps: "decode" when prompt processing is left out (Qualcomm, and Intel's dev-hooks
+    // calibration mode), "" for Intel's window rate, which is what every stored Intel result is (§13.8.2).
+    virtual QString llmRateBasis() const { return {}; }
 };
 
 // Build the engine for the detected vendor's runtime. Returns null if there is

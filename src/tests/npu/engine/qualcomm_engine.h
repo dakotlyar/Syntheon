@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// The Qualcomm NPU engine in the app (Phase 4d §5.1): an INpuEngine that runs the work in syntheon-npu-worker, a child
+// process, over the line protocol in worker/protocol.h. The worker keeps the NPU driver's stdout noise away from the
+// app and a crash in a vendor DLL (0xC0000409 was seen on Gen 6) from taking Syntheon down: the app sees the exit code
+// and reports "The Qualcomm runtime stopped unexpectedly (0xC0000409)".
+//
+// Compiled on every platform so it is tested everywhere against a fake worker; makeEngine(Qualcomm) only builds a real
+// one on Windows on ARM64.
+
+#include "tests/npu/engine/engine.h"
+#include "tests/npu/runtime/runtime_security.h"
+
+#include <QProcessEnvironment>
+#include <QString>
+#include <QStringList>
+
+#include <memory>
+
+namespace sb::npu {
+
+struct QualcommEngineConfig {
+    QString workerPath;          // syntheon-npu-worker(.exe), next to the app
+    QStringList workerArguments; // none in the product (tests: the fake worker's mode)
+    QString runtimeDir;          // the pinned runtime's engine folder (<install>/qnn)
+    QString geniexDir;           // <install>/geniex/lib
+    QString root;                // the per-machine folders' base (tests); "" = the real one
+    SecurityHost *security = nullptr;   // Windows: who may write the cache folders (null = no permission model)
+    // The pinned runtime's digest for the cache key (qualcommRuntimeDigest). Empty fails closed: a key that doesn't say which
+    // runtime compiled the cache would let a changed runtime reuse it.
+    QString runtimeDigest;
+    QProcessEnvironment environment;    // the worker's environment (tests add to it); product: workerEnvironment()
+    // A Windows token check can't be run in a test; the fake worker doesn't make it either.
+    int initTimeoutMs = 120000;
+    int windowSlackMs = 240000;  // on top of a window's own length: first load, compile (60 s worst case), known answer
+    int stopGraceMs = 2000;      // after Stop, before the worker is killed
+};
+
+std::unique_ptr<INpuEngine> makeQualcommEngine(const QualcommEngineConfig &config);
+
+// Where the worker is, next to the app ("" if it isn't).
+QString qualcommWorkerPath();
+// The worker's environment: what Windows needs to start a process and nothing else, and PATH is System32 only, so no
+// folder of ours, the runtime's or the user's is ever searched for a library by name.
+QProcessEnvironment qualcommWorkerEnvironment();
+
+// What the person is told when the worker ends without answering. exitCode as QProcess reports it; `crashed` if Qt
+// says it crashed. A Windows crash code (0xC0000409) is shown in hex.
+QString qualcommWorkerExitText(int exitCode, bool crashed);
+
+} // namespace sb::npu

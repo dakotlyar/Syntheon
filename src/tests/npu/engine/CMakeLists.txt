@@ -11,9 +11,9 @@ target_sources(syntheon_test_npu PRIVATE
     engine_amd.cpp           # AMD Ryzen AI / Vitis AI EP (always; OS-guarded inside)
     genai_runtime.h genai_runtime.cpp  # the GenAI "second runtime" probe (SDK-free, tested)
     genai_c_api.h            # the GenAI C-API resolve surface (header-only, SDK-free)
+    # Qualcomm (Phase 4d §5): the engine in the app that drives syntheon-npu-worker over a line protocol, and the
+    # compile cache's key, folder and pruning. Compiled everywhere and tested against a fake worker; makeEngine()
+    # only builds the real one on Windows on ARM64.
+    qualcomm_engine.h qualcomm_engine.cpp
+    qualcomm_cache.h qualcomm_cache.cpp
 )
-if(WIN32)
-    target_sources(syntheon_test_npu PRIVATE
-        engine_qnn.cpp       # Qualcomm QNN — Windows only; the ARM64 body is #if-ed out on x64
-    )
-endif()

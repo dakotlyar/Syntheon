@@ -50,7 +50,8 @@ std::mt19937::result_type seedFor()
 std::unique_ptr<INpuEngine> makeOpenVinoEngine(const QString &runtimePath);
 std::unique_ptr<INpuEngine> makeRyzenAiEngine(const QString &runtimePath);
 #if defined(SYNTHEON_NPU_QNN_AVAILABLE)
-std::unique_ptr<INpuEngine> makeQnnEngine(const QString &runtimePath);
+// Phase 4d: the Qualcomm engine runs in syntheon-npu-worker (qualcomm_engine.cpp).
+std::unique_ptr<INpuEngine> makeQualcommEngineForRuntime(const QString &runtimePath, QString *error);
 #endif
 
 namespace {
@@ -61,6 +62,9 @@ class NullEngine final : public INpuEngine
 public:
     QString backendName() const override { return QStringLiteral("null"); }
     QString runtimeVersion() const override { return QStringLiteral("null"); }
+    // The null engine only carries the decode basis so a test can see it stored (Phase 4d §13.8.2): its numbers are the same.
+    void setContext(const EngineContext &context) override { m_decodeBasis = context.decodeBasis; }
+    QString llmRateBasis() const override { return m_decodeBasis ? QStringLiteral("decode") : QString(); }
 
     bool init(const LoadedModel &model, QString *) override
     {
@@ -109,6 +113,7 @@ private:
 
     LoadedModel m_model;
     std::mt19937 m_rng{kNullSeed};
+    bool m_decodeBasis = false;
 };
 
 } // namespace
@@ -141,7 +146,7 @@ std::unique_ptr<INpuEngine> makeEngine(EngineVendor vendor, const QString &runti
 #if defined(SYNTHEON_NPU_QNN_AVAILABLE)
         if (runtimePath.isEmpty())
             return fail(QStringLiteral("no QNN runtime path resolved for the Qualcomm NPU"));
-        return makeQnnEngine(runtimePath);
+        return makeQualcommEngineForRuntime(runtimePath, error);
 #else
         return fail(QStringLiteral("Qualcomm QNN runs only on Windows on ARM64"));
 #endif

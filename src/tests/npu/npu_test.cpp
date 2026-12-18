@@ -96,8 +96,16 @@ bool fakeNullVendor()
 {
     return qEnvironmentVariable("SYNTHEON_NPU_FAKE_VENDOR") == QLatin1StringView("null");
 }
+// Dev hook (Phase 4d §13.8): SYNTHEON_NPU_LLM_BASIS=decode runs the LLM workload in the decode-only calibration mode that
+// measures the Intel decode anchor. A developer build's only; compiled out of every release build. Anything else (or
+// nothing) is the normal path.
+bool llmBasisDecode()
+{
+    return qEnvironmentVariable("SYNTHEON_NPU_LLM_BASIS") == QLatin1StringView("decode");
+}
 #else
 bool fakeNullVendor() { return false; }
+bool llmBasisDecode() { return false; }
 #endif
 
 double cvPercent(const std::array<double, 3> &v)
@@ -193,6 +201,7 @@ private:
     QString m_packVersion;
     QString m_engineBackend;
     QString m_runtimeVersion;
+    QString m_llmRateBasis;   // "decode" when the engine counts the LLM rate without prompt processing, "" for the window rate
     sb::npu::NpuVendor m_vendor = sb::npu::NpuVendor::Null;
 };
 
@@ -233,6 +242,10 @@ void NpuRun::finish(sb::npu::NpuDetect det, TestResult &r)
         str(sb::npu::kRuntimeNote, QStringLiteral("Runtime note"),
             QStringLiteral("%1: scores were set with %2 and may differ").arg(m_runtimeVersion, pin->version));
     str(sb::npu::kModelsPackVersion, QStringLiteral("Model pack"), m_packVersion);
+    // Only a decode-basis run says so. An Intel run doesn't write the metric at all, so what is stored for it is exactly what
+    // it was before the decode anchor existed (§13.8.2).
+    if (!m_llmRateBasis.isEmpty())
+        str(sb::npu::kLlmRateBasis, QStringLiteral("LLM rate basis"), m_llmRateBasis);
     r.metrics.append({sb::npu::kStabilitySpread, {}, QStringLiteral("Worst window CV"), m_worstSpread, QStringLiteral("%"),
                       Direction::Neutral, false});
     // §3.5: the power source metric + on-battery warning, as CPU/RAM do.
@@ -246,7 +259,7 @@ void NpuRun::finish(sb::npu::NpuDetect det, TestResult &r)
 TestResult NpuRun::run()
 {
     const sb::npu::NpuDetect det = resolveDetect();
-    // AMD/Qualcomm have no working engine yet: refuse before the model-pack
+    // AMD has no working engine yet (4e): refuse before the model-pack
     // download rather than fail in init() afterwards (same rule as probe()).
     if (sb::npu::engineNotYetSupported(det.vendor)
         && (det.reason == sb::npu::NaReason::None || det.reason == sb::npu::NaReason::RuntimeMissing))
@@ -361,12 +374,28 @@ TestResult NpuRun::run()
         return TestResult::notAvailable(
             sb::npu::reasonString(sb::npu::NaReason::RuntimeLoadFailed, {vendorName, engineError}));
 
+    // What the engine may need beyond `init()`'s one model (Phase 4d §5): the NPU's name and driver, all three models, and
+    // the developer-build decode mode. The Intel, AMD and null engines ignore the first two.
+    {
+        sb::npu::EngineContext ec;
+        ec.deviceName = det.deviceName;
+        ec.driverVersion = sb::npu::npuDriverVersion(m_ctx.system(), det.vendor);
+        for (sb::npu::Workload w : sb::npu::kWorkloads)
+            ec.models[sb::npu::workloadId(w)] = m_loaded[w];
+        ec.decodeBasis = llmBasisDecode();
+        engine->setContext(ec);
+    }
+
     // Load the engine (a no-op for the null engine; the real engines dlopen the
     // runtime and compile the classify model here). Any failure maps to the
     // RuntimeLoadFailed taxonomy reason. The engine runs one model at a time;
     // the real-vendor engines re-load per workload in 4c-5 validation.
     step(QStringLiteral("Loading the engine"));
     if (!engine->init(m_loaded[sb::npu::Workload::Classify], &engineError)) {
+        // An engine can say the NPU test can't run here at all (the Qualcomm NPU can't be opened from this session):
+        // that is the N/A, in the engine's own words, not "the runtime failed to load".
+        if (const QString na = engine->notAvailableReason(); !na.isEmpty())
+            return TestResult::notAvailable(na);
         return TestResult::notAvailable(
             sb::npu::reasonString(sb::npu::NaReason::RuntimeLoadFailed, {vendorName, engineError}));
     }
@@ -386,6 +415,12 @@ TestResult NpuRun::run()
         QString err;
         if (!engine->runWindow(sb::npu::workloadId(sb::npu::Workload::Classify),
                                m_loaded[sb::npu::Workload::Classify], warm, &err, cancelFn())) {
+            // The first window is the classify model's first use, where a known-answer check runs (Phase 4d §5.3). Wrong
+            // answers aren't "the runtime didn't load": they are an Error, and never a score.
+            if (err.startsWith(QLatin1String("The NPU gave a wrong answer"))) {
+                m_ctx.log(LogLevel::Error, err);
+                return TestResult::withStatus(Status::Error, err);
+            }
             return TestResult::notAvailable(
                 sb::npu::reasonString(sb::npu::NaReason::RuntimeLoadFailed, {vendorName, err}));
         }
@@ -438,6 +473,7 @@ TestResult NpuRun::run()
     // and the Runtime row should show it once present ("OpenVINO <desc> · GenAI"
     // — the C ABI has no GenAI version getter, so no number is appended).
     m_runtimeVersion = engine->runtimeVersion();
+    m_llmRateBasis = engine->llmRateBasis();
     finish(det, r);
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString id = sb::npu::workloadId(w);

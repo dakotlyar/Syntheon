@@ -52,6 +52,7 @@ syntheon_add_unit_test(tst_pack_fetcher SOURCES tst_pack_fetcher.cpp LIBS synthe
 syntheon_add_unit_test(tst_npu_runtime SOURCES tst_npu_runtime.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_engine SOURCES tst_npu_engine.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_test SOURCES tst_npu_test.cpp LIBS syntheon_test_npu)
+syntheon_add_unit_test(tst_npu_qualcomm SOURCES tst_npu_qualcomm.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_detail SOURCES tst_npu_detail.cpp LIBS syntheon_test_npu)
 # These keep threads busy on (up to) every CPU; alone, so a parallel ctest -j
 # doesn't starve the timing-sensitive engine tests' coordinator
@@ -132,6 +133,17 @@ target_compile_definitions(tst_run_controller PRIVATE SB_FAKE_GPUWORKER="$<TARGE
 syntheon_add_unit_test(tst_npu_pack_controller SOURCES tst_npu_pack_controller.cpp pack_test_support.h LIBS syntheon_appcore Qt6::Network)
 add_dependencies(tst_npu_pack_controller fake-gpuworker)
 target_compile_definitions(tst_npu_pack_controller PRIVATE SB_FAKE_GPUWORKER="$<TARGET_FILE:fake-gpuworker>")
+# The Qualcomm engine against a fake worker (the line protocol, noise, a cut line, a crash, Stop, the cache's folder checks).
+add_executable(fake-npuworker fake_npuworker.cpp
+    "${PROJECT_SOURCE_DIR}/src/tests/npu/worker/protocol.h" "${PROJECT_SOURCE_DIR}/src/tests/npu/worker/protocol.cpp")
+target_include_directories(fake-npuworker PRIVATE "${PROJECT_SOURCE_DIR}/src")
+find_package(Threads REQUIRED)
+target_link_libraries(fake-npuworker PRIVATE Threads::Threads)
+set_target_properties(fake-npuworker PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test-tools")
+syntheon_add_unit_test(tst_npu_qualcomm_engine SOURCES tst_npu_qualcomm_engine.cpp LIBS syntheon_test_npu)
+add_dependencies(tst_npu_qualcomm_engine fake-npuworker)
+target_compile_definitions(tst_npu_qualcomm_engine PRIVATE SB_FAKE_NPUWORKER="$<TARGET_FILE:fake-npuworker>")
 syntheon_add_unit_test(tst_npu_setup_controller SOURCES tst_npu_setup_controller.cpp LIBS syntheon_appcore)
 add_dependencies(tst_npu_setup_controller fake-gpuworker)
 target_compile_definitions(tst_npu_setup_controller PRIVATE SB_FAKE_GPUWORKER="$<TARGET_FILE:fake-gpuworker>")

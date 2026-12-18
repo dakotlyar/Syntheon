@@ -387,8 +387,59 @@ private slots:
         QCOMPARE(r.status, Status::NotAvailable);
         QVERIFY2(r.statusReason.contains(QLatin1StringView("aren't supported yet")), qPrintable(r.statusReason));
         QVERIFY(QDir(cache.path()).isEmpty());
-        QVERIFY(sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Qualcomm));
+        // Only AMD is still waiting for its engine: Qualcomm's is Phase 4d's, Intel's is 4c's.
+        QVERIFY(sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Amd));
+        QVERIFY(!sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Qualcomm));
         QVERIFY(!sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Intel));
+    }
+
+    // Phase 4d §13.8: the calibration mode of a developer build. Without the variable a run writes no llm.rate_basis at all (what
+    // every stored Intel result is); with it the run says "decode", and the score has no LLM part until the anchor is set.
+    void decodeBasisHookIsOnlyForTheCalibrationMode()
+    {
+        qputenv("SYNTHEON_NPU_FAKE_VENDOR", "null");
+        qputenv("SYNTHEON_NPU_FAKE_SEED", "42");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SYNTHEON_NPU_FAKE_VENDOR");
+            qunsetenv("SYNTHEON_NPU_FAKE_SEED");
+            qunsetenv("SYNTHEON_NPU_LLM_BASIS");
+        });
+        QTemporaryDir server;
+        QTemporaryDir cache;
+        QByteArray manifest;
+        QVERIFY(writeServer(server, false, &manifest));
+        fetchInto(server.path(), cache.path(), manifest);
+
+        const auto run = [&]() {
+            NpuTest t;
+            FakeRunContext ctx;
+            ctx.setNpuCacheRoot(cache.path());
+            ctx.setNpuManifestOverride(manifest);
+            const TestResult r = t.run(ctx, {});
+            return std::make_pair(r, t.score(r));
+        };
+
+        const auto [normal, normalScore] = run();
+        QVERIFY2(normal.status == Status::Ok, qPrintable(normal.statusReason));
+        QVERIFY(!normal.metric(sb::npu::kLlmRateBasis));   // absent, not "window"
+        QVERIFY(normalScore.total);
+
+        qputenv("SYNTHEON_NPU_LLM_BASIS", "decode");
+        const auto [decode, decodeScore] = run();
+        QVERIFY2(decode.status == Status::Ok, qPrintable(decode.statusReason));
+        const Metric *basis = decode.metric(sb::npu::kLlmRateBasis);
+        QVERIFY(basis && !basis->isNumeric());
+        QCOMPARE(std::get<QString>(basis->value), QStringLiteral("decode"));
+        QVERIFY(decode.metric(QStringLiteral("llm.tps")));   // the rate is still measured and shown
+        QVERIFY(!decodeScore.total);                          // the decode anchor isn't set yet
+        QVERIFY(!decodeScore.subScores.contains(QStringLiteral("llm")));
+        QVERIFY(decodeScore.subScores.contains(QStringLiteral("classify")));
+
+        // Any other value is the normal path.
+        qputenv("SYNTHEON_NPU_LLM_BASIS", "window");
+        QVERIFY(!run().first.metric(sb::npu::kLlmRateBasis));
+        qputenv("SYNTHEON_NPU_LLM_BASIS", "DECODE");
+        QVERIFY(!run().first.metric(sb::npu::kLlmRateBasis));
     }
 
     void cancelMidRun()

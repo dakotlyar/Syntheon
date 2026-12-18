@@ -178,7 +178,12 @@ QString reasonString(NaReason r, const QStringList &args)
 
 bool engineNotYetSupported(NpuVendor vendor)
 {
-    return vendor == NpuVendor::Amd || vendor == NpuVendor::Qualcomm;
+    return vendor == NpuVendor::Amd;   // Intel's engine is 4c's, Qualcomm's is 4d's; AMD's is 4e
+}
+
+QString npuDriverVersion(const SystemSnapshot &snapshot, NpuVendor vendor)
+{
+    return firstOf(snapshot.data.value(QStringLiteral("npus")).toArray(), vendor).value(QStringLiteral("driver_version")).toString();
 }
 
 QString engineNotYetSupportedText(NpuVendor vendor)

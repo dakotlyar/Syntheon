@@ -40,9 +40,8 @@ QString reasonKey(NaReason);
 // RuntimeLoadFailed takes %1 (vendor) + %3 (error).
 QString reasonString(NaReason, const QStringList &args = {});
 
-// AMD and Qualcomm have detection but no working inference engine yet (their
-// engines fail "deferred to §16"). Until they do, the test is N/A for them
-// before any model download. Not a taxonomy reason: a plain user string.
+// AMD has detection but no working inference engine yet (4e). Until it does, the test is N/A for it
+// before any model download. Qualcomm's engine is built (Phase 4d §5). Not a taxonomy reason: a plain user string.
 bool engineNotYetSupported(NpuVendor vendor);
 QString engineNotYetSupportedText(NpuVendor vendor);
 
@@ -80,5 +79,9 @@ bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *d
 NaReason probeHost(NpuVendor vendor, const QString &root);
 
 NpuDetect probeRuntime(const SystemSnapshot &snapshot, NpuVendor vendor, const QJsonObject &npu, const QString &root);
+
+// The first NPU of `vendor` in the snapshot: its `driver_version` ("" if none or unknown). The Qualcomm compile cache's key
+// includes it, so a driver update gets a fresh cache (§5.2).
+QString npuDriverVersion(const SystemSnapshot &snapshot, NpuVendor vendor);
 
 } // namespace sb::npu

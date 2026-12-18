@@ -32,9 +32,15 @@
 #include "tests/npu/engine/engine_dlopen.h"
 #include "tests/npu/engine/genai_runtime.h"
 #include "tests/npu/engine/genai_c_api.h"
+#if defined(SYNTHEON_DEV_HOOKS)
+#include "tests/npu/workloads/decode_rate.h"
+#endif
 
 #include <QDir>
 #include <QFileInfo>
+#if defined(SYNTHEON_DEV_HOOKS)
+#include <QLoggingCategory>
+#endif
 
 #include <chrono>
 #include <cmath>
@@ -45,8 +51,13 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace sb::npu {
+
+#if defined(SYNTHEON_DEV_HOOKS)
+Q_LOGGING_CATEGORY(lcOpenVinoDecode, "syntheon.npu.openvino.decode")
+#endif
 
 namespace {
 
@@ -179,6 +190,11 @@ public:
     ~OpenVinoEngine() override { unload(); }   // release ov handles before the Library dtors dlclose
 
     QString backendName() const override { return QStringLiteral("openvino-npu"); }
+#if defined(SYNTHEON_DEV_HOOKS)
+    // Phase 4d §13.8: the decode-basis calibration mode of a developer build. Without it nothing here differs.
+    void setContext(const EngineContext &context) override { m_decodeBasis = context.decodeBasis; }
+    QString llmRateBasis() const override { return m_decodeBasis ? QStringLiteral("decode") : QString(); }
+#endif
     // The resolved runtime version: the OpenVINO (core) description — and, once
     // the LLM workload has lazily loaded it, the GenAI marker appended, so the
     // Detail page's Runtime row shows both ("OpenVINO <desc> · GenAI"). The
@@ -720,6 +736,10 @@ private:
             return failWith(QStringLiteral("LLM runtime missing: failed to load %1: %2").arg(capiPath, loadError), error);
         if (!resolveGenAiCApi(*genaic, &m_genAiApi, error))
             return false;   // names the first missing symbol
+#if defined(SYNTHEON_DEV_HOOKS)
+        if (m_decodeBasis && !resolveGenAiDecodeApi(*genaic, &m_genAiApi, error))
+            return false;
+#endif
         m_genAi = std::move(genaic);
         // No C version getter exists (ov::genai::get_version() is C++-only) —
         // the marker stands for the GenAI line; the core version carries the
@@ -766,6 +786,13 @@ private:
             m_genAiApi.configFree(cfg);
             return failWith(QStringLiteral("failed to set the LLM max_new_tokens"), error);
         }
+#if defined(SYNTHEON_DEV_HOOKS)
+        // Decode basis (§13.8.1): the model must not stop at its own end-of-sequence, so every uncut call is 256 tokens.
+        if (m_decodeBasis && m_genAiApi.configSetIgnoreEos(cfg, true) != kOk) {
+            m_genAiApi.configFree(cfg);
+            return failWith(QStringLiteral("failed to set the LLM ignore_eos"), error);
+        }
+#endif
         if (m_llmConfig)
             m_genAiApi.configFree(m_llmConfig);
         m_llmConfig = cfg;
@@ -854,6 +881,10 @@ private:
     // workloads.cpp is unchanged.
     bool runLlmWindow(Inference &out, QString *error, const std::function<bool()> &cancelled)
     {
+#if defined(SYNTHEON_DEV_HOOKS)
+        if (m_decodeBasis)
+            return runLlmWindowDecode(out, error, cancelled);
+#endif
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(int(kWindowSeconds * 1000.0));
         LlmControl ctl;
         ctl.deadlineNs =
@@ -930,6 +961,95 @@ private:
             : 0;
         return true;
     }
+
+#if defined(SYNTHEON_DEV_HOOKS)
+    // The decode-basis calibration window (Phase 4d §13.8.1), a developer build's SYNTHEON_NPU_LLM_BASIS=decode only. The
+    // same loop as above (calls back to back, the streamer cuts the call running at the 5 s deadline), but counted the
+    // way the Qualcomm worker counts: per call (tokens - 1) over (generate duration - time to first token), through
+    // workloads::decodeRate(). EOS is ignored and a call is 256 tokens, so an uncut call that isn't 256 is an Error. Each
+    // call is logged (tokens, input tokens, TTFT, duration, TPOT, why it ended) for the calibration session to read back;
+    // TPOT x (tokens - 1) is only a cross-check, not the rate.
+    bool runLlmWindowDecode(Inference &out, QString *error, const std::function<bool()> &cancelled)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(int(kWindowSeconds * 1000.0));
+        LlmControl ctl;
+        ctl.deadlineNs =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch()).count();
+        ctl.pollCancelled = &OpenVinoEngine::cancelThunk;
+        ctl.cancelledUser = this;
+        m_pendingCancelled = cancelled;
+
+        std::vector<workloads::DecodeCall> calls;
+        double firstTtftMs = 0.0;
+        bool haveTtft = false;
+        const auto done = [&]() {
+            m_pendingCancelled = {};
+            const workloads::DecodeSum sum = workloads::decodeRate(calls);
+            out.units = sum.tokens;
+            out.seconds = sum.seconds;
+            out.ttftSeconds = haveTtft ? firstTtftMs / 1000.0 : 0.0;
+            out.valid = sum.tokens >= kLlmMinNewTokens ? 1 : 0;
+            return true;
+        };
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (cancelled && cancelled())
+                break;
+            ctl.stopped = 0;
+            GenAiStreamer streamer{ &llmStreamerThunk, &ctl };
+            ov_genai_decoded_results *results = nullptr;
+            if (m_genAiApi.pipelineGenerate(m_llm, kLlmPrompt, m_llmConfig, &streamer, &results) != kOk) {
+                m_pendingCancelled = {};
+                if (ctl.stopped == 2 || (cancelled && cancelled()))
+                    break;
+                return failWith(QStringLiteral("LLM generation failed"), error);
+            }
+            ov_genai_perf_metrics *m = nullptr;
+            if (!results || m_genAiApi.resultsGetPerfMetrics(results, &m) != kOk) {
+                if (results)
+                    m_genAiApi.resultsFree(results);
+                m_pendingCancelled = {};
+                if (ctl.stopped == 2 || (cancelled && cancelled()))
+                    break;
+                return failWith(QStringLiteral("failed to read LLM perf metrics"), error);
+            }
+            std::size_t tokens = 0, inputTokens = 0;
+            float genMs = 0.0f, ttftMs = 0.0f, tpotMs = 0.0f, sd = 0.0f;
+            const bool read = m_genAiApi.perfNumGenerationTokens(m, &tokens) == kOk
+                && m_genAiApi.perfNumInputTokens(m, &inputTokens) == kOk && m_genAiApi.perfGenerateDuration(m, &genMs, &sd) == kOk
+                && m_genAiApi.perfTtft(m, &ttftMs, &sd) == kOk && m_genAiApi.perfTpot(m, &tpotMs, &sd) == kOk;
+            m_genAiApi.perfMetricsFree(m);
+            m_genAiApi.resultsFree(results);
+            if (!read) {
+                m_pendingCancelled = {};
+                return failWith(QStringLiteral("failed to read the LLM perf metrics"), error);
+            }
+            const char *why = ctl.stopped == 1 ? "deadline" : ctl.stopped == 2 ? "cancel" : "length";
+            const double tpotCheckMs = double(tpotMs) * double(tokens > 0 ? tokens - 1 : 0);
+            qCInfo(lcOpenVinoDecode).noquote()
+                << QStringLiteral("decode call: tokens=%1 input_tokens=%2 ttft_ms=%3 duration_ms=%4 tpot_ms=%5 tpot_decode_ms=%6 "
+                                  "decode_ms=%7 stop=%8")
+                       .arg(tokens).arg(inputTokens).arg(double(ttftMs), 0, 'f', 3).arg(double(genMs), 0, 'f', 3)
+                       .arg(double(tpotMs), 0, 'f', 4).arg(tpotCheckMs, 0, 'f', 3).arg(double(genMs) - double(ttftMs), 0, 'f', 3)
+                       .arg(QLatin1String(why));
+            if (inputTokens != 20) {
+                m_pendingCancelled = {};
+                return failWith(QStringLiteral("the LLM prompt was %1 tokens, not 20").arg(inputTokens), error);
+            }
+            if (ctl.stopped == 0 && tokens != std::size_t(kLlmMaxNewTokens)) {
+                m_pendingCancelled = {};
+                return failWith(QStringLiteral("the LLM stopped early (%1 tokens)").arg(tokens), error);
+            }
+            if (!haveTtft) {
+                firstTtftMs = double(ttftMs);
+                haveTtft = true;
+            }
+            calls.push_back({std::int64_t(tokens), double(ttftMs), double(genMs)});
+            if (ctl.stopped == 2)
+                break;
+        }
+        return done();
+    }
+#endif
 
     // failWith() stamps the error and returns false; failLoad() first unwinds the
     // runtime handles (the init path). Nothing here throws.
@@ -1023,6 +1143,9 @@ private:
     ov_compiled_model *m_compiled = nullptr;
     ov_infer_request *m_request = nullptr;
     bool m_ready = false;
+#if defined(SYNTHEON_DEV_HOOKS)
+    bool m_decodeBasis = false;   // §13.8: set through setContext(), developer builds only
+#endif
 };
 
 } // namespace

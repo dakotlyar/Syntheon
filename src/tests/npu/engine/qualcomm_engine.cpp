@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "tests/npu/engine/qualcomm_engine.h"
+
+#include "tests/npu/detect/detect.h"
+#include "tests/npu/engine/qualcomm_cache.h"
+#include "tests/npu/runtime/runtime_pins.h"
+#include "tests/npu/worker/cache_rules.h"
+#include "tests/npu/worker/protocol.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QLoggingCategory>
+#include <QProcess>
+
+#include <map>
+#include <string>
+
+namespace sb::npu {
+
+Q_LOGGING_CATEGORY(lcQualcomm, "syntheon.npu.qualcomm")
+
+namespace {
+
+namespace w = sb::npu::worker;
+
+QString fromStd(const std::string &s) { return QString::fromUtf8(s.data(), qsizetype(s.size())); }
+std::string toStd(const QString &s) { return s.toStdString(); }
+std::string nativePath(const QString &p) { return toStd(QDir::toNativeSeparators(p)); }
+
+class QualcommEngine final : public INpuEngine
+{
+public:
+    explicit QualcommEngine(QualcommEngineConfig c) : m_c(std::move(c)) {}
+    ~QualcommEngine() override { shutdown(); }
+
+    QString backendName() const override { return QStringLiteral("qualcomm-npu"); }
+    QString runtimeVersion() const override { return m_version; }
+    QString llmRateBasis() const override { return QStringLiteral("decode"); }
+    QString notAvailableReason() const override { return m_notAvailable; }
+    void setContext(const EngineContext &context) override { m_context = context; }
+
+    bool init(const LoadedModel &, QString *error) override
+    {
+        shutdown();
+        m_notAvailable.clear();
+        const auto llm = m_context.models.find(QStringLiteral("llm"));
+        const auto classify = m_context.models.find(QStringLiteral("classify"));
+        const auto detect = m_context.models.find(QStringLiteral("detect"));
+        if (llm == m_context.models.end() || classify == m_context.models.end() || detect == m_context.models.end())
+            return fail(QStringLiteral("the Qualcomm engine wasn't given its three models"), error);
+
+        // This chip's generation. An unknown Snapdragon is "isn't supported yet", never a guess.
+        const int arch = worker::hexagonArchForSoc(toStd(m_context.deviceName));
+        if (arch < 0) {
+            m_notAvailable = QStringLiteral("This Snapdragon isn't supported yet.");
+            return fail(m_notAvailable, error);
+        }
+        m_arch = arch;
+
+        if (m_c.runtimeDigest.isEmpty())
+            return fail(QStringLiteral("the Qualcomm runtime's files aren't listed, so its compile cache can't be named"), error);
+
+        // The compile cache folder: administrator-only on Windows, made and verified before anything is written to it.
+        QString why;
+        if (!prepareQualcommCacheFolder(m_c.security, m_c.root, &why))
+            return fail(why, error);
+
+        // Each model's cache key.
+        QString digestError;
+        for (const char *id : {"classify", "detect"}) {
+            const LoadedModel &m = m_context.models.at(QString::fromLatin1(id));
+            const QString dir = m.dir.isEmpty() ? QFileInfo(m.path).absolutePath() : m.dir;
+            const QString digest = qualcommModelDigest(dir, &digestError);
+            if (digest.isEmpty())
+                return fail(QStringLiteral("couldn't read the %1 model: %2").arg(QString::fromLatin1(id), digestError), error);
+            m_modelDigest[QString::fromLatin1(id)] = digest;
+        }
+
+        if (!startWorker(error))
+            return false;
+
+        w::Object init;
+        init["cmd"] = w::Value::ofString("init");
+        init["runtime_dir"] = w::Value::ofString(nativePath(m_c.runtimeDir));
+        init["geniex_dir"] = w::Value::ofString(nativePath(m_c.geniexDir));
+        init["llm_model"] = w::Value::ofString(nativePath(llm->second.path));
+        init["arch"] = w::Value::ofNumber(arch);
+        if (!send(init, error))
+            return false;
+        w::Object reply;
+        if (!await(&reply, m_c.initTimeoutMs, {}, error))
+            return false;
+        if (w::getString(reply, "ev") != "ready")
+            return fail(QStringLiteral("the Qualcomm worker answered init with %1").arg(fromStd(w::getString(reply, "ev"))), error);
+        m_ortVersion = fromStd(w::getString(reply, "ort_version"));
+        m_providerVersion = fromStd(w::getString(reply, "provider_version"));
+        m_version = QStringLiteral("ONNX Runtime %1 · QNN %2").arg(m_ortVersion, m_providerVersion);
+        if (const QString genie = fromStd(w::getString(reply, "geniex_version")); !genie.isEmpty())
+            m_version += QStringLiteral(" · GenieX %1").arg(genie);
+        m_ready = true;
+
+        // The keys of the two models now in use; every other file in the cache folder is out of date.
+        QStringList keep;
+        for (const char *id : {"classify", "detect"}) {
+            m_cachePath[QString::fromLatin1(id)] = qualcommCacheFile(keyFor(QString::fromLatin1(id)), m_c.root);
+            keep << keyFor(QString::fromLatin1(id));
+        }
+        const int pruned = pruneQualcommCache(m_c.root, keep);
+        if (pruned > 0)
+            qCInfo(lcQualcomm).noquote() << QStringLiteral("Removed %1 out-of-date NPU compile cache file(s)").arg(pruned);
+        return true;
+    }
+
+    bool runWindow(const QString &workload, const LoadedModel &model, Inference &out, QString *error,
+                   const std::function<bool()> &cancelled) override
+    {
+        out = Inference{};
+        if (!m_ready || !m_proc)
+            return fail(m_lastFailure.isEmpty() ? QStringLiteral("the Qualcomm engine isn't running") : m_lastFailure, error);
+
+        w::Object cmd;
+        cmd["cmd"] = w::Value::ofString("window");
+        cmd["workload"] = w::Value::ofString(toStd(workload));
+        cmd["seconds"] = w::Value::ofNumber(5.0);
+        const QString checkDir = model.dir.isEmpty() ? QFileInfo(model.path).absolutePath() : model.dir;
+        cmd["model"] = w::Value::ofString(nativePath(model.path));
+        cmd["check_dir"] = w::Value::ofString(nativePath(checkDir));
+        if (workload == QLatin1String("classify") || workload == QLatin1String("detect")) {
+            const QString cache = m_cachePath.value(workload);
+            if (cache.isEmpty())
+                return fail(QStringLiteral("no compile cache is set up for %1").arg(workload), error);
+            // Code is about to be loaded from the cache folder: its permissions are checked now, not trusted from when it
+            // was made (N2). A cache file that is a link is never used.
+            const QString problem = verifyQualcommCacheFolder(m_c.security, m_c.root);
+            if (!problem.isEmpty())
+                return fail(QStringLiteral("Syntheon's NPU cache folder has the wrong permissions, so it isn't used. %1").arg(problem), error);
+            cmd["cache"] = w::Value::ofString(nativePath(cache));
+        }
+        if (!send(cmd, error))
+            return false;
+        w::Object reply;
+        if (!await(&reply, int(5000) + m_c.windowSlackMs, cancelled, error))
+            return cancelled && cancelled();   // a Stop that ended the wait is a clean break
+        const std::string ev = w::getString(reply, "ev");
+        if (ev != "result")
+            return fail(QStringLiteral("the Qualcomm worker answered a window with %1").arg(fromStd(ev)), error);
+        out.units = std::int64_t(w::getNumber(reply, "units"));
+        out.seconds = w::getNumber(reply, "seconds");
+        out.valid = std::int64_t(w::getNumber(reply, "valid"));
+        out.ttftSeconds = w::getNumber(reply, "ttft_ms") / 1000.0;
+        return true;
+    }
+
+private:
+    bool fail(const QString &message, QString *error)
+    {
+        m_lastFailure = message;
+        if (error)
+            *error = message;
+        return false;
+    }
+
+    QString keyFor(const QString &workload) const
+    {
+        QualcommCacheKeyInputs in;
+        in.arch = m_arch;
+        in.socName = m_context.deviceName;
+        in.driverVersion = m_context.driverVersion;
+        in.ortVersion = m_ortVersion;
+        in.providerVersion = m_providerVersion;
+        in.qairtVersion = kQualcommQairtVersion;
+        in.runtimeDigest = m_c.runtimeDigest;
+        in.modelDigest = m_modelDigest.value(workload);
+        return qualcommCacheKey(in);
+    }
+
+    bool startWorker(QString *error)
+    {
+        if (m_c.workerPath.isEmpty() || !QFileInfo(m_c.workerPath).isFile())
+            return fail(QStringLiteral("The Qualcomm NPU worker (syntheon-npu-worker) is missing next to Syntheon"), error);
+        m_proc = std::make_unique<QProcess>();
+        m_proc->setProgram(m_c.workerPath);
+        m_proc->setArguments(m_c.workerArguments);
+        m_proc->setProcessEnvironment(m_c.environment);
+        m_proc->setProcessChannelMode(QProcess::SeparateChannels);
+        m_proc->start(QIODevice::ReadWrite);
+        if (!m_proc->waitForStarted(15000)) {
+            const QString why = m_proc->errorString();
+            m_proc.reset();
+            return fail(QStringLiteral("The Qualcomm NPU worker couldn't be started: %1").arg(why), error);
+        }
+        return true;
+    }
+
+    void shutdown()
+    {
+        if (!m_proc)
+            return;
+        if (m_proc->state() == QProcess::Running) {
+            w::Object quit;
+            quit["cmd"] = w::Value::ofString("quit");
+            m_proc->write(QByteArray::fromStdString(w::encodeLine(quit)) + '\n');
+            if (!m_proc->waitForFinished(m_c.stopGraceMs)) {
+                m_proc->kill();
+                m_proc->waitForFinished(5000);
+            }
+        }
+        m_proc.reset();
+        m_ready = false;
+        m_stdout.clear();
+    }
+
+    bool send(const w::Object &o, QString *error)
+    {
+        if (!m_proc || m_proc->state() != QProcess::Running)
+            return fail(exitText(), error);
+        const QByteArray line = QByteArray::fromStdString(w::encodeLine(o)) + '\n';
+        if (m_proc->write(line) != line.size() || !m_proc->waitForBytesWritten(5000))
+            return fail(QStringLiteral("couldn't write to the Qualcomm worker"), error);
+        return true;
+    }
+
+    // Keeps the worker's stderr from filling (a full pipe would block it): it is its own log, at Debug.
+    void drainStderr()
+    {
+        const QByteArray text = m_proc->readAllStandardError();
+        if (!text.isEmpty())
+            qCDebug(lcQualcomm).noquote() << "worker:" << QString::fromUtf8(text).trimmed();
+    }
+
+    QString exitText()
+    {
+        if (!m_proc)
+            return m_lastFailure.isEmpty() ? QStringLiteral("The Qualcomm runtime isn't running") : m_lastFailure;
+        return qualcommWorkerExitText(m_proc->exitCode(), m_proc->exitStatus() == QProcess::CrashExit);
+    }
+
+    // Reads until one protocol message arrives. Noise lines go to the log. An `error` event is the answer too, turned into
+    // a failure here (with its N/A flag). False when there is no answer: the worker ended, sent a line that starts with the
+    // prefix and isn't valid, took too long, or the person pressed Stop and the worker didn't answer in time.
+    bool await(w::Object *out, int timeoutMs, const std::function<bool()> &cancelled, QString *error)
+    {
+        QElapsedTimer total;
+        total.start();
+        int noiseLines = 0;
+        bool stopSent = false;
+        QElapsedTimer sinceStop;
+        for (;;) {
+            // A complete line already buffered?
+            for (;;) {
+                const qsizetype nl = m_stdout.indexOf('\n');
+                if (nl < 0)
+                    break;
+                const QByteArray line = m_stdout.left(nl);
+                m_stdout.remove(0, nl + 1);
+                const w::ParsedLine p = w::parseLine(std::string_view(line.constData(), size_t(line.size())));
+                if (p.kind == w::LineKind::Noise) {
+                    // The NPU driver, ONNX Runtime and GenieX write their own lines to the worker's stdout (hundreds in a window
+                    // for GenieX): they go to the log at Debug, the first few of each wait, and are counted after that.
+                    if (!line.trimmed().isEmpty() && ++noiseLines <= 20)
+                        qCDebug(lcQualcomm).noquote() << "driver:" << QString::fromUtf8(line).trimmed();
+                    continue;
+                }
+                if (p.kind == w::LineKind::Malformed) {
+                    // Never guess what a broken protocol line meant: the run fails.
+                    killWorker();
+                    return fail(QStringLiteral("The Qualcomm runtime sent a line Syntheon couldn't read (%1)").arg(fromStd(p.problem)), error);
+                }
+                if (w::getString(p.message, "ev") == "error") {
+                    const QString text = fromStd(w::getString(p.message, "message"));
+                    if (w::getBool(p.message, "na"))
+                        m_notAvailable = text;
+                    return fail(text, error);
+                }
+                if (noiseLines > 20)
+                    qCDebug(lcQualcomm).noquote() << QStringLiteral("driver: ... and %1 more lines").arg(noiseLines - 20);
+                *out = p.message;
+                return true;
+            }
+            if (m_stdout.size() > int(w::kMaxLine)) {
+                killWorker();
+                return fail(QStringLiteral("The Qualcomm runtime sent a line that is too long"), error);
+            }
+            if (!m_proc || m_proc->state() != QProcess::Running) {
+                // Whatever it wrote before it ended is still to be read.
+                if (m_proc) {
+                    m_stdout += m_proc->readAllStandardOutput();
+                    drainStderr();
+                    if (m_stdout.contains('\n'))
+                        continue;
+                }
+                return fail(exitText(), error);
+            }
+            if (cancelled && cancelled() && !stopSent) {
+                w::Object stop;
+                stop["cmd"] = w::Value::ofString("stop");
+                m_proc->write(QByteArray::fromStdString(w::encodeLine(stop)) + '\n');
+                m_proc->waitForBytesWritten(500);
+                stopSent = true;
+                sinceStop.start();
+            }
+            if (stopSent && sinceStop.elapsed() > m_c.stopGraceMs) {
+                killWorker();
+                return fail(QStringLiteral("stopped"), error);   // the caller turns a Stop into a clean break
+            }
+            if (total.elapsed() > timeoutMs) {
+                killWorker();
+                return fail(QStringLiteral("The Qualcomm runtime stopped responding"), error);
+            }
+            if (m_proc->waitForReadyRead(25))
+                m_stdout += m_proc->readAllStandardOutput();
+            else
+                m_proc->waitForFinished(0);   // lets QProcess notice that the worker has ended
+            drainStderr();
+        }
+    }
+
+    void killWorker()
+    {
+        if (m_proc && m_proc->state() != QProcess::NotRunning) {
+            m_proc->kill();
+            m_proc->waitForFinished(5000);
+        }
+        m_ready = false;
+    }
+
+    QualcommEngineConfig m_c;
+    EngineContext m_context;
+    std::unique_ptr<QProcess> m_proc;
+    QByteArray m_stdout;
+    QString m_version, m_ortVersion, m_providerVersion, m_notAvailable, m_lastFailure;
+    int m_arch = -1;
+    bool m_ready = false;
+    QMap<QString, QString> m_modelDigest;
+    QMap<QString, QString> m_cachePath;
+};
+
+} // namespace
+
+std::unique_ptr<INpuEngine> makeQualcommEngine(const QualcommEngineConfig &config)
+{
+    return std::make_unique<QualcommEngine>(config);
+}
+
+QString qualcommWorkerPath()
+{
+#if defined(Q_OS_WIN)
+    const QString name = QStringLiteral("syntheon-npu-worker.exe");
+#else
+    const QString name = QStringLiteral("syntheon-npu-worker");
+#endif
+    const QDir dir(QCoreApplication::applicationDirPath());
+    for (const QString &candidate : {dir.filePath(name), dir.filePath(QStringLiteral("../libexec/") + name)}) {
+        const QFileInfo fi(candidate);
+        if (fi.isFile() && fi.isExecutable())
+            return fi.canonicalFilePath();
+    }
+    return {};
+}
+
+QProcessEnvironment qualcommWorkerEnvironment()
+{
+    const QProcessEnvironment parent = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment env;
+#if defined(Q_OS_WIN)
+    // What a Windows process needs to start at all and what the drivers use for their own caches. No PATH of Syntheon's,
+    // no QT_* variables, no folder of the runtime: PATH is System32 alone.
+    for (const char *name : {"SystemRoot", "windir", "SystemDrive", "TEMP", "TMP", "COMSPEC", "LOCALAPPDATA", "APPDATA", "USERPROFILE",
+                             "PROGRAMDATA", "ProgramFiles", "ProgramW6432", "CommonProgramFiles", "NUMBER_OF_PROCESSORS",
+                             "PROCESSOR_ARCHITECTURE"}) {
+        if (parent.contains(QLatin1StringView(name)))
+            env.insert(QString::fromLatin1(name), parent.value(QLatin1StringView(name)));
+    }
+    const QString root = parent.value(QStringLiteral("SystemRoot"), QStringLiteral("C:\\Windows"));
+    env.insert(QStringLiteral("PATH"), root + QStringLiteral("\\System32"));
+#else
+    for (const char *name : {"HOME", "LANG", "TMPDIR"}) {
+        if (parent.contains(QLatin1StringView(name)))
+            env.insert(QString::fromLatin1(name), parent.value(QLatin1StringView(name)));
+    }
+#endif
+    return env;
+}
+
+QString qualcommWorkerExitText(int exitCode, bool crashed)
+{
+    // Windows reports a crash as an NTSTATUS in the high range (0xC0000005 access violation, 0xC0000409 stack buffer
+    // overrun); Qt shows it as a negative int. The worker's own exits are small numbers.
+    const quint32 code = quint32(exitCode);
+    if (crashed || code >= 0xC0000000u)
+        return QStringLiteral("The Qualcomm runtime stopped unexpectedly (0x%1)").arg(QString::number(code, 16).toUpper().rightJustified(8, QLatin1Char('0')));
+    switch (exitCode) {
+    case 0:
+        return QStringLiteral("The Qualcomm runtime closed before it answered");
+    case 1:
+        return QStringLiteral("The Qualcomm runtime reported a failure and closed");
+    case 2:
+        return QStringLiteral("The Qualcomm runtime and Syntheon didn't understand each other (a protocol error)");
+    case 3:
+        return QStringLiteral("The Qualcomm runtime lost its connection to Syntheon");
+    default:
+        return QStringLiteral("The Qualcomm runtime stopped unexpectedly (exit code %1)").arg(exitCode);
+    }
+}
+
+// ---- the real worker, for makeEngine(Qualcomm)
+
+std::unique_ptr<INpuEngine> makeQualcommEngineForRuntime(const QString &runtimePath, QString *error);
+std::unique_ptr<INpuEngine> makeQualcommEngineForRuntime(const QString &runtimePath, QString *error)
+{
+    QualcommEngineConfig c;
+    c.workerPath = qualcommWorkerPath();
+    if (c.workerPath.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("The Qualcomm NPU worker (syntheon-npu-worker) is missing next to Syntheon");
+        return {};
+    }
+    c.runtimeDir = runtimePath;
+    // The pinned runtime keeps the engine's libraries in <install>/qnn and GenieX's in <install>/geniex/lib.
+    c.geniexDir = QDir::cleanPath(runtimePath + QStringLiteral("/../geniex/lib"));
+    c.security = systemSecurityHost();
+    c.runtimeDigest = qualcommRuntimeDigest(currentRuntimePin(NpuVendor::Qualcomm));
+    c.environment = qualcommWorkerEnvironment();
+    return makeQualcommEngine(c);
+}
+
+} // namespace sb::npu

@@ -70,6 +70,13 @@ struct GenAiCApi {
     int (*perfNumGenerationTokens)(const ov_genai_perf_metrics *metrics, std::size_t *tokens) = nullptr;
     int (*perfGenerateDuration)(const ov_genai_perf_metrics *metrics, float *mean, float *std) = nullptr;
     int (*perfTtft)(const ov_genai_perf_metrics *metrics, float *mean, float *std) = nullptr;
+#if defined(SYNTHEON_DEV_HOOKS)
+    // Phase 4d §13.8: the decode-basis calibration mode (SYNTHEON_NPU_LLM_BASIS=decode) of a developer build. Not
+    // resolved, and not named, in a release build.
+    int (*configSetIgnoreEos)(ov_genai_generation_config *config, bool value) = nullptr;
+    int (*perfNumInputTokens)(const ov_genai_perf_metrics *metrics, std::size_t *tokens) = nullptr;
+    int (*perfTpot)(const ov_genai_perf_metrics *metrics, float *mean, float *std) = nullptr;
+#endif
 };
 
 // Resolves all 12 by name from the loaded C DLL, short-circuiting on the FIRST
@@ -120,5 +127,22 @@ inline bool resolveGenAiCApi(const Library &capi, GenAiCApi *api, QString *error
         return false;
     return true;
 }
+
+#if defined(SYNTHEON_DEV_HOOKS)
+// The three extra entry points of the decode calibration mode (§13.8.1), exported by openvino_genai_c 2026.4.1.
+inline bool resolveGenAiDecodeApi(const Library &capi, GenAiCApi *api, QString *error)
+{
+    api->configSetIgnoreEos =
+        resolve<decltype(api->configSetIgnoreEos)>(capi, "ov_genai_generation_config_set_ignore_eos", error);
+    if (!api->configSetIgnoreEos)
+        return false;
+    api->perfNumInputTokens =
+        resolve<decltype(api->perfNumInputTokens)>(capi, "ov_genai_perf_metrics_get_num_input_tokens", error);
+    if (!api->perfNumInputTokens)
+        return false;
+    api->perfTpot = resolve<decltype(api->perfTpot)>(capi, "ov_genai_perf_metrics_get_tpot", error);
+    return api->perfTpot != nullptr;
+}
+#endif
 
 } // namespace sb::npu::engine_internal
