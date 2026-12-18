@@ -115,6 +115,15 @@ InstallResult RuntimeInstaller::install(const CancelFn &cancelled, const std::fu
     return r;
 }
 
+InstallResult RuntimeInstaller::installVcRuntime(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress)
+{
+    InstallResult done;
+    done.ok = true;
+    done.folder = installFolder(m_pin, m_o.root);
+    done.filesInstalled = true;
+    return vcStep(cancelled, progress, done);
+}
+
 InstallResult RuntimeInstaller::run(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress)
 {
     const auto isCancelled = [&] { return cancelled && cancelled(); };

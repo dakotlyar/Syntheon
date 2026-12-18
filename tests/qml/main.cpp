@@ -53,6 +53,7 @@ public slots:
         Fixtures::app = &m_runtime->app();
         Fixtures::run = &m_runtime->run();
         Fixtures::storage = &m_runtime->storage();
+        Fixtures::setup = &m_runtime->npuSetup();
         // Stubs at a fast time scale; probes and the (elevation-free) gate.
         qputenv("SYNTHEON_STUB_SCALE", "0.02");
         m_runtime->app().start();

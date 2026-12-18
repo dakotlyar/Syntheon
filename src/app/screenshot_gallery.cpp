@@ -6,6 +6,7 @@
 #include "app/app_runtime.h"
 #include "app/controllers/app_controller.h"
 #include "app/controllers/compare_controller.h"
+#include "app/controllers/npu_setup_controller.h"
 #include "app/controllers/results_controller.h"
 #include "app/controllers/run_controller.h"
 #include "app/controllers/settings_controller.h"
@@ -67,6 +68,33 @@ void ScreenshotTour::gallery()
     const auto npuOver = [&run, &npu] {
         npu.clearStateForTest();
         run.clearSelection();
+    };
+    // The NPU runtime setup (Phase 4d §4): made-up runtime pins, the controller put in each state with no installer.
+    NpuSetupController &setup = m_runtime.npuSetup();
+    static const QVector<npu::RuntimePin> samplePins = NpuSetupController::samplePinsForTest();
+    {
+        NpuSetupController::Backend b;
+        b.pinFor = [](npu::NpuVendor v) -> const npu::RuntimePin * {
+            for (const npu::RuntimePin &p : samplePins)
+                if (p.vendor == v)
+                    return &p;
+            return nullptr;
+        };
+        b.vcMissing = [](const QString &arch) { return arch == QLatin1String("arm64"); };
+        setup.setBackendForTest(b);
+    }
+    const auto setupOn = [&setup](const char *scenario, npu::NpuVendor vendor = npu::NpuVendor::Intel, double doneMb = 412) {
+        return [&setup, scenario, vendor, doneMb] { setup.setScenarioForTest(QLatin1String(scenario), vendor, doneMb); };
+    };
+    const auto setupOver = [&setup, &npu, &run] {
+        setup.clearScenarioForTest();
+        npu.clearStateForTest();
+        run.clearSelection();
+    };
+    const auto setupPicks = [&run](bool withNpu) {
+        run.clearSelection();
+        for (const char *id : {"cpu", "ram", "storage", "gpu"}) run.toggle(QLatin1String(id));
+        if (withNpu) run.toggle(QStringLiteral("npu"));
     };
     const auto section = [&app](const char *s) { return [&app, s] { app.setSection(QLatin1String(s)); }; };
     const auto openRun = [this](const char *kind, const char *detail = "") {
@@ -170,6 +198,96 @@ void ScreenshotTour::gallery()
              npu.setRunning(true);
              app.setSection(QStringLiteral("settings"));
          }, [=, &npu] { npu.setRunning(false); npu.clearStateForTest(); }, 500},
+        // --- the NPU runtime setup (Phase 4d batch 4) ---
+        {QStringLiteral("setup-notice"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("missing")(); },
+         setupOver, 700},
+        {QStringLiteral("setup-notice-picked"), [=, &app, &run] {
+             app.setSection(QStringLiteral("run"));
+             run.clearSelection();
+             for (const char *id : {"cpu", "npu"}) run.toggle(QLatin1String(id));
+             setupOn("missing")();
+         }, setupOver, 700},
+        {QStringLiteral("setup-notice-damaged"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("damaged")(); },
+         setupOver, 700},
+        {QStringLiteral("setup-card-models-on-start"), [=, &app, &npu] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(true);
+             setupOn("ready")();
+             npu.setStateForTest(QStringLiteral("idle"), 0, 16);
+         }, setupOver, 700},
+        {QStringLiteral("setup-card-ready"), [=, &app, &npu] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(true);
+             setupOn("ready")();
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+         }, setupOver, 700},
+        {QStringLiteral("setup-welcome-intel"), [=, this, &app] { app.setSection(QStringLiteral("run")); setupOn("missing")(); openDialog(QStringLiteral("firstrun")); },
+         [=, this] { closeDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-welcome-qualcomm"), [=, this, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupOn("missing", npu::NpuVendor::Qualcomm)();
+             openDialog(QStringLiteral("firstrun"));
+         }, [=, this] { closeDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-dialog-running"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("running")(); },
+         setupOver, 700},
+        {QStringLiteral("setup-dialog-running-qualcomm"), [=, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("running", npu::NpuVendor::Qualcomm, 300)();
+         }, setupOver, 700},
+        {QStringLiteral("setup-dialog-done"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("done")(); },
+         setupOver, 700},
+        {QStringLiteral("setup-dialog-vc-refused"), [=, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("vc-refused", npu::NpuVendor::Qualcomm)();
+         }, setupOver, 700},
+        {QStringLiteral("setup-dialog-sha-mismatch"), [=, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("sha-mismatch", npu::NpuVendor::Qualcomm)();
+         }, setupOver, 700},
+        {QStringLiteral("setup-dialog-check-failed"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("check-failed")(); },
+         setupOver, 700},
+        // Running in the background: the Notice has the progress, Start is off and says why.
+        {QStringLiteral("setup-background"), [=, &app, &setup] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(true);
+             setupOn("background")();
+             Q_UNUSED(setup);
+         }, setupOver, 700},
+        {QStringLiteral("setup-settings-runtime"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             setupOn("ready")();
+             app.setSection(QStringLiteral("settings"));
+         }, setupOver, 600},
+        {QStringLiteral("setup-settings-runtime-missing"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 16);
+             setupOn("missing")();
+             app.setSection(QStringLiteral("settings"));
+         }, setupOver, 600},
+        {QStringLiteral("setup-settings-runtime-unsafe"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 16);
+             setupOn("unsafe")();
+             app.setSection(QStringLiteral("settings"));
+         }, setupOver, 600},
+        {QStringLiteral("setup-settings-runtime-locked"), [=, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             setupOn("background")();
+             app.setSection(QStringLiteral("settings"));
+         }, setupOver, 600},
+        {QStringLiteral("setup-linux-driver"), [=, &app, &setup] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("driver")();
+             setup.showHostHelp();
+         }, [=, &setup] { setup.closeHostDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-linux-access"), [=, &app, &setup] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("access")();
+             setup.showHostHelp();
+         }, [=, &setup] { setup.closeHostDialog(); setupOver(); }, 700},
         {QStringLiteral("welcome"), dialog("firstrun"), closeDialog, 600},
         {QStringLiteral("results"), openRun("full"), leaveResults},
         {QStringLiteral("results-partial"), openRun("partial"), leaveResults},

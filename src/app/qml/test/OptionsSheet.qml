@@ -145,6 +145,8 @@ Popup {
                 optionsModel: RunController.options
                 preconditions: RunController.preconditions
                 onRefreshRequested: RunController.refreshProbes()
+                // The sheet is modal: it closes, then the setup dialog opens over the page.
+                onSetupRequested: { root.close(); NpuSetup.begin() }
             }
         }
     }

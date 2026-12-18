@@ -108,6 +108,12 @@ public:
     // True when the picked NPU's models aren't all there (by size; hashing waits for
     // the download and for Check files).
     bool needsModels();
+    // What the setup dialog needs to size and plan its models step (Phase 4d §4.3): the picked NPU's vendor,
+    // and the bytes of the pack and of what is still missing from it (by size).
+    sb::npu::NpuVendor vendor() const { return m_vendor; }
+    qint64 packBytes() const { return m_total; }
+    qint64 missingBytes() const { return m_missing; }
+    const std::optional<sb::npu::Pack> &pack() const { return m_pack; }
 
     // --- the flow (RunController drives it; the dialogs answer) ---
     void ask();
@@ -124,6 +130,8 @@ public:
     Q_INVOKABLE void resetAddress();
     // RunController tells it a run is on (the NPU settings lock until it ends).
     void setRunning(bool running);
+    // NpuSetupController tells it the runtime setup is on (the NPU settings lock until it ends).
+    void setSetupRunning(bool running);
 
     // Tests: a fixture pack instead of the vendor's embedded one, and a progress gate.
     void setPackForTest(std::optional<sb::npu::Pack> pack, sb::npu::NpuVendor vendor);
@@ -181,6 +189,7 @@ private:
 
     QString m_phase = QStringLiteral("idle");
     bool m_running = false;
+    bool m_setupRunning = false;
     bool m_checking = false;
     QString m_message;
     QThread *m_thread = nullptr;

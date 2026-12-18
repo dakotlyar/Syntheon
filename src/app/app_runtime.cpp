@@ -63,6 +63,8 @@ AppRuntime::AppRuntime(Options options, QObject *parent) : QObject(parent), m_op
     m_app = std::make_unique<AppController>();
     m_app->setElevationDisabled(m_options.smoke || m_options.noElevation);
     m_run = std::make_unique<RunController>(*m_store, *m_storage, *m_storageController, *m_app);
+    m_npuSetup = std::make_unique<NpuSetupController>(*m_store, *m_storage, *m_storageController, *m_run,
+                                                      [this] { return m_app->snapshotForRun(); });
     m_results = std::make_unique<ResultsController>(*m_run, *m_storage, *m_storageController);
     m_startup = std::make_unique<StartupController>(*m_run, *m_storageController, *m_settings);
     m_history = std::make_unique<HistoryModel>(*m_run, *m_storage, *m_storageController);
@@ -78,6 +80,7 @@ AppRuntime::~AppRuntime()
     release(qml::Instance<StorageController>::object, m_storageController.get());
     release(qml::Instance<RunController>::object, m_run.get());
     release(qml::Instance<NpuPackController>::object, &m_run->npuPack());
+    release(qml::Instance<NpuSetupController>::object, m_npuSetup.get());
     release(qml::Instance<ResultsController>::object, m_results.get());
     release(qml::Instance<StartupController>::object, m_startup.get());
     release(qml::Instance<HistoryModel>::object, m_history.get());
@@ -93,6 +96,7 @@ void AppRuntime::registerQml()
     qml::Instance<StorageController>::object = m_storageController.get();
     qml::Instance<RunController>::object = m_run.get();
     qml::Instance<NpuPackController>::object = &m_run->npuPack();
+    qml::Instance<NpuSetupController>::object = m_npuSetup.get();
     qml::Instance<ResultsController>::object = m_results.get();
     qml::Instance<StartupController>::object = m_startup.get();
     qml::Instance<HistoryModel>::object = m_history.get();

@@ -239,13 +239,15 @@ QString NpuPackController::modelsInfo() const
 
 bool NpuPackController::locked() const
 {
-    return m_running || m_phase == QLatin1String("downloading") || m_checking;
+    return m_running || m_setupRunning || m_phase == QLatin1String("downloading") || m_checking;
 }
 
 QString NpuPackController::lockedReason() const
 {
     if (m_running)
         return QStringLiteral("A test is running");
+    if (m_setupRunning)
+        return QStringLiteral("The NPU is being set up");
     if (m_phase == QLatin1String("downloading"))
         return QStringLiteral("The NPU models are downloading");
     if (m_checking)
@@ -258,6 +260,14 @@ void NpuPackController::setRunning(bool running)
     if (m_running == running)
         return;
     m_running = running;
+    emit lockedChanged();
+}
+
+void NpuPackController::setSetupRunning(bool running)
+{
+    if (m_setupRunning == running)
+        return;
+    m_setupRunning = running;
     emit lockedChanged();
 }
 

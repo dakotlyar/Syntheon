@@ -4,6 +4,7 @@
 #include "app/controllers/app_controller.h"
 #include "app/controllers/compare_controller.h"
 #include "app/controllers/npu_pack_controller.h"
+#include "app/controllers/npu_setup_controller.h"
 #include "app/controllers/results_controller.h"
 #include "app/controllers/run_controller.h"
 #include "app/controllers/settings_controller.h"
@@ -71,6 +72,13 @@ struct NpuPackForeign : Instance<NpuPackController> {
     Q_GADGET
     QML_FOREIGN(sb::NpuPackController)
     QML_NAMED_ELEMENT(NpuPack)
+    QML_SINGLETON
+};
+
+struct NpuSetupForeign : Instance<NpuSetupController> {
+    Q_GADGET
+    QML_FOREIGN(sb::NpuSetupController)
+    QML_NAMED_ELEMENT(NpuSetup)
     QML_SINGLETON
 };
 

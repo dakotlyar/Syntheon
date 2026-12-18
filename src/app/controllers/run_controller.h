@@ -167,6 +167,10 @@ public:
     QAbstractItemModel *prepQueue();
     // The NPU model pack: the ask, the download, the Settings rows (a QML singleton of its own).
     NpuPackController &npuPack() { return m_npuPack; }
+    // NpuSetupController: the NPU's runtime is being installed. Start is refused until it ends (Phase 4d §4.3).
+    void setSetupBusy(bool busy, const QString &reason);
+    // A line in the run log for a test's own account (the NPU setup's failure details).
+    void appendLog(const QString &testId, const QString &message);
     QAbstractItemModel *log();
     QString currentStage() const { return m_stage; }
     QString currentTestColor() const { return m_stageColor; }
@@ -322,6 +326,8 @@ private:
     std::unique_ptr<RunQueueModel> m_queue;
     std::unique_ptr<RunQueueModel> m_prepQueue;
     NpuPackController m_npuPack;
+    bool m_setupBusy = false;
+    QString m_setupReason;
     bool m_npuUnticked = false;   // "Run without NPU": the tick comes back when that run is over
     std::unique_ptr<LogModel> m_log;
     std::map<QString, std::unique_ptr<TestState>> m_state;

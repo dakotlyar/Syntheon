@@ -121,6 +121,9 @@ class RuntimeInstaller
 public:
     RuntimeInstaller(const RuntimePin &pin, InstallOptions options);
     InstallResult install(const CancelFn &cancelled = {}, const std::function<void(const InstallProgress &)> &progress = {});
+    // Only the Visual C++ step, for the runtime that is already installed: what "Try again" does after the
+    // Visual C++ step failed or was refused (Phase 4d §4.6). Nothing is downloaded again except Microsoft's installer.
+    InstallResult installVcRuntime(const CancelFn &cancelled = {}, const std::function<void(const InstallProgress &)> &progress = {});
 
 private:
     InstallResult run(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress);

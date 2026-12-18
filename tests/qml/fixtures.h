@@ -2,6 +2,7 @@
 #pragma once
 
 #include "app/controllers/app_controller.h"
+#include "app/controllers/npu_setup_controller.h"
 #include "app/controllers/run_controller.h"
 #include "app/models/detail_blocks.h"
 #include "app/models/options_model.h"
@@ -48,6 +49,7 @@ public:
     // sent through the orchestrator's own signals.
     inline static sb::RunController *run = nullptr;
     inline static sb::Storage *storage = nullptr;
+    inline static sb::NpuSetupController *setup = nullptr;
     Q_INVOKABLE void holdInterface(bool hold) { emit run->orchestrator().interfaceHold(0, hold); }
     Q_INVOKABLE void heldProgress(const QString &part, double fraction = 0.1)
     {
@@ -121,6 +123,30 @@ public:
     }
     Q_INVOKABLE void npuClear() { run->npuPack().clearStateForTest(); }
     Q_INVOKABLE void npuRunning(bool on) { run->npuPack().setRunning(on); }
+    // The NPU setup (Phase 4d §4): made-up runtime pins, and the controller put in a state without an installer.
+    // vendor: "intel" | "qualcomm". scenario: see NpuSetupController::setScenarioForTest.
+    Q_INVOKABLE void setupScenario(const QString &scenario, const QString &vendor = QStringLiteral("intel"), double doneMb = 412)
+    {
+        static const QVector<sb::npu::RuntimePin> pins = sb::NpuSetupController::samplePinsForTest();
+        sb::NpuSetupController::Backend b;
+        b.pinFor = [](sb::npu::NpuVendor v) -> const sb::npu::RuntimePin * {
+            for (const sb::npu::RuntimePin &p : pins)
+                if (p.vendor == v)
+                    return &p;
+            return nullptr;
+        };
+        b.vcMissing = [](const QString &arch) { return arch == QLatin1String("arm64"); };
+        setup->setBackendForTest(b);
+        setup->setScenarioForTest(scenario, vendor == QLatin1String("qualcomm") ? sb::npu::NpuVendor::Qualcomm : sb::npu::NpuVendor::Intel, doneMb);
+    }
+    // The NPU card pickable (this PC may have no NPU), or back to what a PC without one shows.
+    Q_INVOKABLE void offerNpu(bool on)
+    {
+        run->selection().setAvailability(QStringLiteral("npu"), on ? sb::Availability::available()
+                                                                    : sb::Availability::unavailable(QStringLiteral("No supported NPU was found.")));
+    }
+    Q_INVOKABLE void setupClear() { setup->clearScenarioForTest(); }
+    Q_INVOKABLE bool setupModelsTicked(bool on) { setup->setIncludeModels(on); return setup->includeModels(); }
     // The busy-PC check on made-up readings: the processor share (and the drive's MB/s, -1 = not read)
     // other programs use, and a clock that moves only when busySeconds() says. realBusy() goes back to the machine.
     Q_INVOKABLE void fakeBusy(double cpuPercent, double diskMBps = -1)

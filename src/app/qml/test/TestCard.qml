@@ -39,11 +39,20 @@ Rectangle {
             return qsTr("Checking…")
         return hardware.length > 0 ? hardware : summary
     }
+    // The NPU card: the runtime comes first ("Set up first"), then the models ("Models download on Start").
+    // Words and an icon, never a colored border.
+    readonly property bool setupFirst: testId === "npu" && available && !comingLater && NpuSetup.needsSetup
+    readonly property bool modelsOnStart: testId === "npu" && available && !comingLater && !setupFirst
+                                          && NpuSetup.available && NpuPack.available && NpuPack.modelsState === "missing"
     readonly property string statusLine: {
         if (!available)
             return unavailableReason
         if (comingLater)
             return qsTr("Coming later")
+        if (setupFirst)
+            return qsTr("Set up first")
+        if (modelsOnStart)
+            return qsTr("Models download on Start")
         if (runsAlone)
             return qsTr("Runs alone")
         return RunController.estimateText !== undefined ? RunController.estimateOf(testId).replace(/^~/, "") : ""
@@ -64,7 +73,7 @@ Rectangle {
     Accessible.description: {
         const parts = [hardwareLine]
         if (available && !comingLater && statusLine.length > 0)
-            parts.push(runsAlone ? statusLine : qsTr("about %1").arg(statusLine))
+            parts.push(runsAlone || setupFirst || modelsOnStart ? statusLine : qsTr("about %1").arg(statusLine))
         else if (statusLine.length > 0)
             parts.push(statusLine)
         return parts.join(", ")
@@ -143,7 +152,8 @@ Rectangle {
             Accessible.ignored: true
         }
         Item { Layout.fillHeight: true; Layout.minimumHeight: root.compact ? 6 : 14 }
-        // The time, "Coming later", or why the test can't run here: it wraps, so a web address is never cut.
+        // The time, "Coming later", why the test can't run here, or what the NPU needs first (it wraps, so a web
+        // address is never cut). The warning icon sits inside the text (a nested layout would lose the wrapped height).
         SbText {
             objectName: "cardStatus"
             Layout.fillWidth: true
@@ -151,7 +161,21 @@ Rectangle {
             text: root.statusLine
             kind: "caption"
             wrapMode: Text.Wrap
+            leftPadding: root.setupFirst ? 20 : 0
+            color: root.setupFirst ? Theme.warn : Theme.muted
+            font.weight: root.setupFirst ? Font.DemiBold : Font.Normal
             Accessible.ignored: true
+            Icon {
+                objectName: "cardStatusIcon"
+                visible: root.setupFirst
+                x: 0
+                y: 0
+                width: 14
+                height: 14
+                strokeWidth: 1.6
+                color: Theme.warn
+                path: "M8 2 L14.5 13.5 L1.5 13.5 Z M8 6.5 L8 9.5 M8 11.5 L8 11.6"
+            }
         }
     }
 }

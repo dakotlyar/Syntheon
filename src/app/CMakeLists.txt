@@ -10,6 +10,7 @@ qt_add_library(syntheon_appcore STATIC
     controllers/storage_controller.h controllers/storage_controller.cpp
     controllers/run_controller.h controllers/run_controller.cpp
     controllers/npu_pack_controller.h controllers/npu_pack_controller.cpp
+    controllers/npu_setup_controller.h controllers/npu_setup_controller.cpp
     controllers/results_controller.h controllers/results_controller.cpp
     controllers/compare_controller.h controllers/compare_controller.cpp
     controllers/startup_controller.h controllers/startup_controller.cpp
@@ -93,6 +94,8 @@ qt_add_qml_module(syntheon_ui
         qml/components/SbField.qml
         qml/components/FocusRing.qml
         qml/components/Notice.qml
+        qml/components/StepList.qml
+        qml/components/CommandBox.qml
         qml/components/TestTile.qml
         qml/test/TestCard.qml
         qml/test/LastRunCard.qml
@@ -124,6 +127,8 @@ qt_add_qml_module(syntheon_ui
         qml/dialogs/LogDialog.qml
         qml/dialogs/NpuAskDialog.qml
         qml/dialogs/NpuFailedDialog.qml
+        qml/dialogs/NpuSetupDialog.qml
+        qml/dialogs/NpuHostDialog.qml
         qml/dialogs/LicensesDialog.qml
         qml/screens/RunScreen.qml
         qml/screens/ProgressScreen.qml

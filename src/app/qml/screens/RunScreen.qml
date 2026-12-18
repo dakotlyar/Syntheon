@@ -17,7 +17,13 @@ ScreenFrame {
     // The busy-PC check reads the machine once a second while this page is showing and no run is on.
     readonly property bool watching: visible && !RunController.running && !RunController.needsRestart
     onWatchingChanged: RunController.setBusyWatching(watching)
-    Component.onCompleted: RunController.setBusyWatching(watching)
+    Component.onCompleted: { RunController.setBusyWatching(watching); NpuSetup.refresh() }
+    // What is installed is read again whenever this page comes up and once the hardware is known.
+    onVisibleChanged: if (visible) NpuSetup.refresh()
+    Connections {
+        target: AppController
+        function onSystemInfoReadyChanged() { NpuSetup.refresh() }
+    }
 
     titleKind: "hero"
     title: AppController.machineTitle.length > 0 ? AppController.machineTitle : qsTr("Test")
@@ -35,6 +41,29 @@ ScreenFrame {
             onClicked: RunController.clearSelection()
         }
     ]
+
+    // The NPU's runtime isn't installed (or the OS needs something first): set it up here. "Not now" hides this
+    // until the next launch; the card keeps saying "Set up first". While the setup runs in the background it
+    // carries the progress, and its button brings the steps back.
+    Notice {
+        objectName: "npuSetupNotice"
+        Layout.fillWidth: true
+        visible: NpuSetup.noticeShown
+        tone: NpuSetup.phase === "running" ? "info" : "warn"
+        title: NpuSetup.noticeTitle
+        text: NpuSetup.noticeText
+        primaryText: NpuSetup.noticePrimary
+        secondaryText: NpuSetup.noticeSecondary
+        onPrimaryClicked: {
+            if (NpuSetup.phase === "running")
+                NpuSetup.showProgress()
+            else if (NpuSetup.runtimeState === "driver" || NpuSetup.runtimeState === "access")
+                NpuSetup.showHostHelp()
+            else
+                NpuSetup.begin()
+        }
+        onSecondaryClicked: NpuSetup.notNow()
+    }
 
     GridLayout {
         objectName: "cardGrid"

@@ -90,6 +90,9 @@ ApplicationWindow {
     // The NPU models: asked on Start, and what went wrong if the download failed (from any screen).
     NpuAskDialog {}
     NpuFailedDialog {}
+    // Setting up the NPU's runtime, and what Linux needs first (Phase 4d §4).
+    NpuSetupDialog {}
+    NpuHostDialog {}
     FirstRunDialog {
         visible: StorageController.startupKind === "none" && AppController.authStateName === "ready"
                  && !Startup.recoveryPending && Startup.firstRunNeeded

@@ -41,11 +41,8 @@ constexpr int kEngineLoadSeconds = 60;       // QNN graph prepare (§2.2 worst c
 constexpr int kModelLoadSeconds = 20;        // AMD/Vitis compile or QNN context
 constexpr int kWarmupSeconds = 5;
 
-// §3.3 / D4 guided-setup and N/A-link URLs (stable enough for now; confirm the
-// exact targets before the first release, like the pack base URL).
-const QString kIntelRuntimeUrl = QStringLiteral("https://docs.openvino.ai/latest/get-started.html");
+// §3.3 N/A-link URL (AMD's runtime has no install button; the others' setup is in the app, Phase 4d).
 const QString kAmdRyzenAiUrl = QStringLiteral("https://ryzenai.docs.amd.com/");
-const QString kQualcommUrl = QStringLiteral("https://aihub.qualcomm.com/");
 
 // The platform name for §3.3's "%1 isn't supported on %2".
 QString platformText()
@@ -88,17 +85,6 @@ QString naText(const sb::npu::NpuDetect &det)
     if (det.reason == NaReason::RuntimeMissing && det.vendor == NpuVendor::Amd && !s.isEmpty())
         s += QStringLiteral(" — install the AMD Ryzen AI software: ") + kAmdRyzenAiUrl;
     return s;
-}
-
-// The guided-setup URL for the Intel/Qualcomm runtime-precondition hint (D4).
-QString guidedSetupUrl(sb::npu::NpuVendor vendor)
-{
-    using namespace sb::npu;
-    if (vendor == NpuVendor::Intel)
-        return kIntelRuntimeUrl;
-    if (vendor == NpuVendor::Qualcomm)
-        return kQualcommUrl;
-    return {};
 }
 
 #if defined(SYNTHEON_DEV_HOOKS)
@@ -603,8 +589,8 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
     if (det.reason == sb::npu::NaReason::RuntimeMissing && det.vendor != sb::npu::NpuVendor::Amd) {
         Precondition p;
         p.id = QStringLiteral("runtime");
-        p.label = QStringLiteral("An %1 NPU was found, but its runtime isn't installed — install it: %2")
-                      .arg(vendor, guidedSetupUrl(det.vendor));
+        // The install button sits beside this row (Phase 4d §8.2); the words only say what is missing.
+        p.label = QStringLiteral("%1's runtime isn't installed.").arg(vendor);
         p.state = Precondition::State::NotMet;
         p.detail = QStringLiteral("Not installed");
         out.append(p);

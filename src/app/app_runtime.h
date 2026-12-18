@@ -6,6 +6,7 @@
 #include "app/single_instance.h"
 #include "app/controllers/results_controller.h"
 #include "app/controllers/startup_controller.h"
+#include "app/controllers/npu_setup_controller.h"
 #include "app/controllers/run_controller.h"
 #include "app/controllers/settings_controller.h"
 #include "app/controllers/storage_controller.h"
@@ -71,6 +72,7 @@ public:
     AppController &app() { return *m_app; }
     RunController &run() { return *m_run; }
     ResultsController &results() { return *m_results; }
+    NpuSetupController &npuSetup() { return *m_npuSetup; }
     StartupController &startup() { return *m_startup; }
     HistoryModel &history() { return *m_history; }
     CompareController &compare() { return *m_compare; }
@@ -85,6 +87,7 @@ private:
     std::unique_ptr<StorageController> m_storageController;
     std::unique_ptr<AppController> m_app;
     std::unique_ptr<RunController> m_run;
+    std::unique_ptr<NpuSetupController> m_npuSetup;
     std::unique_ptr<ResultsController> m_results;
     std::unique_ptr<StartupController> m_startup;
     SingleInstance m_instance;

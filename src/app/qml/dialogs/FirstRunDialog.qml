@@ -13,6 +13,7 @@ SbDialog {
 
     width: Math.min(parent ? parent.width - 48 : 780, 780)
 
+    Component.onCompleted: NpuSetup.refresh()
     title: qsTr("Welcome to Syntheon")
     subtitle: qsTr("Find out how fast your PC really is.")
 
@@ -74,11 +75,65 @@ SbDialog {
             }
         }
 
-        // This column is a slot: the NPU setup (4d) takes it over when the runtime isn't installed.
+        // This column is a slot: the NPU setup takes it over when the NPU's runtime isn't installed.
+        Rectangle {
+            objectName: "npuCard"
+            visible: NpuSetup.needsSetup
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.alignment: Qt.AlignTop
+            implicitHeight: npuCol.implicitHeight + 40
+            radius: Theme.radiusCard
+            color: Theme.sunk
+            border.color: Theme.line
+            ColumnLayout {
+                id: npuCol
+                anchors.fill: parent
+                anchors.margins: 20
+                spacing: 10
+                SbText { objectName: "npuCardTitle"; text: qsTr("Set up your NPU"); kind: "cardTitle" }
+                SbText {
+                    objectName: "npuCardText"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: qsTr("To test the NPU, Syntheon needs %1's runtime. It downloads it from %1's own site (%2), checks it, and installs it %3.")
+                          .arg(NpuSetup.vendorName).arg(NpuSetup.runtimeSizeText).arg(NpuSetup.whereText)
+                }
+                SbCheck {
+                    objectName: "includeModels"
+                    visible: NpuSetup.modelsNeeded
+                    Layout.fillWidth: true
+                    text: qsTr("Include the test models (%1)").arg(NpuSetup.modelsSizeText)
+                    checked: NpuSetup.includeModels
+                    onToggled: NpuSetup.includeModels = checked
+                }
+                SbText {
+                    objectName: "npuCardTotal"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("Download size: %1").arg(NpuSetup.totalSizeText)
+                    font.weight: Font.DemiBold
+                    font.features: Theme.tabularFigures
+                }
+                SbButton {
+                    objectName: "npuCardInstall"
+                    text: qsTr("Download and install")
+                    onClicked: { NpuSetup.begin(); dialog.finished() }
+                }
+                SbText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: qsTr("You can do this later from the Test page or Settings. Your runs are saved on this PC, and you can move them in Settings.")
+                }
+            }
+        }
         Rectangle {
             objectName: "rightColumn"
             Layout.fillWidth: true
             Layout.preferredWidth: 1
+            visible: !NpuSetup.needsSetup
             Layout.alignment: Qt.AlignTop
             implicitHeight: rightCol.implicitHeight + 40
             radius: Theme.radiusCard

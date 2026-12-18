@@ -10,6 +10,7 @@ ColumnLayout {
     id: root
 
     property var optionsModel          // an OptionsModel, or null while probing
+    signal setupRequested()   // the NPU runtime's button on its check row
     property var preconditions: []     // [{id, label, state: met|notmet|apply, detail}]
     signal refreshRequested()
 
@@ -63,6 +64,15 @@ ColumnLayout {
                         // spaceless URL on a narrow width, matching OptionEditor's info value.
                         wrapMode: Text.Wrap
                         Layout.preferredWidth: 1
+                    }
+                    // The NPU's runtime check: the install button sits beside it (Phase 4d §8.2).
+                    SbButton {
+                        objectName: "preconditionAction"
+                        visible: precondition.modelData.id === "runtime" && precondition.modelData.state === "notmet"
+                                 && NpuSetup.available
+                        enabled: NpuSetup.canInstall
+                        text: NpuSetup.runtimeState === "damaged" ? qsTr("Reinstall") : qsTr("Download and install")
+                        onClicked: root.setupRequested()
                     }
                     Pill {
                         objectName: "preconditionPill"

@@ -928,9 +928,30 @@ QStringList RunController::validationErrors() const
     return errors;
 }
 
+void RunController::setSetupBusy(bool busy, const QString &reason)
+{
+    if (m_setupBusy == busy)
+        return;
+    m_setupBusy = busy;
+    m_setupReason = reason;
+    emit startabilityChanged();
+}
+
+void RunController::appendLog(const QString &testId, const QString &message)
+{
+    LogLine line;
+    line.timestamp = QDateTime::currentDateTime();
+    line.level = LogLevel::Error;
+    line.testId = testId;
+    line.message = message;
+    m_log->append(line);
+}
+
 QStringList RunController::problems() const
 {
     QStringList out;
+    if (m_setupBusy)
+        out.append(m_setupReason);
     if (m_app.authStateName() != QLatin1StringView("ready"))
         out.append(tr("Waiting for administrator access."));
     if (!m_storage.isOpen())
@@ -942,7 +963,12 @@ QStringList RunController::problems() const
     out += validationErrors();
     for (const QVariant &p : m_preconditions) {
         const QVariantMap m = p.toMap();
-        if (m.value(QStringLiteral("state")).toString() == QLatin1StringView("notmet"))
+        if (m.value(QStringLiteral("state")).toString() != QLatin1StringView("notmet"))
+            continue;
+        // The NPU's runtime: the setup button is on the Test page (and in the options), so say that.
+        if (m.value(QStringLiteral("testId")).toString() == QLatin1StringView("npu") && m.value(QStringLiteral("id")).toString() == QLatin1StringView("runtime"))
+            out.append(tr("The NPU test can't start yet. Set up the NPU, or untick it to run the other tests."));
+        else
             out.append(QStringLiteral("%1: %2").arg(m.value(QStringLiteral("test")).toString(), m.value(QStringLiteral("label")).toString()));
     }
     return out;
@@ -1007,6 +1033,12 @@ bool RunController::startRun(bool recordBusy)
     if (!m_startErrors.isEmpty()) {
         m_startErrors.clear();
         emit startErrorsChanged();
+    }
+    if (m_setupBusy) {
+        m_startErrors = {m_setupReason};
+        emit startErrorsChanged();
+        emit startRefused(m_startErrors);
+        return false;
     }
     // Recovery treats every 'running' row as a leftover: never start (and so
     // write one) until it has finished.
@@ -1143,6 +1175,9 @@ void RunController::requestStart()
     }
     // An ask or a download is already open: nothing new starts under it.
     if (m_npuPack.phase() != QLatin1StringView("idle") || m_npuPack.checking())
+        return;
+    // The NPU's runtime is being installed: nothing starts under it (the reason is shown above the run bar).
+    if (m_setupBusy)
         return;
     // The models come first, before the busy check, so that check still measures the PC right before the tests.
     if (m_selection.isSelected(QStringLiteral("npu")) && m_npuPack.needsModels()) {

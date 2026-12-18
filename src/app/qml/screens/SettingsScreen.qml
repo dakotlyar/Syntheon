@@ -50,13 +50,13 @@ ScreenFrame {
     LicensesDialog { id: licensesDialog; objectName: "licensesDialog" }
 
     // The NPU rows read what is on disk when the page opens.
-    onVisibleChanged: if (visible) NpuPack.refresh()
-    Component.onCompleted: NpuPack.refresh()
+    onVisibleChanged: if (visible) { NpuPack.refresh(); NpuSetup.refresh() }
+    Component.onCompleted: { NpuPack.refresh(); NpuSetup.refresh() }
 
     // Locked while a test runs or the models download (the files are in use).
     Notice {
         objectName: "npuLockedNotice"
-        visible: NpuPack.available && NpuPack.locked
+        visible: (NpuPack.available || NpuSetup.available) && NpuPack.locked
         Layout.fillWidth: true
         tone: ""
         title: NpuPack.lockedReason
@@ -241,7 +241,56 @@ ScreenFrame {
             }
             }
 
-            // --- NPU models and where they come from (the runtime row joins in 4d batch 4) ---
+            // --- the NPU's runtime, its models, and where the models come from ---
+            SettingsRow {
+                objectName: "npuRuntimeRow"
+                visible: NpuSetup.available
+                narrow: root.width < 640
+                label: qsTr("NPU runtime")
+                hint: qsTr("What runs the NPU test on this PC")
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    SbText { objectName: "npuRuntimeName"; text: NpuSetup.runtimeName }
+                    SbText {
+                        objectName: "npuRuntimeState"
+                        text: NpuSetup.runtimeStateText
+                        color: NpuSetup.runtimeState === "ready" ? Theme.good
+                               : NpuSetup.runtimeState === "missing" || NpuSetup.runtimeState === "other" ? Theme.muted : Theme.warn
+                        kind: "caption"
+                        font.weight: Font.DemiBold
+                    }
+                    SbText { objectName: "npuRuntimeInfo"; text: NpuSetup.runtimeInfo; kind: "caption"; font.features: Theme.tabularFigures; elide: Text.ElideRight; Layout.fillWidth: true }
+                }
+                // "unsafe": the whole reason, with the folder named, and what to do about it.
+                SbText {
+                    objectName: "npuRuntimeProblem"
+                    textFormat: Text.PlainText
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    color: Theme.warn
+                    text: NpuSetup.runtimeProblem
+                }
+                RowLayout {
+                    spacing: 8
+                    SbButton {
+                        objectName: "npuRuntimeInstall"
+                        text: NpuSetup.runtimeState === "ready" || NpuSetup.runtimeState === "damaged" ? qsTr("Reinstall") : qsTr("Download and install")
+                        enabled: NpuSetup.canInstall
+                        onClicked: NpuSetup.runtimeState === "ready" || NpuSetup.runtimeState === "damaged" ? NpuSetup.reinstall() : NpuSetup.begin()
+                    }
+                    SbButton {
+                        objectName: "npuRuntimeRemove"
+                        visible: NpuSetup.runtimeState !== "unsafe"   // Syntheon doesn't delete a folder it can't trust: the person does
+                        text: qsTr("Remove")
+                        danger: true
+                        enabled: NpuSetup.canRemove
+                        onClicked: NpuSetup.removeRuntime()
+                    }
+                }
+            }
             SettingsRow {
                 objectName: "npuModelsRow"
                 visible: NpuPack.available
