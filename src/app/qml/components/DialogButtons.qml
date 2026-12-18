@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
-import Syntheon
 
 // The buttons at the bottom of a dialog, at the right: the lesser ones first, the main one last (primary).
 // Every dialog's footer is one of these.

@@ -109,6 +109,27 @@ void ScreenshotTour::prepare()
     // same PC, so the rows say what changed) and shows it on Results. Its numbers are invented; only the pages are real.
     if (const QString kind = qEnvironmentVariable("SYNTHEON_TOUR_RESULTS"); !kind.isEmpty())
         m_busyRunUuid = seedPageRun(kind);
+    // SYNTHEON_TOUR_HISTORY=marks saves five runs of the made-up PC, one of each kind History marks (full, stopped, Battery,
+    // closed during the run, older scoring). SYNTHEON_TOUR_COMPARE=2|3 then ticks that many of the newest for Compare.
+    if (qEnvironmentVariable("SYNTHEON_TOUR_HISTORY") == QLatin1StringView("marks")) {
+        seedPageRun(QStringLiteral("full"), 4000, false, true);       // the oldest, with older scoring
+        seedPageRun(QStringLiteral("closed"), 3000, false, false);
+        seedPageRun(QStringLiteral("battery"), 2000, false, false);
+        seedPageRun(QStringLiteral("partial"), 1000, false, false);
+        m_busyRunUuid = seedPageRun(QStringLiteral("full"), 0, false, false);
+        m_runtime.history().reload();
+        if (const int n = qEnvironmentVariableIntValue("SYNTHEON_TOUR_COMPARE"); n >= 2) {
+            RunRepository repo(m_runtime.storage().connection());
+            QStringList ids;
+            for (const auto &sum : repo.listRuns(0, 5))
+                if (sum.status != RunStatus::Interrupted && !sum.testIds.contains(QStringLiteral("battery")))
+                    ids << sum.uuid.toString(QUuid::WithoutBraces);
+            ids = ids.mid(0, n);
+            for (const QString &id : ids)
+                m_runtime.history().toggleChecked(id);
+            m_runtime.compare().setRuns(ids);
+        }
+    }
     // SYNTHEON_TOUR_RUN=1 starts the ticked tests; screenshots then wait
     // SYNTHEON_TOUR_DELAY ms (default 600) so a run can get under way, or finish.
     if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_RUN") != 0)
@@ -136,6 +157,8 @@ void ScreenshotTour::openDialog(const QString &name)
         {QStringLiteral("inuse"), {QStringLiteral("InUseDialog"), {}}},
         {QStringLiteral("recovery"), {QStringLiteral("RecoveryNoticeDialog"), {{QStringLiteral("message"), QStringLiteral("The run from 14:02 was interrupted")}}}},
         {QStringLiteral("firstrun"), {QStringLiteral("FirstRunDialog"), {}}},
+        {QStringLiteral("authwaiting"), {QStringLiteral("AuthDialog"), {{QStringLiteral("authorising"), true}}}},
+        {QStringLiteral("licenses"), {QStringLiteral("LicensesDialog"), {}}},
     };
     const auto it = known.constFind(name);
     QQmlEngine *engine = qmlEngine(m_window);
@@ -262,7 +285,7 @@ QString ScreenshotTour::seedBusyRun()
     return r.uuid.toString(QUuid::WithoutBraces);
 }
 
-QString ScreenshotTour::seedPageRun(const QString &kind)
+QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring)
 {
     RunRepository repo(m_runtime.storage().connection());
     const SystemSnapshot snapshot = m_runtime.app().systemInfo().toSnapshot();
@@ -276,7 +299,7 @@ QString ScreenshotTour::seedPageRun(const QString &kind)
         RunRecord r;
         r.uuid = QUuid::createUuid();
         r.status = RunStatus::Completed;
-        r.startedAt = QDateTime::currentDateTimeUtc().addSecs(factor == 1.0 ? -1500 : -3 * 86400);
+        r.startedAt = QDateTime::currentDateTimeUtc().addSecs(factor == 1.0 ? -1500 - 60 * ageMinutes : -3 * 86400);
         r.finishedAt = r.startedAt.addSecs(22 * 60);
         r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
         r.system = snapshot;
@@ -286,7 +309,7 @@ QString ScreenshotTour::seedPageRun(const QString &kind)
             t.status = Status::Ok;
             t.score = score * factor;
             if (const ITest *info = m_runtime.run().registry().find(t.testId)) {
-                t.testVersion = info->info().testVersion;
+                t.testVersion = info->info().testVersion + (oldScoring ? 1 : 0);
                 t.formulaVersion = info->info().formulaVersion;
             }
             for (const auto &[sub, f] : subs)
@@ -329,9 +352,11 @@ QString ScreenshotTour::seedPageRun(const QString &kind)
         return r;
     };
     // The earlier run (a little slower on some tests, so the rows have changes), then the one shown.
-    RunRecord earlier = make(0.97, false);
-    earlier.overall = computeOverall(earlier.tests, [](const QString &) { return true; });
-    repo.saveRun(earlier);
+    if (withEarlier) {
+        RunRecord earlier = make(0.97, false);
+        earlier.overall = computeOverall(earlier.tests, [](const QString &) { return true; });
+        repo.saveRun(earlier);
+    }
     RunRecord r = make(1.0, true);
     if (kind == QLatin1StringView("partial")) {
         r.status = RunStatus::Stopped;
@@ -352,6 +377,13 @@ QString ScreenshotTour::seedPageRun(const QString &kind)
             t.status = Status::Error;
             t.statusReason = QStringLiteral("The test stopped before it measured anything.");
         }
+    } else if (kind == QLatin1StringView("closed")) {
+        r.status = RunStatus::Interrupted;
+        r.tests.resize(1);
+        r.tests[0].score.reset();
+        r.tests[0].subResults.clear();
+        r.tests[0].status = Status::Interrupted;
+        r.tests[0].statusReason = QStringLiteral("Syntheon closed before this test finished");
     } else if (kind == QLatin1StringView("battery")) {
         TestResult t;
         t.testId = QStringLiteral("battery");
@@ -362,8 +394,10 @@ QString ScreenshotTour::seedPageRun(const QString &kind)
         r.tests = {t};
     }
     r.overall = computeOverall(r.tests, [](const QString &id) { return id != QLatin1StringView("battery"); });
-    if (kind == QLatin1StringView("nothing") || kind == QLatin1StringView("battery"))
+    if (kind == QLatin1StringView("nothing") || kind == QLatin1StringView("battery") || kind == QLatin1StringView("closed"))
         r.overall.reset();
+    if (kind == QLatin1StringView("battery"))
+        r.kind = RunKind::Exclusive;
     repo.saveRun(r);
     m_runtime.history().reload();
     return r.uuid.toString(QUuid::WithoutBraces);
@@ -418,6 +452,11 @@ void ScreenshotTour::stage()
             qWarning("screenshot tour: no log dialog on this screen");
         else if (!log->property("opened").toBool())
             QMetaObject::invokeMethod(log, "openLog");
+    }
+    // SYNTHEON_TOUR_CLEAR=1 asks "Delete all saved runs?" on Settings.
+    if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_CLEAR") != 0) {
+        if (QObject *button = root->findChild<QObject *>(QStringLiteral("clearHistory")); button && button->property("enabled").toBool())
+            QMetaObject::invokeMethod(button, "clicked");
     }
     // SYNTHEON_TOUR_SHEET=1 opens the options sheet from the run bar.
     if (qEnvironmentVariableIntValue("SYNTHEON_TOUR_SHEET") != 0) {

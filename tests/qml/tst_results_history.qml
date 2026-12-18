@@ -132,7 +132,6 @@ TestCase {
             compare(days[i].mapToItem(c, 0, 0).y, y0)
             compare(times[i].mapToItem(c, 0, 0).y, t0)
         }
-        compare(allNamed(c, "baselineMarker").filter(m => m.opacity === 1).length, 1)
         compare(allNamed(c, "runOverline").map(o => o.text), ["Baseline", "Run 2", "Run 3"])
         // The overall row is first, then the tests in order.
         compare(allNamed(c, "rowName").map(r => r.text).slice(0, 2), ["Overall", "CPU"])
@@ -140,7 +139,7 @@ TestCase {
         verify(changes.length > 0 && changes.some(t => t.indexOf("%") > 0), changes.join(","))
         Compare.setBaseline(Compare.runs[2].uuid)
         tick()
-        compare(allNamed(c, "baselineMarker").filter(m => m.opacity === 1).length, 1)
+        compare(allNamed(c, "runOverline").map(o => o.text), ["This run", "Run 2", "Baseline"])
     }
 
     // A Partial result on either side has no change (the same rule as Results): the cell shows its score and nothing else.

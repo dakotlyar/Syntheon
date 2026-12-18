@@ -154,6 +154,8 @@ ScreenFrame {
                         spacing: 16
                         RowLayout {
                             Layout.preferredWidth: 150
+                            Layout.maximumWidth: 150
+                            Layout.fillWidth: false
                             spacing: 12
                             TestTile { visible: !pairRow.modelData.overall; testId: pairRow.modelData.testId; colorToken: pairRow.modelData.colorToken; size: 36 }
                             SbText { objectName: "rowName"; text: pairRow.modelData.name; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
@@ -174,6 +176,8 @@ ScreenFrame {
                         Item { Layout.fillWidth: true; visible: pairRow.modelData.overall }
                         RowLayout {
                             Layout.preferredWidth: 90
+                            Layout.maximumWidth: 90
+                            Layout.fillWidth: false
                             Layout.alignment: Qt.AlignRight
                             spacing: 4
                             Item { Layout.fillWidth: true }
@@ -182,6 +186,8 @@ ScreenFrame {
                         }
                         RowLayout {
                             Layout.preferredWidth: 90
+                            Layout.maximumWidth: 90
+                            Layout.fillWidth: false
                             spacing: 4
                             Item { Layout.fillWidth: true }
                             Pill { visible: pairRow.base.partial === true; text: qsTr("partial"); tone: "warn" }
@@ -189,6 +195,8 @@ ScreenFrame {
                         }
                         ColumnLayout {
                             Layout.preferredWidth: 110
+                            Layout.maximumWidth: 110
+                            Layout.fillWidth: false
                             spacing: 2
                             SbText {
                                 objectName: "changeText"
@@ -262,15 +270,6 @@ ScreenFrame {
                         SbText { objectName: "runOverline"; text: cell.kind === "runhead" ? cell.modelData.run.overline : ""; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight }
                         SbText { objectName: "runDay"; text: cell.kind === "runhead" ? cell.modelData.run.title : ""; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
                         SbText { objectName: "runTime"; text: cell.kind === "runhead" ? cell.modelData.run.date : ""; kind: "caption"; Layout.fillWidth: true; elide: Text.ElideRight }
-                        // The header keeps the marker's line in every column so the dates line up; only the baseline shows it.
-                        Pill {
-                            objectName: "baselineMarker"
-                            visible: cell.kind === "runhead"
-                            opacity: cell.kind === "runhead" && cell.modelData.run.baseline ? 1 : 0
-                            text: qsTr("baseline")
-                            tone: "acc"
-                            Accessible.ignored: !(cell.kind === "runhead" && cell.modelData.run.baseline)
-                        }
                     }
                     HoverHandler { id: headHover; enabled: cell.kind === "runhead" }
                     ToolTip.visible: headHover.hovered && cell.kind === "runhead"

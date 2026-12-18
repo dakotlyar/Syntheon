@@ -171,7 +171,7 @@ ScreenFrame {
                                 color: hrow.noteTone === "warn" ? Theme.warn : Theme.muted
                             }
                             Pill {
-                                visible: hrow.status.length > 0 && !hrow.partial && hrow.flag !== hrow.status
+                                visible: hrow.status.length > 0 && !hrow.partial && hrow.flag !== hrow.status && hrow.noteTone !== "bad"
                                 text: hrow.status
                                 tone: hrow.status === "Recovered" ? "good" : "warn"
                             }
@@ -203,22 +203,21 @@ ScreenFrame {
                 }
             }
         }
-        footer: Item {
-            width: list.width
-            height: 40
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                x: 6
-                spacing: 18
-                Repeater {
-                    model: [["t-cpu", qsTr("CPU")], ["t-ram", qsTr("RAM")], ["t-sto", qsTr("Storage")], ["t-gpu", qsTr("GPU")], ["t-npu", qsTr("NPU")]]
-                    delegate: Row {
-                        required property var modelData
-                        spacing: 6
-                        Rectangle { width: 10; height: 10; radius: 5; color: Theme.testColor(parent.modelData[0]); anchors.verticalCenter: parent.verticalCenter }
-                        SbText { text: parent.modelData[1]; kind: "caption" }
-                    }
-                }
+    }
+
+    // Which color is which test.
+    Row {
+        objectName: "legend"
+        visible: History.totalCount > 0
+        Layout.leftMargin: 6
+        spacing: 18
+        Repeater {
+            model: [["t-cpu", qsTr("CPU")], ["t-ram", qsTr("RAM")], ["t-sto", qsTr("Storage")], ["t-gpu", qsTr("GPU")], ["t-npu", qsTr("NPU")]]
+            delegate: Row {
+                required property var modelData
+                spacing: 6
+                Rectangle { width: 10; height: 10; radius: 5; color: Theme.testColor(parent.modelData[0]); anchors.verticalCenter: parent.verticalCenter }
+                SbText { text: parent.modelData[1]; kind: "caption" }
             }
         }
     }

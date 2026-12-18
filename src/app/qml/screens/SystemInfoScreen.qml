@@ -24,7 +24,7 @@ ScreenFrame {
     }
     function splitHead(text) {
         const i = text.indexOf(", ")
-        return i < 0 ? { head: text, rest: [] } : { head: text.slice(0, i), rest: text.slice(i + 2).split(", ") }
+        return i < 0 ? { head: text.replace(/,\s*$/, ""), rest: [] } : { head: text.slice(0, i), rest: text.slice(i + 2).split(", ") }
     }
     function cardOf(label) {
         const text = rowText(label)
@@ -35,7 +35,7 @@ ScreenFrame {
     }
     readonly property var cards: {
         void AppController.systemRows
-        const machine = { head: rowText("Operating system"), rest: [rowText("Machine"), rowText("Firmware"), qsTr("Syntheon %1").arg(rowText("Syntheon"))].filter(l => l.length > 0) }
+        const machine = { head: rowText("Operating system").replace(/,\s*$/, ""), rest: [rowText("Machine"), rowText("Firmware"), qsTr("Syntheon %1").arg(rowText("Syntheon"))].filter(l => l.length > 0) }
         return [
             { id: "cpu", label: qsTr("Processor"), card: cardOf("Processor") },
             { id: "ram", label: qsTr("Memory"), card: cardOf("Memory") },

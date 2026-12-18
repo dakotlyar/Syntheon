@@ -235,7 +235,8 @@ void CompareController::rebuild()
                              {QStringLiteral("direction"), QStringLiteral("none")},
                              {QStringLiteral("scoringChanged"), false}};
             // D6: another test or formula version than the baseline's.
-            if (t && b && (t->testVersion != b->testVersion || t->formulaVersion != b->formulaVersion)) {
+            // (Only two scores can disagree about their scoring: a test with no score has nothing to mark.)
+            if (t && b && t->score && b->score && (t->testVersion != b->testVersion || t->formulaVersion != b->formulaVersion)) {
                 cell.insert(QStringLiteral("scoringChanged"), true);
                 rowChanged = true;
             }
