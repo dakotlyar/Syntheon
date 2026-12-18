@@ -33,7 +33,9 @@ class StorageController;
 //
 // phase: "idle" | "running" | "failed" | "done".
 // runtimeState: "none" (no NPU this can set up) | "ready" | "other" (installed outside Syntheon) | "missing" |
-//               "damaged" | "unsafe" (Windows: the runtime folder can be changed by non-administrators, so it isn't
+//               "damaged" | "vcmissing" (Windows: the files are installed, Microsoft's Visual C++ runtime isn't: setup is that one
+//               step) | "windriver" (Windows: the NPU's driver isn't installed: from Windows Update or the PC maker, nothing to
+//               press) | "unsafe" (Windows: the runtime folder can be changed by non-administrators, so it isn't
 //               loaded from; the person deletes it as an administrator, then installs) | "driver" | "access"
 //               (Linux: what the OS needs first).
 class NpuSetupController : public QObject
@@ -84,6 +86,8 @@ class NpuSetupController : public QObject
     // "unsafe" only: the reason in full, with the folder named.
     Q_PROPERTY(QString runtimeProblem READ runtimeProblem NOTIFY stateChanged)
     Q_PROPERTY(QString whereText READ whereText NOTIFY stateChanged)
+    // The install button's words: "Reinstall" (damaged, or ready), "Install" (only the Visual C++ runtime), else "Download and install".
+    Q_PROPERTY(QString installLabel READ installLabel NOTIFY stateChanged)
     Q_PROPERTY(bool canInstall READ canInstall NOTIFY lockedChanged)
     Q_PROPERTY(bool canRemove READ canRemove NOTIFY lockedChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
@@ -117,6 +121,7 @@ public:
     QString vendorName() const;
     QString runtimeState() const { return m_state; }
     bool needsSetup() const;
+    QString installLabel() const;
     bool noticeShown() const;
     QString noticeTitle() const;
     QString noticeText() const;
@@ -256,6 +261,7 @@ private:
     // What is already done, so Try again redoes only the rest.
     bool m_installDone = false, m_vcDone = false, m_vcNeeded = false, m_modelsDone = false;
     bool m_withModels = false;
+    bool m_vcOnly = false;           // the files are installed; only Microsoft's Visual C++ runtime is missing
     bool m_rebootNeeded = false;
     qint64 m_runtimeBytes = 0, m_runtimeDone = 0, m_modelsBytes = 0, m_modelsDoneBytes = 0;
     QString m_rateText;

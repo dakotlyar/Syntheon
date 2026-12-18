@@ -90,12 +90,16 @@ QString realCheck(NpuVendor vendor, const NpuDetect &det, const CancelFn &cancel
                   const RuntimePin &pin, const QString &runtimesParent)
 {
     if (det.reason != NaReason::None)
-        return reasonString(det.reason, {vendorName(vendor)});
+        return reasonString(det.reason, {vendorName(vendor), QString(), det.problemPath});
     // Syntheon's own copy: every file's size and SHA-256 are checked right before it is loaded (§4.4), here as in a test.
     if (det.pinnedRuntime) {
         const RuntimeCheck rc = checkInstalledRuntime(pin, runtimesParent, true, cancelled);
         if (cancelled && cancelled())
             return QStringLiteral("Cancelled");
+        if (rc.state == RuntimeState::UnsafeFolder)   // the same words detection uses, with the folder named
+            return reasonString(NaReason::RuntimeUnsafeFolder, {vendorName(vendor), QString(), QDir::toNativeSeparators(rc.problemFolder)});
+        if (rc.state == RuntimeState::VcMissing)
+            return reasonString(NaReason::RuntimeVcMissing, {vendorName(vendor)});
         if (rc.state != RuntimeState::Ready)
             return QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem);
     }
@@ -232,8 +236,12 @@ void NpuSetupController::applyDetect(const NpuDetect &d)
         case NaReason::RuntimeUnsafeFolder:
             state = QStringLiteral("unsafe");
             break;
+        case NaReason::RuntimeVcMissing:
+            state = QStringLiteral("vcmissing");
+            break;
         case NaReason::DriverMissing:
-            state = QStringLiteral("driver");
+            // The Linux notice and commands are for Linux: on Windows the driver comes from Windows Update or the PC maker.
+            state = p->os == QLatin1String("linux") ? QStringLiteral("driver") : QStringLiteral("windriver");
             break;
         case NaReason::NoDeviceAccess:
             state = QStringLiteral("access");
@@ -291,7 +299,14 @@ QString NpuSetupController::vendorName() const
 
 bool NpuSetupController::needsSetup() const
 {
-    return m_state == QLatin1String("missing") || m_state == QLatin1String("damaged");
+    return m_state == QLatin1String("missing") || m_state == QLatin1String("damaged") || m_state == QLatin1String("vcmissing");
+}
+
+QString NpuSetupController::installLabel() const
+{
+    if (m_state == QLatin1String("damaged") || m_state == QLatin1String("ready"))
+        return QStringLiteral("Reinstall");
+    return m_state == QLatin1String("vcmissing") ? QStringLiteral("Install") : QStringLiteral("Download and install");
 }
 
 // --------------------------------------------------------------------------- the words
@@ -331,15 +346,17 @@ bool NpuSetupController::noticeShown() const
         return false;
     if (m_notNow)
         return false;
-    return needsSetup() || m_state == QLatin1String("driver") || m_state == QLatin1String("access");
+    return needsSetup() || m_state == QLatin1String("driver") || m_state == QLatin1String("access") || m_state == QLatin1String("windriver");
 }
 
 QString NpuSetupController::noticeTitle() const
 {
     if (running())
         return QStringLiteral("Setting up your NPU");
-    if (m_state == QLatin1String("driver"))
+    if (m_state == QLatin1String("driver") || m_state == QLatin1String("windriver"))
         return QStringLiteral("Your NPU needs a driver");
+    if (m_state == QLatin1String("vcmissing"))
+        return QStringLiteral("One more part to install");
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Your account can't use the NPU yet");
     return QStringLiteral("Set up your NPU to test it");
@@ -354,6 +371,10 @@ QString NpuSetupController::noticeText() const
     }
     if (m_state == QLatin1String("driver"))
         return QStringLiteral("%1's NPU driver for Linux isn't installed.").arg(vendorName());
+    if (m_state == QLatin1String("windriver"))
+        return QStringLiteral("The NPU's driver isn't installed. Get it through Windows Update or from your PC maker.");
+    if (m_state == QLatin1String("vcmissing"))
+        return QStringLiteral("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't. Installing it takes one administrator prompt.").arg(vendorName());
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Add your account to the render group, then sign out and back in.");
     if (m_state == QLatin1String("damaged"))
@@ -366,9 +387,11 @@ QString NpuSetupController::noticePrimary() const
 {
     if (running())
         return QStringLiteral("Show");
+    if (m_state == QLatin1String("windriver"))
+        return {};   // nothing to press: the driver isn't Syntheon's to install
     if (m_state == QLatin1String("driver") || m_state == QLatin1String("access"))
         return QStringLiteral("Show how");
-    return m_state == QLatin1String("damaged") ? QStringLiteral("Reinstall") : QStringLiteral("Download and install");
+    return installLabel();
 }
 
 QString NpuSetupController::noticeSecondary() const
@@ -460,8 +483,10 @@ QString NpuSetupController::runtimeStateText() const
         return QStringLiteral("Damaged");
     if (m_state == QLatin1String("unsafe"))
         return QStringLiteral("Folder not safe");
-    if (m_state == QLatin1String("driver"))
+    if (m_state == QLatin1String("driver") || m_state == QLatin1String("windriver"))
         return QStringLiteral("Driver needed");
+    if (m_state == QLatin1String("vcmissing"))
+        return QStringLiteral("Needs one more part");
     if (m_state == QLatin1String("access"))
         return QStringLiteral("No device access");
     return QStringLiteral("Not installed");
@@ -517,12 +542,13 @@ QString NpuSetupController::lockedReason() const
 
 bool NpuSetupController::canInstall() const
 {
-    return pin() != nullptr && !locked() && m_state != QLatin1String("driver") && m_state != QLatin1String("access");
+    return pin() != nullptr && !locked() && m_state != QLatin1String("driver") && m_state != QLatin1String("access")
+           && m_state != QLatin1String("windriver");
 }
 
 bool NpuSetupController::canRemove() const
 {
-    return !locked() && (m_state == QLatin1String("ready") || m_state == QLatin1String("damaged"));
+    return !locked() && (m_state == QLatin1String("ready") || m_state == QLatin1String("damaged") || m_state == QLatin1String("vcmissing"));
 }
 
 // --------------------------------------------------------------------------- the flow
@@ -561,11 +587,12 @@ void NpuSetupController::buildSteps()
     const RuntimePin *p = pin();
     if (!p)
         return;
-    for (int i = 0; i < p->archives.size(); ++i) {
+    for (int i = 0; i < p->archives.size() && !m_vcOnly; ++i) {
         const RuntimeArchive &a = p->archives.at(i);
         m_steps.append({QStringLiteral("dl%1").arg(i), downloadLabel(*p, a, int(p->archives.size())), mbText(a.size), QStringLiteral("waiting"), a.size});
     }
-    m_steps.append({QStringLiteral("install"), QStringLiteral("Verify and install it"), {}, QStringLiteral("waiting"), 0});
+    if (!m_vcOnly)
+        m_steps.append({QStringLiteral("install"), QStringLiteral("Verify and install it"), {}, QStringLiteral("waiting"), 0});
     if (m_vcNeeded)
         m_steps.append({QStringLiteral("vc"), QStringLiteral("Install Microsoft's Visual C++ runtime"), {}, QStringLiteral("waiting"), 0});
     if (m_withModels)
@@ -600,10 +627,13 @@ void NpuSetupController::begin()
     joinWorker();
     m_installDone = m_vcDone = m_modelsDone = false;
     m_rebootNeeded = false;
-    m_vcNeeded = m_backend.vcMissing && m_backend.vcMissing(p->arch);
+    m_vcOnly = m_state == QLatin1String("vcmissing");
+    m_vcNeeded = m_vcOnly || (m_backend.vcMissing && m_backend.vcMissing(p->arch));
+    if (m_vcOnly)
+        m_installDone = true;   // the files are in: only the Visual C++ step is left, nothing is downloaded again
     // The models come along only when they are ticked and still missing (Reinstall leaves them alone).
     m_withModels = m_includeModels && m_modelsMissingBytes > 0;
-    m_runtimeBytes = p->downloadBytes();
+    m_runtimeBytes = m_vcOnly ? 0 : p->downloadBytes();
     m_modelsBytes = m_withModels ? m_modelsMissingBytes : 0;
     m_runtimeDone = m_modelsDoneBytes = 0;
     m_failureLine = m_failureHint = m_failureDetails = m_failureLink = m_failureLinkText = m_failedStage = QString();
@@ -1088,7 +1118,7 @@ void NpuSetupController::setScenarioForTest(const QString &scenario, NpuVendor v
     m_problemPath.clear();
     if (scenario == QLatin1String("ready") || scenario == QLatin1String("other") || scenario == QLatin1String("damaged") ||
         scenario == QLatin1String("driver") || scenario == QLatin1String("access") || scenario == QLatin1String("missing") ||
-        scenario == QLatin1String("unsafe")) {
+        scenario == QLatin1String("unsafe") || scenario == QLatin1String("windriver") || scenario == QLatin1String("vcmissing")) {
         state = scenario;
         if (scenario == QLatin1String("unsafe"))
             m_problemPath = QStringLiteral("C:\\ProgramData\\Syntheon\\runtimes\\intel\\openvino-genai-2026.4.1");

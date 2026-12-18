@@ -71,7 +71,7 @@ ColumnLayout {
                         visible: precondition.modelData.id === "runtime" && precondition.modelData.state === "notmet"
                                  && NpuSetup.available
                         enabled: NpuSetup.canInstall
-                        text: NpuSetup.runtimeState === "damaged" ? qsTr("Reinstall") : qsTr("Download and install")
+                        text: NpuSetup.installLabel
                         onClicked: root.setupRequested()
                     }
                     Pill {

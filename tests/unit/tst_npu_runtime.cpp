@@ -1151,7 +1151,7 @@ private slots:
         QVERIFY(!m_vc.log.contains(QStringLiteral("launch")));
     }
 
-    // Kallus N1: the Visual C++-only path checks the folders it downloads into and runs from.
+    // The Visual C++-only path checks the folders it downloads into and runs from.
     void theVisualCOnlyPathChecksTheFolderPermissionsFirst()
     {
         const Fixture f = makeFixture(QStringLiteral("windows"));
@@ -1275,7 +1275,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(vendor + QStringLiteral("/b-2.old")));
     }
 
-    // --- Kallus N4: an access-control entry this doesn't understand is refused ------------------------------------------------------
+    // --- an access-control entry this doesn't understand is refused ------------------------------------------------------
 
     void onlyPlainAllowAndTheDenyTypesAreUnderstood()
     {
@@ -1294,7 +1294,7 @@ private slots:
         QVERIFY(!checkSecurity(i, true).isEmpty());
     }
 
-    // --- Windows: only an OpenVINO under Program Files whose folders only administrators can change (Kallus F1) ---------------
+    // --- Windows: only an OpenVINO under Program Files whose folders only administrators can change ---------------
 
     void thePolicyForProgramFilesTrustsTheOsButNotCreatorOwnerOrUsers()
     {

@@ -10,6 +10,7 @@
 #include "tests/npu/runtime/runtime_pins.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
@@ -29,6 +30,8 @@ namespace {
 struct Fake {
     std::atomic<int> installCalls{0}, vcOnlyCalls{0}, modelsCalls{0}, checkCalls{0};
     std::atomic<bool> hold{false};       // the installer waits here until released or cancelled
+    std::atomic<bool> vcHold{false};     // the Visual C++-only call waits here until cancelled
+    std::atomic<bool> checkHold{false};  // the "does the NPU answer" check waits here until cancelled
     std::atomic<int> burst{0};           // progress events the installer sends at once
     InstallResult installResult;         // what the installer returns (set before begin)
     FetchResult modelsResult;
@@ -97,6 +100,15 @@ private:
                         const std::function<void(const InstallProgress &)> &progress) {
             if (vcOnly) {
                 ++f->vcOnlyCalls;
+                while (f->vcHold && !cancelled())
+                    QThread::msleep(5);
+                if (cancelled()) {
+                    InstallResult r;
+                    r.kind = InstallError::Cancelled;
+                    r.filesInstalled = true;
+                    r.message = QStringLiteral("Cancelled");
+                    return r;
+                }
                 return f->vcResult;
             }
             ++f->installCalls;
@@ -122,8 +134,12 @@ private:
             progress({100000000, 669000000, 1, 16, QStringLiteral("x")});
             return f->modelsResult;
         };
-        b.check = [f](NpuVendor, const CancelFn &) {
+        b.check = [f](NpuVendor, const CancelFn &cancelled) {
             ++f->checkCalls;
+            while (f->checkHold && !cancelled())
+                QThread::msleep(5);
+            if (cancelled())
+                return QStringLiteral("Cancelled");
             return f->checkError;
         };
         b.root = m_dir->filePath(QStringLiteral("rt"));
@@ -144,6 +160,8 @@ private slots:
     void cleanup()
     {
         m_f.hold = false;
+        m_f.vcHold = false;
+        m_f.checkHold = false;
         if (m_rt)
             setup().waitForIdle();
         m_rt.reset();
@@ -520,9 +538,127 @@ private slots:
         QVERIFY(stepStates().contains(QStringLiteral("dl0:failed")));   // the first step, nothing had started
     }
 
+    // A Windows PC without the NPU's driver: Windows' own words and no button; never the Linux notice or commands.
+    void aWindowsDriverMissingIsNotTheLinuxNotice()
+    {
+        start();
+        m_pins[0].os = QStringLiteral("windows");
+        m_f.detected.reason = NaReason::DriverMissing;
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("windriver"));
+        QVERIFY(!setup().needsSetup());
+        QVERIFY(setup().noticeShown());
+        QCOMPARE(setup().noticeTitle(), QStringLiteral("Your NPU needs a driver"));
+        QVERIFY2(setup().noticeText().contains(QStringLiteral("Windows Update")) && setup().noticeText().contains(QStringLiteral("PC maker")),
+                 qPrintable(setup().noticeText()));
+        QVERIFY(!setup().noticeText().contains(QStringLiteral("Linux")));
+        QCOMPARE(setup().noticePrimary(), QString());   // no button
+        QVERIFY(!setup().canInstall());
+        QCOMPARE(setup().runtimeStateText(), QStringLiteral("Driver needed"));
+        setup().showHostHelp();
+        QCOMPARE(setup().hostDialog(), QString());      // none of the Linux commands
+        // The same detection on Linux is the Linux notice.
+        m_pins[0].os = QStringLiteral("linux");
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("driver"));
+        QCOMPARE(setup().noticePrimary(), QStringLiteral("Show how"));
+    }
+
+    // The files are installed and Microsoft's Visual C++ runtime isn't (a refused or failed step, found again later):
+    // set up as that one step, with nothing downloaded again.
+    void aMissingVcRuntimeAfterAnInstalledRuntimeIsOnlyTheVcStep()
+    {
+        start();
+        m_f.detected.reason = NaReason::RuntimeVcMissing;
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("vcmissing"));
+        QVERIFY(setup().needsSetup());
+        QVERIFY(setup().noticeShown());
+        QCOMPARE(setup().noticeTitle(), QStringLiteral("One more part to install"));
+        QVERIFY(setup().noticeText().contains(QStringLiteral("Visual C++")));
+        QCOMPARE(setup().noticePrimary(), QStringLiteral("Install"));
+        QCOMPARE(setup().installLabel(), QStringLiteral("Install"));
+        QCOMPARE(setup().runtimeStateText(), QStringLiteral("Needs one more part"));
+        QVERIFY(setup().canInstall());
+        QVERIFY(setup().canRemove());
+        setup().begin();
+        QCOMPARE(stepId(0), QStringLiteral("vc"));   // no download or install step
+        for (const QVariant &v : setup().steps())
+            QVERIFY(!v.toMap().value(QStringLiteral("id")).toString().startsWith(QStringLiteral("dl")));
+        QTRY_COMPARE_WITH_TIMEOUT(setup().phase(), QStringLiteral("done"), 10000);
+        QCOMPARE(m_f.installCalls.load(), 0);   // not downloaded again
+        QCOMPARE(m_f.vcOnlyCalls.load(), 1);
+        QCOMPARE(m_f.checkCalls.load(), 1);
+        // Once it is there the detection says ready and the label goes back.
+        m_f.detected.reason = NaReason::None;
+        m_f.detected.pinnedRuntime = true;
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("ready"));
+    }
+
+    // Cancel at the Visual C++ step: back to where it started, nothing running or locked; the next setup is that step alone.
+    void cancellingAtTheVcStepLeavesNothingRunningAndRetriesOnlyThatStep()
+    {
+        start();
+        m_f.vcHold = true;
+        m_f.detected.reason = NaReason::RuntimeVcMissing;   // the files are in; Visual C++ isn't
+        setup().refresh();
+        setup().begin();
+        QTRY_VERIFY_WITH_TIMEOUT(m_f.vcOnlyCalls.load() >= 1, 10000);   // the step is waiting for the administrator prompt
+        QCOMPARE(setup().phase(), QStringLiteral("running"));
+        setup().cancelSetup();
+        QVERIFY(setup().cancelling());
+        QTRY_COMPARE_WITH_TIMEOUT(setup().phase(), QStringLiteral("idle"), 10000);
+        QVERIFY(!setup().dialogOpen());
+        QVERIFY(setup().steps().isEmpty());
+        QVERIFY(!m_rt->storageController().locked());
+        QCOMPARE(m_f.modelsCalls.load(), 0);
+        QCOMPARE(m_f.checkCalls.load(), 0);
+        QCOMPARE(setup().runtimeState(), QStringLiteral("vcmissing"));   // still says so: nothing was changed
+        QVERIFY(setup().noticeShown());
+        // The next setup is that one step again, and nothing is downloaded.
+        m_f.vcHold = false;
+        setup().begin();
+        QTRY_COMPARE_WITH_TIMEOUT(setup().phase(), QStringLiteral("done"), 10000);
+        QCOMPARE(m_f.installCalls.load(), 0);
+        QCOMPARE(m_f.vcOnlyCalls.load(), 2);
+    }
+
+    // Cancel while the NPU check runs: stops, nothing locked, no failure dialog.
+    void cancellingTheNpuCheckGoesBackToIdle()
+    {
+        start();
+        m_f.checkHold = true;
+        setup().begin();
+        QTRY_COMPARE_WITH_TIMEOUT(m_f.checkCalls.load(), 1, 10000);
+        setup().cancelSetup();
+        QTRY_COMPARE_WITH_TIMEOUT(setup().phase(), QStringLiteral("idle"), 10000);
+        QVERIFY(setup().failureLine().isEmpty());
+        QVERIFY(!setup().dialogOpen());
+        QVERIFY(!m_rt->storageController().locked());
+        QVERIFY(setup().noticeShown());
+    }
+
+    // The window closes (the app quits) in the middle of an install: the worker is told to stop, the app shuts down
+    // without waiting for the download, and what it locked is released.
+    void quittingInTheMiddleOfAnInstallStopsItAndUnlocks()
+    {
+        start();
+        m_f.hold = true;
+        setup().begin();
+        QTRY_COMPARE_WITH_TIMEOUT(m_f.installCalls.load(), 1, 10000);
+        QVERIFY(m_rt->storageController().locked());
+        QElapsedTimer t;
+        t.start();
+        m_rt.reset();   // the runtime and its controllers go: the destructor cancels and joins the worker
+        QVERIFY2(t.elapsed() < 5000, qPrintable(QString::number(t.elapsed())));
+        m_dir.reset();
+    }
+
     void aLinuxDriverOrAccessProblemIsAHostDialogNotAnInstall()
     {
         start();
+        m_pins[0].os = QStringLiteral("linux");
         m_f.detected.reason = NaReason::DriverMissing;
         setup().refresh();
         QCOMPARE(setup().runtimeState(), QStringLiteral("driver"));

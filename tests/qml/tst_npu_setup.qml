@@ -140,6 +140,35 @@ TestCase {
         verify(notice.text.indexOf("missing or changed") > 0)
     }
 
+    // A Windows PC without the NPU's driver: Windows' words and no button, never the Linux notice or its commands.
+    function test_windowsDriverMissingHasNoButtonAndNoLinuxText() {
+        Fixtures.setupScenario("windriver")
+        const screen = createTemporaryObject(runScreen, test)
+        const notice = findChild(screen, "npuSetupNotice")
+        verify(notice.visible)
+        compare(notice.title, "Your NPU needs a driver")
+        verify(notice.text.indexOf("Windows Update") >= 0 && notice.text.indexOf("PC maker") >= 0)
+        verify(notice.text.indexOf("Linux") < 0)
+        compare(notice.primaryText, "")
+        verify(!findChild(notice, "noticePrimary").visible)
+        verify(!NpuSetup.canInstall)
+        NpuSetup.showHostHelp()
+        compare(NpuSetup.hostDialog, "")   // no commands to show
+    }
+
+    // The files are installed and Microsoft's Visual C++ runtime isn't: one step, said as one step.
+    function test_missingVcRuntimeOffersOnlyThatStep() {
+        Fixtures.setupScenario("vcmissing")
+        const screen = createTemporaryObject(runScreen, test)
+        const notice = findChild(screen, "npuSetupNotice")
+        verify(notice.visible)
+        compare(notice.title, "One more part to install")
+        verify(notice.text.indexOf("Visual C++") >= 0)
+        compare(notice.primaryText, "Install")
+        compare(NpuSetup.installLabel, "Install")
+        verify(NpuSetup.needsSetup)
+    }
+
     // --- the card ---
     function test_cardStatusLines() {
         Fixtures.offerNpu(true)

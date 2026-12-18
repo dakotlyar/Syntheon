@@ -277,7 +277,7 @@ ScreenFrame {
                     spacing: 8
                     SbButton {
                         objectName: "npuRuntimeInstall"
-                        text: NpuSetup.runtimeState === "ready" || NpuSetup.runtimeState === "damaged" ? qsTr("Reinstall") : qsTr("Download and install")
+                        text: NpuSetup.installLabel
                         enabled: NpuSetup.canInstall
                         onClicked: NpuSetup.runtimeState === "ready" || NpuSetup.runtimeState === "damaged" ? NpuSetup.reinstall() : NpuSetup.begin()
                     }
