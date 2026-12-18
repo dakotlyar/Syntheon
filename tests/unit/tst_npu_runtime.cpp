@@ -231,7 +231,8 @@ Fixture makeFixture(const QString &os = QStringLiteral("linux"), bool withLinks 
                {1, QStringLiteral("plugin.bin"), QStringLiteral("lib/plugin.bin"), QString::fromLatin1(sha256Hex(body(4))), 5000},
                {1, QStringLiteral("LICENSE"), QStringLiteral("LICENSE-testrt"), QString::fromLatin1(sha256Hex(body(5, 300))), 300}};
     if (withLinks)
-        p.links = {{QStringLiteral("lib/engine.so"), QStringLiteral("engine.bin")}};
+        // libx.so -> libx.so.1 -> libx.so.1.2.3: a link that points at another link (listed before its target, as tar lists them)
+        p.links = {{QStringLiteral("lib/engine.so"), QStringLiteral("engine.so.1")}, {QStringLiteral("lib/engine.so.1"), QStringLiteral("engine.bin")}};
     f.pin = p;
     return f;
 }
@@ -366,12 +367,13 @@ private slots:
         QVERIFY2(r.ok, qPrintable(r.message + r.detail));
         const QFileInfo l(dest(f) + QStringLiteral("/lib/engine.so"));
         QVERIFY(l.isSymbolicLink());
-        QCOMPARE(QFileInfo(l.symLinkTarget()).fileName(), QStringLiteral("engine.bin"));
-        QCOMPARE(QDir(dest(f) + QStringLiteral("/lib")).entryList(QDir::Files | QDir::System).size(), 4);   // three files and the link
+        QCOMPARE(QFileInfo(l.symLinkTarget()).fileName(), QStringLiteral("engine.so.1"));
+        QCOMPARE(QFileInfo(dest(f) + QStringLiteral("/lib/engine.so.1")).symLinkTarget(), dest(f) + QStringLiteral("/lib/engine.bin"));
+        QCOMPARE(QDir(dest(f) + QStringLiteral("/lib")).entryList(QDir::Files | QDir::System).size(), 5);   // three files and two links
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);
         // A link that points elsewhere is not the link it should be.
         QVERIFY(QFile::remove(l.filePath()));
-        QVERIFY(QFile::link(QStringLiteral("helper.bin"), l.filePath()));
+        QVERIFY(QFile::link(QStringLiteral("helper.bin"), l.filePath()));   // (engine.so should point at engine.so.1)
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
     }
 

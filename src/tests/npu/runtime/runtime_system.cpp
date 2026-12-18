@@ -36,12 +36,14 @@ namespace {
 class SystemArchiver : public Archiver
 {
 public:
-    explicit SystemArchiver(QString tar) : m_tar(std::move(tar)) {}
+    // `zipTar`: a tar that reads zip files too (bsdtar; Windows' own tar.exe is one). Off Windows the system's
+    // tar is usually GNU tar, which doesn't, and only the .tar.gz builds are used there; this is for a check by hand.
+    SystemArchiver(QString tar, QString zipTar) : m_tar(std::move(tar)), m_zipTar(std::move(zipTar)) {}
 
-    bool list(const QString &archive, const QString &, QStringList *names, QString *error, const CancelFn &cancelled) override
+    bool list(const QString &archive, const QString &format, QStringList *names, QString *error, const CancelFn &cancelled) override
     {
         QByteArray out;
-        if (!run({QStringLiteral("-tf"), archive}, &out, error, cancelled))
+        if (!run(program(format), {QStringLiteral("-tf"), archive}, &out, error, cancelled))
             return false;
         names->clear();
         for (const QByteArray &line : out.split('\n')) {
@@ -54,17 +56,19 @@ public:
         return true;
     }
 
-    bool extract(const QString &archive, const QString &, const QString &into, const QStringList &members, QString *error,
+    bool extract(const QString &archive, const QString &format, const QString &into, const QStringList &members, QString *error,
                  const CancelFn &cancelled) override
     {
         // Only the listed members; never -P (absolute names), and the owner and permissions of the archive aren't applied.
         QStringList args = {QStringLiteral("-xf"), archive, QStringLiteral("-C"), into, QStringLiteral("--no-same-owner"), QStringLiteral("--")};
         args << members;
-        return run(args, nullptr, error, cancelled);
+        return run(program(format), args, nullptr, error, cancelled);
     }
 
 private:
-    bool run(const QStringList &args, QByteArray *out, QString *error, const CancelFn &cancelled)
+    QString program(const QString &format) const { return format == QLatin1String("zip") && !m_zipTar.isEmpty() ? m_zipTar : m_tar; }
+
+    bool run(const QString &tar, const QStringList &args, QByteArray *out, QString *error, const CancelFn &cancelled)
     {
         QProcess p;
         // A clean environment: nothing from the person's session (TAR_OPTIONS, a TAPE variable) reaches tar.
@@ -73,13 +77,13 @@ private:
         env.insert(QStringLiteral("SystemRoot"), qEnvironmentVariable("SystemRoot"));
 #endif
         p.setProcessEnvironment(env);
-        p.setProgram(m_tar);
+        p.setProgram(tar);
         p.setArguments(args);
         p.setProcessChannelMode(QProcess::SeparateChannels);
         p.start();
         if (!p.waitForStarted(10000)) {
             if (error)
-                *error = QStringLiteral("couldn't start %1: %2").arg(m_tar, p.errorString());
+                *error = QStringLiteral("couldn't start %1: %2").arg(tar, p.errorString());
             return false;
         }
         QByteArray collected;
@@ -115,7 +119,7 @@ private:
         return true;
     }
 
-    QString m_tar;
+    QString m_tar, m_zipTar;
 };
 
 #if defined(Q_OS_WIN)
@@ -323,11 +327,11 @@ std::unique_ptr<Archiver> makeSystemArchiver()
     if (n == 0 || n >= MAX_PATH)
         return nullptr;
     const QString tar = QString::fromWCharArray(dir, int(n)) + QStringLiteral("\\tar.exe");
-    return QFileInfo::exists(tar) ? std::make_unique<SystemArchiver>(tar) : nullptr;
+    return QFileInfo::exists(tar) ? std::make_unique<SystemArchiver>(tar, QString()) : nullptr;
 #else
     for (const char *p : {"/usr/bin/tar", "/bin/tar"})
         if (QFileInfo::exists(QLatin1String(p)))
-            return std::make_unique<SystemArchiver>(QLatin1String(p));
+            return std::make_unique<SystemArchiver>(QLatin1String(p), QFileInfo::exists(QStringLiteral("/usr/bin/bsdtar")) ? QStringLiteral("/usr/bin/bsdtar") : QString());
     return nullptr;
 #endif
 }

@@ -299,12 +299,28 @@ InstallResult RuntimeInstaller::run(const CancelFn &cancelled, const std::functi
             return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), dst);
         report({QStringLiteral("check"), ++checked, int(m_pin.files.size()), {}});
     }
-    // Links the app makes itself (Linux): each points at a plain file name beside it.
-    for (const RuntimeLink &l : m_pin.links) {
-        const QString dst = finalDir + QLatin1Char('/') + l.installPath;
-        if (!isStrictRuntimePath(l.installPath) || l.target.contains(QLatin1Char('/')) || !QFileInfo(QFileInfo(dst).absolutePath() + QLatin1Char('/') + l.target).exists()
-            || !QFile::link(l.target, dst))
-            return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), l.installPath);
+    // Links the app makes itself (Linux): each points at a plain file name beside it. A link may point at another
+    // link (libx.so -> libx.so.2641 -> libx.so.2026.4.1), so each pass makes those whose target is already there.
+    {
+        QVector<RuntimeLink> pending = m_pin.links;
+        while (!pending.isEmpty()) {
+            QVector<RuntimeLink> later;
+            for (const RuntimeLink &l : std::as_const(pending)) {
+                const QString dst = finalDir + QLatin1Char('/') + l.installPath;
+                if (!isStrictRuntimePath(l.installPath) || l.target.contains(QLatin1Char('/')))
+                    return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), l.installPath);
+                const QString targetPath = QFileInfo(dst).absolutePath() + QLatin1Char('/') + l.target;
+                if (!QFileInfo(targetPath).exists() && !QFileInfo(targetPath).isSymLink()) {
+                    later.append(l);   // its target is a link not made yet
+                    continue;
+                }
+                if (!QFile::link(l.target, dst))
+                    return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), l.installPath);
+            }
+            if (later.size() == pending.size())   // nothing moved: a target that never appears (or a loop)
+                return failure(InstallError::Local, QStringLiteral("Couldn't make Syntheon's runtime folder."), later.first().installPath);
+            pending = later;
+        }
     }
     // What is in the finished folder is exactly the list: no more, no less, and links only ours.
     {
