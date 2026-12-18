@@ -200,6 +200,8 @@ set(_notices_expect
     "Zstandard (zstd) ${SYNTHEON_ZSTD_VERSION}|Redistribution and use in source and binary forms"
     "LZ4 (library) ${SYNTHEON_LZ4_VERSION}|Redistribution and use in source and binary forms"
     "XZ Utils (liblzma) ${SYNTHEON_XZ_VERSION}|Permission to use, copy, modify, and/or distribute"
+    "ONNX Runtime (C API headers) 1.30.0|Permission is hereby granted, free of charge"
+    "GenieX (C API header) 0.13.0|Redistribution and use in source and binary forms"
     "volk ${SYNTHEON_VOLK_VERSION}|Permission is hereby granted, free of charge"
     "glad (OpenGL loader) ${SYNTHEON_GLAD_VERSION}|Creative Commons Legal Code"
     "Khronos OpenGL registry (in glad's loader)|Apache License"

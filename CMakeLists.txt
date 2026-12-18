@@ -68,6 +68,12 @@ syntheon_generate_version_header()
 syntheon_add_notice(NAME "Qt" VERSION ${Qt6_VERSION} LICENCE "LGPL-3.0-only"
     FILE "${PROJECT_SOURCE_DIR}/packaging/licenses/LGPL-3.0.txt"
     NOTE "Syntheon links the Qt libraries dynamically: you may replace them with your own build.\nQt's source code: https://download.qt.io/official_releases/qt/ and https://code.qt.io\nThe LGPL-3.0 adds to the GPL-3.0, whose text is in LICENSE.txt.")
+syntheon_add_notice(NAME "ONNX Runtime (C API headers)" VERSION 1.30.0 LICENCE "MIT"
+    FILE "${PROJECT_SOURCE_DIR}/src/third_party/onnxruntime/LICENSE"
+    NOTE "Only the public C headers are in the tree (src/third_party/onnxruntime); the runtime itself is downloaded from Microsoft's release page on request.")
+syntheon_add_notice(NAME "GenieX (C API header)" VERSION 0.13.0 LICENCE "BSD-3-Clause"
+    FILE "${PROJECT_SOURCE_DIR}/src/third_party/geniex/LICENSE"
+    NOTE "Only geniex.h is in the tree (src/third_party/geniex); the runtime itself is downloaded from Qualcomm's release page on request.")
 syntheon_add_notice(NAME "Archivo font" LICENCE "OFL-1.1" FILE "${PROJECT_SOURCE_DIR}/assets/fonts/OFL-Archivo.txt")
 syntheon_add_notice(NAME "IBM Plex Sans and IBM Plex Mono fonts" LICENCE "OFL-1.1"
     FILE "${PROJECT_SOURCE_DIR}/assets/fonts/OFL-IBMPlex.txt")

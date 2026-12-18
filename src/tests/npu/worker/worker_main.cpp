@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// syntheon-npu-worker: the Qualcomm NPU test's worker process (Phase 4d §5.1, §13). Windows on ARM64 only.
+//
+// Syntheon starts it as a child (same token, same desktop session: GenieX needs that, §13.1) and talks to it over
+// stdin/stdout, one JSON object per line, protocol lines marked "SYNNPU1 " (worker/protocol.h). Everything else on
+// stdout is noise from the NPU driver, ONNX Runtime or GenieX and is the app's to log. The worker's own diagnostics go
+// to stderr. Timing is inside the worker, so the pipe is never in a measured window.
+//
+//   parent -> worker   init    {runtime_dir, geniex_dir, llm_model, arch}
+//                      window  {workload, model, cache, check_dir, seconds}
+//                      stop    {}                 (ends the window that is running, at the next inference)
+//                      quit    {}
+//   worker -> parent   ready   {ort_version, provider_version, geniex_version, arch}
+//                      result  {workload, units, seconds, valid, ttft_ms, cpu_cores, stopped}
+//                      error   {message, na}      (na: the NPU test can't run here at all)
+//
+// Exit codes: 0 after quit, 1 after an init error (error sent first), 2 for a protocol or usage error, 3 if stdin
+// closed. Anything else is a crash, and the parent reports its code.
+
+#include "tests/npu/worker/engine_types.h"
+#include "tests/npu/worker/geniex_engine.h"
+#include "tests/npu/worker/ort_engine.h"
+#include "tests/npu/worker/protocol.h"
+#include "tests/npu/worker/win_util.h"
+
+#include <condition_variable>
+#include <cstdio>
+#include <deque>
+#include <iostream>
+#include <mutex>
+#include <string>
+#include <thread>
+
+using namespace sb::npu::worker;
+
+namespace {
+
+constexpr int kExitOk = 0;
+constexpr int kExitInit = 1;
+constexpr int kExitProtocol = 2;
+constexpr int kExitStdin = 3;
+
+void emit(const Object &o)
+{
+    win::writeStdout(encodeLine(o));
+}
+
+void emitError(const std::string &message, bool notAvailable)
+{
+    Object o;
+    o["ev"] = Value::ofString("error");
+    o["message"] = Value::ofString(message);
+    o["na"] = Value::ofBool(notAvailable);
+    emit(o);
+}
+
+struct Queue {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<Object> items;
+    bool eof = false;
+    bool bad = false;   // a line that isn't a command
+};
+
+// Reads commands. `stop` takes effect at once; every other command clears it first, so a Stop that arrives while a
+// window is running ends that window, and one that arrives between windows isn't carried into the next.
+void readerThread(Queue *q, StopFlag *stop)
+{
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        const ParsedLine p = parseLine(line);
+        if (p.kind == LineKind::Noise && line.empty())
+            continue;
+        std::lock_guard<std::mutex> lock(q->mutex);
+        if (p.kind != LineKind::Message || !has(p.message, "cmd") || line.size() > kMaxLine) {
+            q->bad = true;
+            q->cv.notify_all();
+            return;
+        }
+        if (getString(p.message, "cmd") == "stop") {
+            stop->store(true);
+            continue;
+        }
+        stop->store(false);
+        q->items.push_back(p.message);
+        q->cv.notify_all();
+    }
+    std::lock_guard<std::mutex> lock(q->mutex);
+    q->eof = true;
+    stop->store(true);   // the parent is gone: end any window at once
+    q->cv.notify_all();
+}
+
+class Worker
+{
+public:
+    explicit Worker(StopFlag *stop) : m_stop(stop) {}
+
+    // Returns false when the loop should end, with *exitCode.
+    bool handle(const Object &cmd, int *exitCode)
+    {
+        const std::string name = getString(cmd, "cmd");
+        if (name == "quit") {
+            *exitCode = kExitOk;
+            return false;
+        }
+        if (name == "init")
+            return init(cmd, exitCode);
+        if (name == "window") {
+            window(cmd);
+            return true;
+        }
+        emitError("unknown command: " + name, false);
+        *exitCode = kExitProtocol;
+        return false;
+    }
+
+private:
+    bool init(const Object &cmd, int *exitCode)
+    {
+        Failure f;
+        // GenieX opens the NPU only for a process with the interactive desktop's token (or an administrator's, S3). Before
+        // anything runs: not from a service, a scheduled task or a remote shell (§13.1).
+        if (!win::hasInteractiveOrAdminToken()) {
+            emitError("The Qualcomm NPU can only be tested from a signed-in desktop session, not a remote shell, service or scheduled task.", true);
+            *exitCode = kExitInit;
+            return false;
+        }
+        const std::wstring qnnDir = win::widen(getString(cmd, "runtime_dir"));
+        const std::wstring genieDir = win::widen(getString(cmd, "geniex_dir"));
+        const std::string llmModel = getString(cmd, "llm_model");
+        const int arch = int(getNumber(cmd, "arch", -1));
+        if (!win::isAbsolute(qnnDir) || arch < 0) {
+            emitError("the worker was started without a runtime folder or a chip generation", false);
+            *exitCode = kExitProtocol;
+            return false;
+        }
+        if (!m_ort.init(qnnDir, arch, &f)) {
+            emitError(f.message, f.notAvailable);
+            *exitCode = kExitInit;
+            return false;
+        }
+        // The LLM is opened once now and closed again (about a second): if the NPU can't be opened for it, the whole NPU test
+        // is N/A before any image window runs. Never the CPU, never the default device (§13.1). With no model named, the
+        // caller only wants the image models (the setup's "does the NPU respond" check) and GenieX isn't loaded.
+        if (!llmModel.empty()) {
+            if (!win::isAbsolute(genieDir)) {
+                emitError("the worker was started without GenieX's folder", false);
+                *exitCode = kExitProtocol;
+                return false;
+            }
+            if (!m_genie.load(genieDir, &f) || !m_genie.create(llmModel, &f)) {
+                emitError(f.message, f.notAvailable);
+                *exitCode = kExitInit;
+                return false;
+            }
+            m_genie.destroy();
+            m_haveGenie = true;
+        }
+        Object ready;
+        ready["ev"] = Value::ofString("ready");
+        ready["ort_version"] = Value::ofString(m_ort.ortVersion());
+        ready["provider_version"] = Value::ofString(m_ort.providerVersion());
+        ready["geniex_version"] = Value::ofString(m_genie.version());
+        ready["arch"] = Value::ofNumber(arch);
+        emit(ready);
+        m_ready = true;
+        return true;
+    }
+
+    void window(const Object &cmd)
+    {
+        if (!m_ready) {
+            emitError("a window was asked for before init", false);
+            return;
+        }
+        const std::string workload = getString(cmd, "workload");
+        const double seconds = getNumber(cmd, "seconds", 5.0);
+        if (!(seconds > 0.0 && seconds <= 60.0)) {
+            emitError("the window length is out of range", false);
+            return;
+        }
+        Failure f;
+        WindowResult r;
+        bool ok = false;
+        if (workload == "classify" || workload == "detect") {
+            const std::string key = workload + "|" + getString(cmd, "model") + "|" + getString(cmd, "cache");
+            if (key != m_loadedKey) {
+                m_loadedKey.clear();
+                OrtEngine::Model m;
+                m.workload = workload;
+                m.modelPath = win::widen(getString(cmd, "model"));
+                m.cachePath = win::widen(getString(cmd, "cache"));
+                m.checkDir = win::widen(getString(cmd, "check_dir"));
+                if (!win::isAbsolute(m.modelPath) || !win::isAbsolute(m.cachePath) || !win::isAbsolute(m.checkDir)) {
+                    emitError("the model, cache and check paths must be absolute", false);
+                    return;
+                }
+                if (!m_ort.load(m, &f, *m_stop)) {
+                    emitError(f.message, f.notAvailable);
+                    return;
+                }
+                m_loadedKey = key;
+            }
+            ok = m_ort.runWindow(seconds, *m_stop, &r, &f);
+        } else if (workload == "llm") {
+            if (!m_haveGenie) {
+                emitError("the LLM wasn't opened at init", false);
+                return;
+            }
+            if (!m_genie.created()) {
+                if (!m_genie.create(getString(cmd, "model"), &f)) {
+                    emitError(f.message, f.notAvailable);
+                    return;
+                }
+                // The first LLM window of the test: the known answer first, then the windows.
+                const std::wstring checkDir = win::widen(getString(cmd, "check_dir"));
+                std::vector<std::uint8_t> json;
+                std::string why;
+                Object check;
+                const std::vector<double> *tokens = nullptr;
+                if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + L"\\check.json", &json, 1u << 20, &why)
+                    || !parseJson(std::string_view(reinterpret_cast<const char *>(json.data()), json.size()), &check, &why)
+                    || !(tokens = getNumbers(check, "tokens"))) {
+                    emitError("the pack's LLM check file is missing or isn't valid", false);
+                    m_genie.destroy();
+                    return;
+                }
+                std::vector<std::int32_t> expected;
+                for (double t : *tokens)
+                    expected.push_back(std::int32_t(t));
+                if (!m_genie.knownAnswer(expected, &f)) {
+                    emitError(f.message, false);
+                    m_genie.destroy();
+                    return;
+                }
+            }
+            ok = m_genie.runWindow(seconds, *m_stop, &r, &f);
+        } else {
+            emitError("unknown workload: " + workload, false);
+            return;
+        }
+        if (!ok) {
+            emitError(f.message, f.notAvailable);
+            return;
+        }
+        Object o;
+        o["ev"] = Value::ofString("result");
+        o["workload"] = Value::ofString(workload);
+        o["units"] = Value::ofNumber(double(r.units));
+        o["seconds"] = Value::ofNumber(r.seconds);
+        o["valid"] = Value::ofNumber(double(r.valid));
+        o["ttft_ms"] = Value::ofNumber(r.ttftMs);
+        o["cpu_cores"] = Value::ofNumber(r.cpuCores);
+        o["stopped"] = Value::ofBool(r.stopped);
+        emit(o);
+    }
+
+    StopFlag *m_stop;
+    OrtEngine m_ort;
+    GenieEngine m_genie;
+    bool m_ready = false;
+    bool m_haveGenie = false;
+    std::string m_loadedKey;
+};
+
+} // namespace
+
+int main(int argc, char **)
+{
+    // A crash must end the process at once with its code, not wait on a dialog nobody sees.
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    // Libraries are looked for in System32 and the folders added with AddDllDirectory (the runtime's), never the current
+    // folder or PATH.
+    SetDllDirectoryW(L"");
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+
+    if (argc != 1) {
+        std::fprintf(stderr, "syntheon-npu-worker: started by Syntheon; takes no arguments\n");
+        return kExitProtocol;
+    }
+
+    StopFlag stop{false};
+    Queue queue;
+    std::thread reader(readerThread, &queue, &stop);
+    reader.detach();
+
+    Worker worker(&stop);
+    int code = kExitOk;
+    for (;;) {
+        Object cmd;
+        {
+            std::unique_lock<std::mutex> lock(queue.mutex);
+            queue.cv.wait(lock, [&] { return !queue.items.empty() || queue.eof || queue.bad; });
+            if (queue.bad) {
+                emitError("a line that isn't a command arrived", false);
+                code = kExitProtocol;
+                break;
+            }
+            if (queue.items.empty()) {
+                code = kExitStdin;
+                break;
+            }
+            cmd = std::move(queue.items.front());
+            queue.items.pop_front();
+        }
+        if (!worker.handle(cmd, &code))
+            break;
+    }
+    std::fflush(stderr);
+    // Skip static destructors that would run vendor code (an unloaded plugin, a driver thread): the process ends here.
+    std::_Exit(code);
+}

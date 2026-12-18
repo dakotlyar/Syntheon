@@ -162,6 +162,10 @@ target_link_libraries(syntheon_app PRIVATE
 add_dependencies(syntheon_app syntheon-cpucrypto)
 # The GPU test starts its worker from the same folder (Phase 4a §2.2).
 add_dependencies(syntheon_app syntheon-gpu)
+# The Qualcomm NPU test starts its worker from the same folder (Phase 4d §5.1); Windows on ARM64 only.
+if(TARGET syntheon-npu-worker)
+    add_dependencies(syntheon_app syntheon-npu-worker)
+endif()
 if(TARGET syntheon-helper)
     add_dependencies(syntheon_app syntheon-helper)  # pkexec runs it from the same folder (dev builds)
 endif()
