@@ -49,6 +49,8 @@ inline const QString kDeviceVendor = QStringLiteral("device.vendor");
 inline const QString kDeviceName = QStringLiteral("device.name");
 inline const QString kDeviceDriver = QStringLiteral("device.driver");
 inline const QString kDeviceRuntime = QStringLiteral("device.runtime");
+// Said only when the runtime used isn't the tested one (Phase 4d §4.4): which version, and that scores may differ.
+inline const QString kRuntimeNote = QStringLiteral("runtime.note");
 inline const QString kEngineName = QStringLiteral("engine.name");
 inline const QString kModelClassify = QStringLiteral("model.classify");
 inline const QString kModelDetect = QStringLiteral("model.detect");

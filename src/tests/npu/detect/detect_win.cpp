@@ -235,6 +235,11 @@ bool findQnn(const QString &root, QString *dir)
 
 } // namespace
 
+NaReason probeHost(NpuVendor, const QString &)
+{
+    return NaReason::None;   // the NPU driver is Windows Update's or the PC maker's: detection already says so
+}
+
 NpuDetect probeRuntime(const SystemSnapshot &, NpuVendor vendor, const QJsonObject &npu, const QString &root)
 {
     NpuDetect out;

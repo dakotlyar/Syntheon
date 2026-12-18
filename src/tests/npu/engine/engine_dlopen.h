@@ -70,13 +70,15 @@ public:
         // so plain LoadLibraryW(absPath) only searches the exe folder + System32,
         // never dirname(absPath) — vendor sibling DLLs would fail with error 126.
         // Load with LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR (the loaded DLL's own dir) so
-        // a runtime's DLL dependencies resolve beside it. Win32 rejects '/'-seps
+        // a runtime's DLL dependencies resolve beside it, and SEARCH_SYSTEM32 for the
+        // system's own (the Visual C++ runtime): never the exe folder, the current
+        // folder or PATH (Phase 4d §14). Win32 rejects '/'-seps
         // with ERROR_INVALID_PARAMETER, so normalise to a native absolute path.
         const QString native = QDir::toNativeSeparators(QFileInfo(absPath).absoluteFilePath());
         m_handle = reinterpret_cast<void *>(LoadLibraryExW(reinterpret_cast<const wchar_t *>(native.utf16()),
                                                             nullptr,
                                                             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
-                                                                | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS));
+                                                                | LOAD_LIBRARY_SEARCH_SYSTEM32));
 #else
         const int flags = RTLD_NOW | (globalScope ? RTLD_GLOBAL : RTLD_LOCAL);
         m_handle = dlopen(absPath.toUtf8().constData(), flags);

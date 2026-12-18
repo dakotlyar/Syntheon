@@ -1,0 +1,941 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The runtime installer and the pinned-runtime lookup (Phase 4d §4, §14): local archives, a fake tar and a
+// fake Visual C++ host. No real command, installer or download runs, and nothing is written outside the
+// test's own folder. (The real archives and the real tar are checked by hand, in a container.)
+#include "tests/npu/detect/detect.h"
+#include "tests/npu/runtime/runtime_installer.h"
+
+#include "core/fs_util.h"
+
+#include <QCryptographicHash>
+#include <QDataStream>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace sb::npu;
+
+namespace {
+
+QByteArray sha256Hex(const QByteArray &b)
+{
+    return QCryptographicHash::hash(b, QCryptographicHash::Sha256).toHex();
+}
+
+QByteArray body(int seed, int n = 5000)
+{
+    QByteArray b(n, Qt::Uninitialized);
+    quint32 x = quint32(seed) * 2654435761u + 7u;
+    for (int i = 0; i < n; ++i) {
+        x = x * 1664525u + 1013904223u;
+        b[i] = char(x >> 24);
+    }
+    return b;
+}
+
+// --- a test archive: not tar, just a list of members the fake archiver reads back ----------------------------
+
+struct Member {
+    QString name;
+    int kind = 0;        // 0 file, 1 link (data = target), 2 planted: always unpacked, even if nobody asked for it
+    QByteArray data;
+};
+
+QByteArray makeArchive(const QList<Member> &members, int cutAt = -1)
+{
+    QByteArray out;
+    QDataStream ds(&out, QIODevice::WriteOnly);
+    ds << quint32(members.size());
+    for (const Member &m : members)
+        ds << m.name << qint32(m.kind) << m.data;
+    if (cutAt >= 0 && cutAt < out.size())
+        out.truncate(cutAt);   // cut short
+    return out;
+}
+
+bool readArchive(const QString &path, QList<Member> *out)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    QDataStream ds(&f);
+    quint32 n = 0;
+    ds >> n;
+    for (quint32 i = 0; i < n; ++i) {
+        Member m;
+        qint32 k = 0;
+        ds >> m.name >> k >> m.data;
+        if (ds.status() != QDataStream::Ok)
+            return false;   // a truncated archive
+        m.kind = k;
+        out->append(m);
+    }
+    return true;
+}
+
+class FakeArchiver : public Archiver
+{
+public:
+    int lists = 0, extracts = 0;
+    int cancelAfterEntries = -1;   // set the cancel flag after this many entries are unpacked
+    bool *cancelFlag = nullptr;
+    QStringList seenInto;
+
+    bool list(const QString &archive, const QString &, QStringList *names, QString *error, const CancelFn &) override
+    {
+        ++lists;
+        QList<Member> ms;
+        if (!readArchive(archive, &ms)) {
+            *error = QStringLiteral("unexpected end of archive");
+            return false;
+        }
+        for (const Member &m : ms)
+            names->append(m.name);
+        return true;
+    }
+
+    bool extract(const QString &archive, const QString &, const QString &into, const QStringList &members, QString *error,
+                 const CancelFn &cancelled) override
+    {
+        ++extracts;
+        seenInto << into;
+        QList<Member> ms;
+        if (!readArchive(archive, &ms)) {
+            *error = QStringLiteral("unexpected end of archive");
+            return false;
+        }
+        int done = 0;
+        for (const Member &m : ms) {
+            if (cancelled && cancelled())
+                return false;
+            if (m.kind != 2 && !members.contains(m.name))
+                continue;
+            const QString dst = into + QLatin1Char('/') + m.name;
+            QDir().mkpath(QFileInfo(dst).absolutePath());
+            if (m.kind == 1) {
+                QFile::link(QString::fromUtf8(m.data), dst);   // what tar does with a link member
+            } else {
+                QFile f(dst);
+                if (!f.open(QIODevice::WriteOnly))
+                    return false;
+                f.write(m.data);
+            }
+            if (cancelFlag && cancelAfterEntries >= 0 && ++done >= cancelAfterEntries)
+                *cancelFlag = true;
+        }
+        return true;
+    }
+};
+
+class FakeHeld : public HeldFile
+{
+public:
+    FakeHeld(QString path, bool *held) : m_path(std::move(path)), m_held(held) { *m_held = true; }
+    ~FakeHeld() override { *m_held = false; }
+    QByteArray sha256Hex(const CancelFn &) override
+    {
+        QFile f(m_path);
+        return f.open(QIODevice::ReadOnly) ? ::sha256Hex(f.readAll()) : QByteArray();
+    }
+
+private:
+    QString m_path;
+    bool *m_held;
+};
+
+class FakeVc : public VcHost
+{
+public:
+    bool isPresent = false;
+    bool signatureOk = true;
+    int exitCode = 0;
+    bool launchFails = false;
+    QString launchError;
+    // what happened, in order
+    QStringList log;
+    QStringList args;
+    bool held = false;
+    bool heldAtLaunch = false, signedBeforeLaunch = false, existedAtLaunch = false;
+    QString launched;
+
+    bool present(const QString &) override
+    {
+        log << QStringLiteral("present");
+        return isPresent;
+    }
+    std::unique_ptr<HeldFile> hold(const QString &path, QString *) override
+    {
+        log << QStringLiteral("hold");
+        return std::make_unique<FakeHeld>(path, &held);
+    }
+    bool verifySignature(HeldFile &, const QString &, const QString &, QString *error) override
+    {
+        log << QStringLiteral("verify");
+        if (!signatureOk)
+            *error = QStringLiteral("not signed by Microsoft");
+        return signatureOk;
+    }
+    bool launchElevated(const QString &path, const QStringList &arguments, const CancelFn &, int *code, QString *error) override
+    {
+        log << QStringLiteral("launch");
+        launched = path;
+        args = arguments;
+        heldAtLaunch = held;
+        signedBeforeLaunch = log.contains(QStringLiteral("verify"));
+        existedAtLaunch = QFileInfo::exists(path);
+        if (launchFails) {
+            *error = launchError;
+            return false;
+        }
+        *code = exitCode;
+        return true;
+    }
+};
+
+// A pin the tests make: two archives, files in folders, and (on request) links.
+struct Fixture {
+    QByteArray archive0, archive1;
+    RuntimePin pin;
+    QList<Member> m0, m1;
+};
+
+Fixture makeFixture(const QString &os = QStringLiteral("linux"), bool withLinks = false)
+{
+    Fixture f;
+    f.m0 = {{QStringLiteral("top/lib/engine.bin"), 0, body(1)},
+            {QStringLiteral("top/lib/helper.bin"), 0, body(2)},
+            {QStringLiteral("top/docs/readme.txt"), 0, body(3)},   // in the archive, not on the list
+            {QStringLiteral("top/lib/alias"), 1, QByteArray("engine.bin")}};   // a link in the archive, not on the list
+    f.m1 = {{QStringLiteral("plugin.bin"), 0, body(4)}, {QStringLiteral("LICENSE"), 0, body(5, 300)}};
+    f.archive0 = makeArchive(f.m0);
+    f.archive1 = makeArchive(f.m1);
+    RuntimePin p;
+    p.vendor = NpuVendor::Intel;
+    p.os = os;
+    p.arch = QStringLiteral("x86_64");
+    p.distro = os == QLatin1String("linux") ? QStringLiteral("ubuntu22") : QString();
+    p.id = QStringLiteral("testrt");
+    p.version = QStringLiteral("1.2.3");
+    p.engineDir = QStringLiteral("lib");
+    p.archives = {{QStringLiteral("first.tar.gz"), QStringLiteral("https://example.com/first.tar.gz"), QStringLiteral("tgz"), QString::fromLatin1(sha256Hex(f.archive0)),
+                   f.archive0.size()},
+                  {QStringLiteral("second.zip"), QStringLiteral("https://example.com/second.zip"), QStringLiteral("zip"), QString::fromLatin1(sha256Hex(f.archive1)),
+                   f.archive1.size()}};
+    p.files = {{0, QStringLiteral("top/lib/engine.bin"), QStringLiteral("lib/engine.bin"), QString::fromLatin1(sha256Hex(body(1))), 5000},
+               {0, QStringLiteral("top/lib/helper.bin"), QStringLiteral("lib/helper.bin"), QString::fromLatin1(sha256Hex(body(2))), 5000},
+               {1, QStringLiteral("plugin.bin"), QStringLiteral("lib/plugin.bin"), QString::fromLatin1(sha256Hex(body(4))), 5000},
+               {1, QStringLiteral("LICENSE"), QStringLiteral("LICENSE-testrt"), QString::fromLatin1(sha256Hex(body(5, 300))), 300}};
+    if (withLinks)
+        p.links = {{QStringLiteral("lib/engine.so"), QStringLiteral("engine.bin")}};
+    f.pin = p;
+    return f;
+}
+
+} // namespace
+
+class TestNpuRuntime : public QObject
+{
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QTemporaryDir> m_root;      // stands for the user's data location
+    std::unique_ptr<QTemporaryDir> m_server;    // the "vendor's page"
+    FakeArchiver m_tar;
+    FakeVc m_vc;
+
+    void serve(const Fixture &f)
+    {
+        QFile a(m_server->filePath(f.pin.archives.at(0).name));
+        QVERIFY(a.open(QIODevice::WriteOnly));
+        a.write(f.archive0);
+        QFile b(m_server->filePath(f.pin.archives.at(1).name));
+        QVERIFY(b.open(QIODevice::WriteOnly));
+        b.write(f.archive1);
+    }
+
+    InstallOptions options()
+    {
+        InstallOptions o;
+        o.root = m_root->path();
+        o.archiver = &m_tar;
+        o.vcHost = &m_vc;
+        o.urlFor = [this](const RuntimeArchive &a) { return QUrl::fromLocalFile(m_server->filePath(a.name)); };
+        o.sourceFor = [this](const RuntimeArchive &) { return QUrl::fromLocalFile(m_server->path()).toString(); };
+        o.freeSpace = [](const QString &) { return qint64(1) << 40; };
+        o.progressIntervalMs = 0;
+        return o;
+    }
+
+    // Everything under the temp root that is not under <root>/Syntheon/runtimes.
+    QStringList outsideRuntimes() const
+    {
+        QStringList out;
+        const QString runtimes = QDir(m_root->path()).filePath(QStringLiteral("Syntheon/runtimes"));
+        QDirIterator it(m_root->path(), QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QString p = it.next();
+            if (!p.startsWith(runtimes + QLatin1Char('/')) && p != runtimes && p != QDir(m_root->path()).filePath(QStringLiteral("Syntheon")))
+                out << p;
+        }
+        return out;
+    }
+    QStringList filesUnder(const QString &dir) const
+    {
+        QStringList out;
+        QDirIterator it(dir, QDir::Files | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        while (it.hasNext())
+            out << QDir(dir).relativeFilePath(it.next());
+        out.sort();
+        return out;
+    }
+    QString dest(const Fixture &f) const { return installFolder(f.pin, m_root->path()); }
+    bool nothingLeft(const Fixture &f) const
+    {
+        const QString runtimes = runtimesRoot(m_root->path());
+        return !QFileInfo::exists(dest(f)) && !QFileInfo::exists(runtimes + QStringLiteral("/.staging-") + f.pin.folderName());
+    }
+
+private slots:
+    void init()
+    {
+        m_root = std::make_unique<QTemporaryDir>();
+        m_server = std::make_unique<QTemporaryDir>();
+        m_tar = FakeArchiver();
+        m_vc = FakeVc();
+    }
+
+    // --- the happy path ---------------------------------------------------------------------------------
+
+    void installsExactlyTheListedFilesAndNothingOutsideTheRuntimesFolder()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        const QStringList before = outsideRuntimes();
+        QStringList steps;
+        RuntimeInstaller inst(f.pin, options());
+        const InstallResult r = inst.install({}, [&](const InstallProgress &p) {
+            if (steps.isEmpty() || steps.last() != p.step)
+                steps << p.step;
+        });
+        QVERIFY2(r.ok, qPrintable(r.message + QLatin1Char(' ') + r.detail));
+        QVERIFY(r.filesInstalled);
+        QCOMPARE(steps, (QStringList{QStringLiteral("download"), QStringLiteral("verify"), QStringLiteral("unpack"), QStringLiteral("check"),
+                                     QStringLiteral("swap")}));
+        // The folder holds the four listed files, at their install paths. The unlisted readme and the link never came out.
+        QCOMPARE(filesUnder(dest(f)), (QStringList{QStringLiteral("LICENSE-testrt"), QStringLiteral("lib/engine.bin"), QStringLiteral("lib/helper.bin"),
+                                                   QStringLiteral("lib/plugin.bin")}));
+        for (const RuntimeFile &file : f.pin.files) {
+            QFile p(dest(f) + QLatin1Char('/') + file.installPath);
+            QVERIFY(p.open(QIODevice::ReadOnly));
+            QCOMPARE(sha256Hex(p.readAll()), file.sha256.toLatin1());
+        }
+        // No staging or download left; nothing written anywhere but the runtimes folder; no administrator step on Linux.
+        const QString runtimes = runtimesRoot(m_root->path());
+        QStringList top;
+        for (const QFileInfo &fi : QDir(runtimes).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden))
+            top << fi.fileName();
+        QCOMPARE(top, QStringList{QStringLiteral("intel")});
+        QCOMPARE(outsideRuntimes(), before);
+        QVERIFY(m_vc.log.isEmpty());
+        QCOMPARE(m_tar.lists, 2);
+        QCOMPARE(m_tar.extracts, 2);
+        // Each archive unpacked into a folder of its own inside the staging area (two LICENSEs can't collide).
+        QCOMPARE(m_tar.seenInto.size(), 2);
+        QVERIFY(m_tar.seenInto.at(0) != m_tar.seenInto.at(1));
+        for (const QString &into : std::as_const(m_tar.seenInto))
+            QVERIFY(into.startsWith(runtimes + QStringLiteral("/.staging-")));
+        // Reinstalling replaces the folder.
+        QFile stale(dest(f) + QStringLiteral("/lib/old-leftover"));
+        QVERIFY(stale.open(QIODevice::WriteOnly));
+        stale.close();
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        QVERIFY(!QFileInfo::exists(dest(f) + QStringLiteral("/lib/old-leftover")));
+        QVERIFY(!QFileInfo::exists(dest(f) + QStringLiteral(".old")));
+    }
+
+    void linksAreMadeByTheAppAfterTheFilesAreChecked()
+    {
+        const Fixture f = makeFixture(QStringLiteral("linux"), true);
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY2(r.ok, qPrintable(r.message + r.detail));
+        const QFileInfo l(dest(f) + QStringLiteral("/lib/engine.so"));
+        QVERIFY(l.isSymbolicLink());
+        QCOMPARE(QFileInfo(l.symLinkTarget()).fileName(), QStringLiteral("engine.bin"));
+        QCOMPARE(QDir(dest(f) + QStringLiteral("/lib")).entryList(QDir::Files | QDir::System).size(), 4);   // three files and the link
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);
+        // A link that points elsewhere is not the link it should be.
+        QVERIFY(QFile::remove(l.filePath()));
+        QVERIFY(QFile::link(QStringLiteral("helper.bin"), l.filePath()));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
+    }
+
+    // --- bad bytes ------------------------------------------------------------------------------------------
+
+    void anArchiveThatIsNotThePinnedOneInstallsNothing()
+    {
+        Fixture f = makeFixture();
+        serve(f);
+        QFile a(m_server->filePath(f.pin.archives.at(0).name));   // one byte of the first archive changed on the vendor's page
+        QVERIFY(a.open(QIODevice::ReadWrite));
+        a.seek(40);
+        a.write("Z");
+        a.close();
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::ArchiveSha);
+        QVERIFY(r.message.contains(QLatin1StringView("didn't match the tested version")));
+        QVERIFY(r.message.contains(QLatin1StringView("Intel")));
+        QCOMPARE(m_tar.lists, 0);       // never opened
+        QCOMPARE(m_tar.extracts, 0);
+        QVERIFY(nothingLeft(f));
+        QVERIFY(m_vc.log.isEmpty());
+    }
+
+    void aFileWhoseSha256IsNotThePinnedOneInstallsNothing()
+    {
+        Fixture f = makeFixture();
+        f.pin.files[1].sha256 = QString::fromLatin1(sha256Hex("something else"));   // the archive is the pinned one; this file is not
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::FileCheck);
+        QVERIFY(r.detail.contains(QLatin1StringView("lib/helper.bin")));
+        QVERIFY(nothingLeft(f));
+    }
+
+    void aFileOfTheWrongSizeInstallsNothing()
+    {
+        Fixture f = makeFixture();
+        f.pin.files[0].size = 4999;
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QCOMPARE(r.kind, InstallError::FileCheck);
+        QVERIFY(nothingLeft(f));
+    }
+
+    void anArchiveMemberOutsideTheListIsRefused()
+    {
+        Fixture f = makeFixture();
+        f.m0.append({QStringLiteral("top/lib/planted.dll"), 2, body(9)});   // a tar that writes more than it was asked to
+        f.archive0 = makeArchive(f.m0);
+        f.pin.archives[0].sha256 = QString::fromLatin1(sha256Hex(f.archive0));
+        f.pin.archives[0].size = f.archive0.size();
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::Unsafe);
+        QVERIFY(r.detail.contains(QLatin1StringView("planted.dll")));
+        QVERIFY(nothingLeft(f));
+    }
+
+    void aLinkInTheArchiveIsRefused()
+    {
+        Fixture f = makeFixture();
+        // The listed member is itself a link (to somewhere else): tar would unpack it as a link.
+        f.m0[1] = {QStringLiteral("top/lib/helper.bin"), 1, QByteArray("/etc/hostname")};
+        f.archive0 = makeArchive(f.m0);
+        f.pin.archives[0].sha256 = QString::fromLatin1(sha256Hex(f.archive0));
+        f.pin.archives[0].size = f.archive0.size();
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::Unsafe);
+        QVERIFY(r.message.contains(QLatin1StringView("link")));
+        QVERIFY(nothingLeft(f));
+        // A link in the archive that isn't listed is never unpacked, and doesn't matter.
+        const Fixture g = makeFixture();
+        serve(g);
+        QVERIFY(RuntimeInstaller(g.pin, options()).install().ok);
+    }
+
+    void aTruncatedArchiveFailsToUnpack()
+    {
+        Fixture f = makeFixture();
+        f.archive1 = makeArchive(f.m1, 600);   // cut short (and the pin is for the cut-short bytes, so the SHA-256 matches)
+        f.pin.archives[1].sha256 = QString::fromLatin1(sha256Hex(f.archive1));
+        f.pin.archives[1].size = f.archive1.size();
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::Unpack);
+        QCOMPARE(r.message, QStringLiteral("Couldn't unpack the runtime."));
+        QVERIFY(r.detail.contains(QLatin1StringView("unexpected end")));
+        QVERIFY(nothingLeft(f));
+    }
+
+    void aListedMemberThatIsNotInTheArchiveFailsToUnpack()
+    {
+        Fixture f = makeFixture();
+        f.pin.files[2].archivePath = QStringLiteral("no-such-member.bin");
+        serve(f);
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QCOMPARE(r.kind, InstallError::Unpack);
+        QVERIFY(nothingLeft(f));
+    }
+
+    void aSecondInstallOverAGoodOneKeepsItWhenTheNewOneFails()
+    {
+        const Fixture good = makeFixture();
+        serve(good);
+        QVERIFY(RuntimeInstaller(good.pin, options()).install().ok);
+        Fixture bad = makeFixture();
+        bad.pin.files[0].sha256 = QString(64, QLatin1Char('0'));
+        const InstallResult r = RuntimeInstaller(bad.pin, options()).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(checkInstalledRuntime(good.pin, m_root->path(), true).state, RuntimeState::Ready);   // the earlier copy is untouched
+    }
+
+    // --- no tar, no room, a link on the way ----------------------------------------------------------------------
+
+    void noTarIsSaid()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        InstallOptions o = options();
+        o.archiver = nullptr;
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QCOMPARE(r.kind, InstallError::Unpack);
+        QVERIFY(nothingLeft(f));
+    }
+
+    void notEnoughRoomIsSaidBeforeAnythingIsDownloaded()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        InstallOptions o = options();
+        o.freeSpace = [](const QString &) { return qint64(100); };
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QCOMPARE(r.kind, InstallError::Local);
+        QVERIFY(r.message.startsWith(QLatin1StringView("Not enough space")));
+        QVERIFY(!QFileInfo::exists(runtimesRoot(m_root->path()) + QStringLiteral("/.dl")));
+    }
+
+    void aLinkInTheRuntimesFolderIsRefused()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        QTemporaryDir elsewhere;
+        QVERIFY(QDir().mkpath(runtimesRoot(m_root->path())));
+        if (!QFile::link(elsewhere.path(), runtimesRoot(m_root->path()) + QStringLiteral("/intel")))
+            QSKIP("this platform won't make a link here");
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install();
+        QCOMPARE(r.kind, InstallError::Local);
+        QVERIFY(QDir(elsewhere.path()).isEmpty());
+        QVERIFY(m_tar.extracts == 0);
+    }
+
+    // --- cancel --------------------------------------------------------------------------------------------------
+
+    // Cancel on the Nth poll, for every N: during the download, the checks, the unpack, the file checks and the
+    // swap. Whatever N, no half-made folder, staging folder or partial download is left.
+    void cancelAtEveryStageLeavesNothing()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        bool sawCancelled = false, sawOk = false;
+        for (int n = 1; n <= 80; ++n) {
+            QTemporaryDir root;
+            InstallOptions o = options();
+            o.root = root.path();
+            m_tar = FakeArchiver();
+            int polls = 0;
+            const InstallResult r = RuntimeInstaller(f.pin, o).install([&] { return ++polls >= n; });
+            if (r.ok) {
+                sawOk = true;
+                break;
+            }
+            QCOMPARE(r.kind, InstallError::Cancelled);
+            sawCancelled = true;
+            const QString runtimes = runtimesRoot(root.path());
+            QVERIFY2(!QFileInfo::exists(installFolder(f.pin, root.path())), qPrintable(QStringLiteral("n=%1 left an install folder").arg(n)));
+            QVERIFY2(!QFileInfo::exists(runtimes + QStringLiteral("/.staging-") + f.pin.folderName()), qPrintable(QStringLiteral("n=%1 left staging").arg(n)));
+            QVERIFY2(!QFileInfo::exists(runtimes + QStringLiteral("/.dl")), qPrintable(QStringLiteral("n=%1 left a download").arg(n)));
+        }
+        QVERIFY(sawCancelled && sawOk);
+    }
+
+    void cancelWhileUnpackingKillsTheUnpackAndCleansUp()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        bool cancel = false;
+        m_tar.cancelFlag = &cancel;
+        m_tar.cancelAfterEntries = 1;   // after the first file comes out
+        const InstallResult r = RuntimeInstaller(f.pin, options()).install([&] { return cancel; });
+        QCOMPARE(r.kind, InstallError::Cancelled);
+        QVERIFY(m_tar.extracts >= 1);
+        QVERIFY(nothingLeft(f));
+        QVERIFY(!QFileInfo::exists(runtimesRoot(m_root->path()) + QStringLiteral("/.dl")));
+    }
+
+    // --- Windows: Microsoft's Visual C++ runtime, the one step that needs administrator rights -------------------------------
+
+    void theVisualCRuntimeIsOnlyInstalledWhenItIsMissingAndOnlyAfterItIsChecked()
+    {
+        Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        const QByteArray exe = body(77, 20000);
+        QFile ef(m_server->filePath(QStringLiteral("VC_redist.x64.exe")));
+        QVERIFY(ef.open(QIODevice::WriteOnly));
+        ef.write(exe);
+        ef.close();
+        VcRedistPin vc{QStringLiteral("x86_64"), QStringLiteral("VC_redist.x64.exe"), QStringLiteral("https://example.com/VC_redist.x64.exe"),
+                       QStringLiteral("14.44.1.0"), QString::fromLatin1(sha256Hex(exe)), exe.size(), QStringLiteral("Microsoft Corporation")};
+        InstallOptions o = options();
+        o.vcPin = &vc;
+
+        // Present: nothing is downloaded or launched.
+        m_vc.isPresent = true;
+        InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QVERIFY2(r.ok, qPrintable(r.message));
+        QCOMPARE(m_vc.log, QStringList{QStringLiteral("present")});
+
+        // Missing: held, checked, signed, then launched with exactly the fixed arguments; and it is gone afterwards.
+        m_vc = FakeVc();
+        r = RuntimeInstaller(f.pin, o).install();
+        QVERIFY2(r.ok, qPrintable(r.message + r.detail));
+        QCOMPARE(m_vc.log, (QStringList{QStringLiteral("present"), QStringLiteral("hold"), QStringLiteral("verify"), QStringLiteral("launch")}));
+        QCOMPARE(m_vc.args, (QStringList{QStringLiteral("/install"), QStringLiteral("/quiet"), QStringLiteral("/norestart")}));
+        QCOMPARE(m_vc.args, vcRedistArguments());
+        QVERIFY(m_vc.heldAtLaunch);          // still held open when it ran
+        QVERIFY(m_vc.signedBeforeLaunch);
+        QVERIFY(m_vc.existedAtLaunch);
+        // From a fresh folder of its own, inside the runtimes folder, and removed afterwards.
+        QVERIFY(m_vc.launched.startsWith(runtimesRoot(m_root->path()) + QStringLiteral("/.vc-")));
+        QVERIFY(!QFileInfo::exists(m_vc.launched));
+        QVERIFY(!QFileInfo::exists(QFileInfo(m_vc.launched).absolutePath()));
+        QVERIFY(!m_vc.held);
+        QVERIFY(outsideRuntimes().isEmpty());
+    }
+
+    void aVisualCInstallerThatIsNotThePinnedOneIsNeverRun()
+    {
+        Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        QFile ef(m_server->filePath(QStringLiteral("VC_redist.x64.exe")));
+        QVERIFY(ef.open(QIODevice::WriteOnly));
+        ef.write(body(78, 20000));
+        ef.close();
+        // The fetcher refuses it (wrong SHA-256); nothing is launched either way.
+        VcRedistPin vc{QStringLiteral("x86_64"), QStringLiteral("VC_redist.x64.exe"), QStringLiteral("https://example.com/VC_redist.x64.exe"),
+                       QStringLiteral("14.44.1.0"), QString::fromLatin1(sha256Hex(body(79, 20000))), 20000, QStringLiteral("Microsoft Corporation")};
+        InstallOptions o = options();
+        o.vcPin = &vc;
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QVERIFY(!r.ok);
+        QCOMPARE(r.kind, InstallError::VcFailed);
+        QVERIFY(r.filesInstalled);                       // the runtime itself stays
+        QVERIFY(!m_vc.log.contains(QStringLiteral("launch")));
+        QVERIFY(QFileInfo::exists(dest(f)));
+    }
+
+    void aVisualCInstallerWithoutMicrosoftsSignatureIsNeverRun()
+    {
+        Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        const QByteArray exe = body(77, 20000);
+        QFile ef(m_server->filePath(QStringLiteral("VC_redist.x64.exe")));
+        QVERIFY(ef.open(QIODevice::WriteOnly));
+        ef.write(exe);
+        ef.close();
+        VcRedistPin vc{QStringLiteral("x86_64"), QStringLiteral("VC_redist.x64.exe"), QStringLiteral("https://example.com/VC_redist.x64.exe"),
+                       QStringLiteral("14.44.1.0"), QString::fromLatin1(sha256Hex(exe)), exe.size(), QStringLiteral("Microsoft Corporation")};
+        InstallOptions o = options();
+        o.vcPin = &vc;
+        m_vc.signatureOk = false;
+        const InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QCOMPARE(r.kind, InstallError::VcFailed);
+        QVERIFY(r.message.contains(QLatin1StringView("isn't signed by Microsoft")));
+        QCOMPARE(m_vc.log, (QStringList{QStringLiteral("present"), QStringLiteral("hold"), QStringLiteral("verify")}));   // never launched
+        QVERIFY(!m_vc.held);
+        QVERIFY(outsideRuntimes().isEmpty());
+        QVERIFY(QDir(runtimesRoot(m_root->path())).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).filter(QStringLiteral(".vc-")).isEmpty());
+    }
+
+    void theAdministratorPromptRefusedKeepsTheRuntimeAndSaysSo()
+    {
+        Fixture f = makeFixture(QStringLiteral("windows"));
+        serve(f);
+        const QByteArray exe = body(77, 20000);
+        QFile ef(m_server->filePath(QStringLiteral("VC_redist.x64.exe")));
+        QVERIFY(ef.open(QIODevice::WriteOnly));
+        ef.write(exe);
+        ef.close();
+        VcRedistPin vc{QStringLiteral("x86_64"), QStringLiteral("VC_redist.x64.exe"), QStringLiteral("https://example.com/VC_redist.x64.exe"),
+                       QStringLiteral("14.44.1.0"), QString::fromLatin1(sha256Hex(exe)), exe.size(), QStringLiteral("Microsoft Corporation")};
+        InstallOptions o = options();
+        o.vcPin = &vc;
+        m_vc.launchFails = true;
+        m_vc.launchError = QStringLiteral("the administrator prompt returned Win32 error 1223");
+        InstallResult r = RuntimeInstaller(f.pin, o).install();
+        QCOMPARE(r.kind, InstallError::VcRefused);
+        QVERIFY(r.filesInstalled);
+        QVERIFY(r.message.contains(QLatin1StringView("Visual C++")));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::Ready);
+
+        // The installer's own answers: 3010 = fine, restart wanted; 1638 = a newer one is there; anything else fails.
+        for (const auto &c : {std::pair<int, InstallError>{3010, InstallError::None}, {1638, InstallError::None}, {5, InstallError::VcFailed}}) {
+            m_vc = FakeVc();
+            m_vc.exitCode = c.first;
+            r = RuntimeInstaller(f.pin, o).install();
+            QCOMPARE(r.kind, c.second);
+            QCOMPARE(r.rebootNeeded, c.first == 3010);
+        }
+    }
+
+    // --- §4.4: finding the runtime, and checking it before every load -----------------------------------------------------
+
+    void aGoodInstallIsReadyAndEveryKindOfDamageIsFound()
+    {
+        const Fixture f = makeFixture(QStringLiteral("linux"), true);
+        serve(f);
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), true).state, RuntimeState::NotInstalled);
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        const RuntimeCheck ok = checkInstalledRuntime(f.pin, m_root->path(), true);
+        QCOMPARE(ok.state, RuntimeState::Ready);
+        QCOMPARE(ok.engineDir, dest(f) + QStringLiteral("/lib"));
+
+        const QString engine = dest(f) + QStringLiteral("/lib/engine.bin");
+        // A changed file of the same size: the quick look (detection) doesn't see it, the check before a load does.
+        QFile c(engine);
+        QVERIFY(c.open(QIODevice::ReadWrite));
+        c.write("Z");
+        c.close();
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Ready);
+        const RuntimeCheck bad = checkInstalledRuntime(f.pin, m_root->path(), true);
+        QCOMPARE(bad.state, RuntimeState::Damaged);
+        QVERIFY(bad.problem.contains(QLatin1StringView("lib/engine.bin")));
+        // Fixed again, then a different size.
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        QFile s(engine);
+        QVERIFY(s.open(QIODevice::Append));
+        s.write("x");
+        s.close();
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
+        // A missing file.
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        QVERIFY(QFile::remove(dest(f) + QStringLiteral("/lib/plugin.bin")));
+        const RuntimeCheck gone = checkInstalledRuntime(f.pin, m_root->path(), false);
+        QCOMPARE(gone.state, RuntimeState::Damaged);
+        QVERIFY(gone.problem.contains(QLatin1StringView("plugin.bin is missing")));
+        // A file swapped for a link (to a copy of the right bytes).
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        QTemporaryDir other;
+        QVERIFY(QFile::copy(engine, other.filePath(QStringLiteral("copy"))));
+        QVERIFY(QFile::remove(engine));
+        QVERIFY(QFile::link(other.filePath(QStringLiteral("copy")), engine));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::Damaged);
+        QVERIFY(removeInstalledRuntime(f.pin, m_root->path()));
+        QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::NotInstalled);
+        QVERIFY(QFileInfo::exists(other.filePath(QStringLiteral("copy"))));   // never followed
+    }
+
+    // Detection prefers Syntheon's own copy, falls back to any other install, and names a damaged copy.
+    void detectionPrefersThePinnedCopyAndFallsBack()
+    {
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+        Fixture f = makeFixture(
+#  if defined(Q_OS_WIN)
+            QStringLiteral("windows")
+#  else
+            QStringLiteral("linux")
+#  endif
+        );
+        f.pin.arch = QSysInfo::currentCpuArchitecture() == QLatin1String("arm64") ? QStringLiteral("arm64") : QStringLiteral("x86_64");
+        const QVector<RuntimePin> pins = {f.pin};
+        setRuntimePinsForTest(&pins);
+        const auto restore = qScopeGuard([] { setRuntimePinsForTest(nullptr); });
+        serve(f);
+
+        QJsonObject npu{{QStringLiteral("name"), QStringLiteral("Intel(R) AI Boost")}, {QStringLiteral("vendor"), QStringLiteral("Intel")},
+                        {QStringLiteral("driver"), QStringLiteral("intel_vpu")}};
+        sb::SystemSnapshot snap;
+        snap.data.insert(QStringLiteral("npus"), QJsonArray{npu});
+
+#  if !defined(Q_OS_WIN)
+        for (const char *lib : {"/usr/lib/libze_loader.so.1", "/usr/lib/libze_intel_npu.so.1"}) {   // Intel's user-space driver
+            QVERIFY(QDir().mkpath(m_root->path() + QStringLiteral("/usr/lib")));
+            QFile file(m_root->path() + QLatin1String(lib));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+#  endif
+        // Nothing installed anywhere: the runtime is missing.
+        QCOMPARE(detect(snap, m_root->path()).reason, NaReason::RuntimeMissing);
+
+        // Installed the old way only: found there, and it isn't Syntheon's own copy.
+        QTemporaryDir old;
+#  if !defined(Q_OS_WIN)
+        for (const char *lib : {"/usr/lib/libze_loader.so.1", "/usr/lib/libze_intel_npu.so.1"}) {
+            QVERIFY(QDir().mkpath(old.path() + QStringLiteral("/usr/lib")));
+            QFile file(old.path() + QLatin1String(lib));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+#  endif
+#  if defined(Q_OS_WIN)
+        const QString oldDir = old.path() + QStringLiteral("/Program Files/Intel/openvino_2025.3/runtime/bin/intel64/Release");
+        const QStringList names = {QStringLiteral("openvino.dll"), QStringLiteral("openvino_c.dll"), QStringLiteral("openvino_intel_npu_plugin.dll")};
+#  else
+        const QString oldDir = old.path() + QStringLiteral("/opt/intel/openvino/runtime/lib/intel64");
+        const QStringList names = {QStringLiteral("libopenvino.so"), QStringLiteral("libopenvino_c.so"), QStringLiteral("libopenvino_intel_npu_plugin.so")};
+#  endif
+        QVERIFY(QDir().mkpath(oldDir));
+        for (const QString &n : names) {
+            QFile file(oldDir + QLatin1Char('/') + n);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        }
+        const NpuDetect oldWay = detect(snap, old.path());
+        QCOMPARE(oldWay.reason, NaReason::None);
+        QVERIFY(!oldWay.pinnedRuntime);
+        QCOMPARE(oldWay.runtimePath, oldDir);
+
+        // Both: Syntheon's own copy is the one used.
+        QVERIFY(QDir().mkpath(old.path()));
+        InstallOptions o = options();
+        o.root = old.path();
+        QVERIFY(RuntimeInstaller(f.pin, o).install().ok);
+        const NpuDetect both = detect(snap, old.path());
+        QCOMPARE(both.reason, NaReason::None);
+        QVERIFY(both.pinnedRuntime);
+        QCOMPARE(both.runtimePath, installFolder(f.pin, old.path()) + QStringLiteral("/lib"));
+
+        // Damaged: named, not silently replaced by the other install.
+        QVERIFY(QFile::remove(installFolder(f.pin, old.path()) + QStringLiteral("/lib/helper.bin")));
+        const NpuDetect damaged = detect(snap, old.path());
+        QCOMPARE(damaged.reason, NaReason::RuntimeDamaged);
+        QCOMPARE(reasonKey(NaReason::RuntimeDamaged), QStringLiteral("runtime_damaged"));
+        QVERIFY(reasonString(NaReason::RuntimeDamaged, {QStringLiteral("Intel")}).contains(QLatin1StringView("Reinstall it")));
+#else
+        QSKIP("no pinned Intel runtime on this system");
+#endif
+    }
+
+    // --- the table -------------------------------------------------------------------------------------------------
+
+    void everyPinnedRuntimeIsWellFormed()
+    {
+        const auto fresh = [](QSet<QString> &set, const QString &key) {
+            const qsizetype n = set.size();
+            set.insert(key);
+            return set.size() > n;
+        };
+        QSet<QString> folders;
+        for (const RuntimePin &p : allRuntimePins()) {
+            QVERIFY(!p.archives.isEmpty());
+            QVERIFY(!p.files.isEmpty());
+            const QString key = vendorId(p.vendor) + p.os + p.arch + p.distro;
+            QVERIFY2(!folders.contains(key), qPrintable(key + QStringLiteral(" twice")));
+            folders.insert(key);
+            for (const RuntimeArchive &a : p.archives) {
+                QCOMPARE(a.sha256.size(), 64);
+                QCOMPARE(a.sha256, a.sha256.toLower());
+                QVERIFY(a.size > 1000000);
+                QVERIFY2(a.url.startsWith(QLatin1StringView("https://storage.openvinotoolkit.org/")) || a.url.startsWith(QLatin1StringView("https://github.com/")),
+                         qPrintable(a.url));   // the vendors' own pages, nothing rehosted
+                QVERIFY(a.url.endsWith(a.name));
+                QVERIFY(a.format == QLatin1String("zip") || a.format == QLatin1String("tgz"));
+                QVERIFY(isStrictRuntimePath(a.name));
+            }
+            QSet<QString> installed, lower;
+            QSet<QString> perArchive[8];
+            for (const RuntimeFile &f : p.files) {
+                QVERIFY(f.archive >= 0 && f.archive < p.archives.size());
+                QCOMPARE(f.sha256.size(), 64);
+                QCOMPARE(f.sha256, f.sha256.toLower());
+                QVERIFY(f.size > 0);
+                QVERIFY2(isStrictRuntimePath(f.installPath), qPrintable(f.installPath));
+                QVERIFY2(!f.archivePath.startsWith(QLatin1Char('/')) && !f.archivePath.contains(QStringLiteral("..")), qPrintable(f.archivePath));
+                QVERIFY2(fresh(installed, f.installPath), qPrintable(f.installPath + QStringLiteral(" twice")));
+                QVERIFY2(fresh(lower, f.installPath.toLower()), qPrintable(f.installPath + QStringLiteral(" collides ignoring case")));
+                QVERIFY2(fresh(perArchive[f.archive], f.archivePath), qPrintable(f.archivePath));
+            }
+            for (const RuntimeLink &l : p.links) {
+                QVERIFY(isStrictRuntimePath(l.installPath));
+                QVERIFY(!l.target.contains(QLatin1Char('/')));
+                QVERIFY2(!installed.contains(l.installPath), qPrintable(l.installPath));
+                // points at a file (or another link) in the same folder
+                const QString dir = l.installPath.contains(QLatin1Char('/')) ? l.installPath.section(QLatin1Char('/'), 0, -2) + QLatin1Char('/') : QString();
+                bool found = installed.contains(dir + l.target);
+                for (const RuntimeLink &o : p.links)
+                    found = found || o.installPath == dir + l.target;
+                QVERIFY2(found, qPrintable(l.installPath + QStringLiteral(" -> ") + l.target));
+                QVERIFY2(fresh(installed, l.installPath), qPrintable(l.installPath));
+            }
+            // Links are the Linux builds' business only.
+            QCOMPARE(p.links.isEmpty(), p.os == QLatin1String("windows"));
+            QVERIFY(installed.contains(p.engineDir + QStringLiteral("/") + (p.vendor == NpuVendor::Intel ? (p.os == QLatin1String("windows") ? QStringLiteral("openvino_c.dll")
+                                                                                                                                                    : QStringLiteral("libopenvino_c.so.2026.4.1"))
+                                                                                                         : QStringLiteral("onnxruntime.dll")))
+                    || p.vendor == NpuVendor::Qualcomm);
+        }
+    }
+
+    void thePinsAreTheOnesChecked()
+    {
+        // The three Windows ARM64 archives and the Intel x64 one: exact sizes and digests (from the vendors' pages).
+        const RuntimePin *q = runtimePinFor(NpuVendor::Qualcomm, QStringLiteral("windows"), QStringLiteral("arm64"));
+        QVERIFY(q);
+        QCOMPARE(q->archives.size(), 3);
+        QCOMPARE(q->archives.at(0).sha256, QStringLiteral("e53db8a50b23ae35be901cc93428baf997dc8d420333b097b2eae53d3ea9f2d3"));
+        QCOMPARE(q->archives.at(0).size, qint64(83954906));
+        QCOMPARE(q->archives.at(1).sha256, QStringLiteral("c70408d4334c453a2660134a1be492ba827581ad7a3edba7a14cadbe82c0c728"));
+        QCOMPARE(q->archives.at(1).size, qint64(65471021));
+        QCOMPARE(q->archives.at(2).sha256, QStringLiteral("18ea485669095ece831584f210ed46417c6b2f26e97ea719ce21a2f574becd98"));
+        QCOMPARE(q->archives.at(2).size, qint64(99317237));
+        QCOMPARE(q->files.size(), 33);   // 16 (ONNX Runtime + the QNN provider) and 17 (GenieX)
+        QCOMPARE(q->engineDir, QStringLiteral("qnn"));
+        const RuntimePin *i = runtimePinFor(NpuVendor::Intel, QStringLiteral("windows"), QStringLiteral("x86_64"));
+        QVERIFY(i);
+        QCOMPARE(i->archives.at(0).sha256, QStringLiteral("437dc85e0fa60d2231b28f323c9b06ee27bc5eb4d3285fb266f9dd5fb012d0b8"));
+        QCOMPARE(i->archives.at(0).size, qint64(254143615));
+        QCOMPARE(i->version, QStringLiteral("2026.4.1"));
+        QVERIFY(!runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64")));
+        QVERIFY(!runtimePinFor(NpuVendor::Intel, QStringLiteral("windows"), QStringLiteral("arm64")));
+        // Linux: each distribution has its own build; any other uses the oldest.
+        for (const char *d : {"ubuntu22", "ubuntu24", "ubuntu26", "rhel8", "rhel9"}) {
+            const RuntimePin *l = runtimePinFor(NpuVendor::Intel, QStringLiteral("linux"), QStringLiteral("x86_64"), QLatin1String(d));
+            QVERIFY(l);
+            QCOMPARE(l->distro, QLatin1String(d));
+        }
+        QCOMPARE(runtimePinFor(NpuVendor::Intel, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("arch"))->distro, QStringLiteral("ubuntu22"));
+        QCOMPARE(runtimePinFor(NpuVendor::Intel, QStringLiteral("linux"), QStringLiteral("x86_64"))->distro, QStringLiteral("ubuntu22"));
+    }
+
+    void theDistributionComesFromOsRelease()
+    {
+        QCOMPARE(distroFromOsRelease(QStringLiteral("NAME=\"Ubuntu\"\nID=ubuntu\nVERSION_ID=\"24.04\"\n")), QStringLiteral("ubuntu24"));
+        QCOMPARE(distroFromOsRelease(QStringLiteral("ID=\"rhel\"\nVERSION_ID=\"9.4\"\n")), QStringLiteral("rhel9"));
+        QCOMPARE(distroFromOsRelease(QStringLiteral("ID=rocky\nVERSION_ID=8.10\n")), QStringLiteral("rhel8"));
+        QCOMPARE(distroFromOsRelease(QStringLiteral("ID=arch\n")), QString());
+        QCOMPARE(distroFromOsRelease(QString()), QString());
+    }
+
+    void theVisualCPinsAreForTheTwoArchitectures()
+    {
+        for (const char *a : {"arm64", "x86_64"}) {
+            const VcRedistPin *v = vcRedistPinFor(QLatin1String(a));
+            QVERIFY(v);
+            QCOMPARE(v->sha256.size(), 64);
+            QVERIFY(v->url.startsWith(QLatin1StringView("https://download.visualstudio.microsoft.com/")));
+            QVERIFY(v->url.contains(v->sha256, Qt::CaseInsensitive));   // the CDN's path carries the file's own digest
+            QCOMPARE(v->signer, QStringLiteral("Microsoft Corporation"));
+        }
+        QVERIFY(!vcRedistPinFor(QStringLiteral("riscv")));
+    }
+
+    // Runtimes live beside the data folder's parent, not in the movable data folder.
+    void runtimesAreNotInTheMovableDataFolder()
+    {
+        QCOMPARE(runtimesRoot(QStringLiteral("/x")), QStringLiteral("/x/Syntheon/runtimes"));
+        QVERIFY(runtimesRoot().endsWith(QStringLiteral("/Syntheon/runtimes")));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestNpuRuntime)
+#include "tst_npu_runtime.moc"

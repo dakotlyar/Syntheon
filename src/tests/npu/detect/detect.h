@@ -28,6 +28,8 @@ enum class NaReason {
     ModelMissing,      // "the … model pack isn't downloaded (offline or blocked)"
     UnsupportedVendor, // "… isn't supported on …"
     RuntimeLoadFailed, // "the … runtime failed to load: …"
+    RuntimeDamaged,    // "some of the … runtime's files are missing or changed" (Syntheon's own copy; Phase 4d §4.4)
+    NoDeviceAccess,    // Linux: the NPU's device file can't be opened by this account (the render group; §4.5)
 };
 QString reasonKey(NaReason);
 // The user string, with %1/%2/%3 substituted from `args` (vendor name, platform,
@@ -49,6 +51,7 @@ struct NpuDetect {
     QString runtimePath;                  // where the runtime was found ("" if missing)
     QString runtimeVersion = QString();   // resolved from the runtime, "" if unknown
     NaReason reason = NaReason::None;     // None = present and runnable
+    bool pinnedRuntime = false;           // runtimePath is Syntheon's own pinned copy (Phase 4d §4.4), not another install
 };
 
 // Detect the primary NPU and probe its runtime against the real filesystem.
@@ -60,6 +63,10 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root);
 
 // Internal (one compiled per OS, detect_win.cpp / detect_linux.cpp): fills
 // runtimePath/runtimeVersion and sets `reason` (None when the runtime is ready).
+// What the OS needs before a runtime can matter (Phase 4d §4.5, Linux only; None elsewhere): Intel's user-space
+// driver (Level Zero and the NPU's driver library) and access to /dev/accel. `root` is the test seam.
+NaReason probeHost(NpuVendor vendor, const QString &root);
+
 NpuDetect probeRuntime(const SystemSnapshot &snapshot, NpuVendor vendor, const QJsonObject &npu, const QString &root);
 
 } // namespace sb::npu

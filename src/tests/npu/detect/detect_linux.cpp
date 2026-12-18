@@ -150,6 +150,30 @@ bool findOpenVino(const QString &root, QString *dir)
 
 } // namespace
 
+NaReason probeHost(NpuVendor vendor, const QString &root)
+{
+    if (vendor != NpuVendor::Intel)
+        return NaReason::None;
+    // Intel's user-space driver: Level Zero's loader and the NPU's own driver library (the kernel module
+    // intel_vpu is in the mainline kernel and has already bound, or detection would have stopped before this).
+    const auto haveLib = [&](const QString &prefix) {
+        for (const QString &dir : {QStringLiteral("/usr/lib/x86_64-linux-gnu"), QStringLiteral("/usr/lib64"), QStringLiteral("/usr/lib"),
+                                   QStringLiteral("/usr/local/lib"), QStringLiteral("/usr/local/lib64")}) {
+            const QDir d(at(root, dir));
+            if (d.exists() && !d.entryList({prefix + QLatin1Char('*')}, QDir::Files | QDir::System).isEmpty())
+                return true;
+        }
+        return false;
+    };
+    if (!haveLib(QStringLiteral("libze_intel_npu.so")) || !haveLib(QStringLiteral("libze_loader.so.1")))
+        return NaReason::DriverMissing;
+    // The device file: opened by the render group. If it is there and this account can't use it, say so.
+    const QFileInfo dev(at(root, QStringLiteral("/dev/accel/accel0")));
+    if (dev.exists() && !(dev.isReadable() && dev.isWritable()))
+        return NaReason::NoDeviceAccess;
+    return NaReason::None;
+}
+
 NpuDetect probeRuntime(const SystemSnapshot &, NpuVendor vendor, const QJsonObject &npu, const QString &root)
 {
     NpuDetect out;

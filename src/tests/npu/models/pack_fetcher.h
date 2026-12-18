@@ -26,6 +26,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include <QUrl>
+
 #include <functional>
 
 namespace sb::npu {
@@ -77,6 +79,10 @@ public:
 
     const Pack &pack() const { return m_pack; }
 
+    // Where each file comes from, when it isn't <base>/<tag>/<asset> (the vendor runtimes' archives, which sit
+    // on the vendors' own pages). `base` still names the source in messages and must itself be valid.
+    void setUrlResolver(std::function<QUrl(const ManifestFile &)> resolver) { m_resolver = std::move(resolver); }
+
     // Test seams.
     void setStallTimeoutMs(int ms) { m_stallMs = ms; }
     void setProgressIntervalMs(int ms) { m_progressMs = ms; }
@@ -125,6 +131,7 @@ private:
     int m_stallMs = 30000;
     int m_progressMs = 1000;
     std::function<qint64(const QString &)> m_freeSpace;
+    std::function<QUrl(const ManifestFile &)> m_resolver;
 };
 
 } // namespace sb::npu

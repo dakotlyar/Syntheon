@@ -49,6 +49,7 @@ syntheon_add_unit_test(tst_npu_detect SOURCES tst_npu_detect.cpp LIBS syntheon_t
 syntheon_add_unit_test(tst_npu_manifest SOURCES tst_npu_manifest.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_packs SOURCES tst_npu_packs.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_pack_fetcher SOURCES tst_pack_fetcher.cpp LIBS syntheon_test_npu Qt6::Network)
+syntheon_add_unit_test(tst_npu_runtime SOURCES tst_npu_runtime.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_engine SOURCES tst_npu_engine.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_test SOURCES tst_npu_test.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_detail SOURCES tst_npu_detail.cpp LIBS syntheon_test_npu)

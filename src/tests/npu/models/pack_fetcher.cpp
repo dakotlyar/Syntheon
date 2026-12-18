@@ -167,10 +167,18 @@ struct Sink {
 
 // True if `path` or any folder between <cache>/npu-models and it is a symbolic link, a junction
 // or another reparse point (Phase 4d §14, L1): nothing under npu-models/ is ever followed.
+// A symbolic link or a junction: the two ways a folder name can point somewhere else. Other Windows reparse
+// points (a cloud-sync placeholder from OneDrive or Nextcloud Files On-Demand) are ordinary files and folders.
+bool isRealLink(const QString &path)
+{
+    const QFileInfo fi(path);
+    return fi.isSymbolicLink() || fi.isJunction();
+}
+
 bool hasLinkUnder(const QString &cacheRoot, const QString &path)
 {
     const QString top = QDir(cacheRoot).filePath(QStringLiteral("npu-models"));
-    if (sb::fs::isLinkOrReparsePoint(top))
+    if (isRealLink(top))
         return true;
     const QString rel = QDir(top).relativeFilePath(path);
     if (rel.startsWith(QStringLiteral("..")))
@@ -178,10 +186,8 @@ bool hasLinkUnder(const QString &cacheRoot, const QString &path)
     QString cur = top;
     for (const QString &part : rel.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
         cur += QLatin1Char('/') + part;
-        if (QFileInfo::exists(cur) || QFileInfo(cur).isSymLink()) {
-            if (sb::fs::isLinkOrReparsePoint(cur))
-                return true;
-        }
+        if (isRealLink(cur))
+            return true;
     }
     return false;
 }
@@ -274,16 +280,29 @@ PackStatus PackFetcher::quickCheck(const QString &vendor) const
 void PackFetcher::cleanStale(const QString &cacheRoot, const QStringList &currentTags, int maxAgeDays,
                              const QDateTime &now)
 {
-    const QDir incoming(QDir(cacheRoot).filePath(QStringLiteral("npu-models/.incoming")));
+    const QString incomingPath = QDir(cacheRoot).filePath(QStringLiteral("npu-models/.incoming"));
+    // A link at .incoming or at a tag's folder is removed as a link; nothing below it is read or deleted.
+    if (isRealLink(QDir(cacheRoot).filePath(QStringLiteral("npu-models")))) {
+        return;
+    }
+    if (isRealLink(incomingPath)) {
+        sb::fs::removeLinkItself(incomingPath);
+        return;
+    }
+    const QDir incoming(incomingPath);
     if (!incoming.exists())
         return;
-    for (const QFileInfo &tagDir : incoming.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+    for (const QFileInfo &tagDir : incoming.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System)) {
+        if (isRealLink(tagDir.absoluteFilePath())) {
+            sb::fs::removeLinkItself(tagDir.absoluteFilePath());
+            continue;
+        }
         const bool current = currentTags.contains(tagDir.fileName());
-        QDirIterator it(tagDir.absoluteFilePath(), QDir::Files);
+        QDirIterator it(tagDir.absoluteFilePath(), QDir::Files | QDir::System);
         while (it.hasNext()) {
             const QFileInfo fi(it.next());
             if (!current || fi.lastModified().daysTo(now) >= maxAgeDays)
-                QFile::remove(fi.absoluteFilePath());
+                QFile::remove(fi.absoluteFilePath());   // a link here is removed as a link
         }
         QDir().rmdir(tagDir.absoluteFilePath());
     }
@@ -453,7 +472,7 @@ FetchResult PackFetcher::fetchImpl(const QString &vendor, const std::function<bo
             }
 
             // 3. The network, unless the .part already holds every byte.
-            const QUrl url = assetUrl(m_base, m_pack.tag, file.path);
+            const QUrl url = m_resolver ? m_resolver(file) : assetUrl(m_base, m_pack.tag, file.path);
             const bool isLocal = url.isLocalFile();
             FetchResult err;
             bool failed = false;

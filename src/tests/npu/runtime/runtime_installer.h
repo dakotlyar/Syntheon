@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+// The runtime installer (Phase 4d §4.3, §14): downloads a vendor's pinned archives, checks each
+// one's SHA-256 before it is opened, unpacks only the files on the pin's list into a fresh staging
+// folder with the system's own tar, checks every unpacked file again, and swaps the finished
+// folder in with one rename. Everything lands under the runtimes folder
+// (<data>/Syntheon/runtimes, not the movable data folder); nothing else is written, no
+// administrator rights are needed, and no runtime folder is ever put on PATH.
+//
+// The only step that may need administrator rights is Microsoft's Visual C++ runtime on Windows,
+// when it is missing: pinned by SHA-256 and signature, run from a fresh empty folder, with the
+// file held open (write sharing denied) from its check to its launch.
+//
+// Everything that touches the system (tar, the VC++ check and launch) is behind two small
+// interfaces, so the tests run local archives and never run a real command or installer.
+
+#include "tests/npu/runtime/runtime_pins.h"
+
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+
+#include <functional>
+#include <memory>
+
+namespace sb::npu {
+
+using CancelFn = std::function<bool()>;
+
+// tar, behind an interface. The real one runs the system's own tar by absolute path.
+class Archiver
+{
+public:
+    virtual ~Archiver() = default;
+    // The names of every member (reads the whole archive: a truncated or damaged one fails here).
+    virtual bool list(const QString &archive, const QString &format, QStringList *names, QString *error, const CancelFn &cancelled) = 0;
+    // Unpacks exactly `members` into `into` (which exists and is empty). Never absolute paths, never -P.
+    virtual bool extract(const QString &archive, const QString &format, const QString &into, const QStringList &members, QString *error,
+                         const CancelFn &cancelled) = 0;
+};
+// The system tar: %SystemRoot%\System32\tar.exe on Windows, /usr/bin/tar elsewhere. nullptr if there is none.
+std::unique_ptr<Archiver> makeSystemArchiver();
+
+// A file held open with write sharing denied, so it can't change between its check and its launch.
+class HeldFile
+{
+public:
+    virtual ~HeldFile() = default;
+    virtual QByteArray sha256Hex(const CancelFn &cancelled) = 0;
+};
+
+// The Visual C++ runtime step's system side (Windows). Faked in tests.
+class VcHost
+{
+public:
+    virtual ~VcHost() = default;
+    // Are the runtime's DLLs there? (Loaded as data files from System32, nothing run.)
+    virtual bool present(const QString &arch) = 0;
+    virtual std::unique_ptr<HeldFile> hold(const QString &path, QString *error) = 0;
+    // WinVerifyTrust on the held file, and its signer must be `signer`.
+    virtual bool verifySignature(HeldFile &file, const QString &path, const QString &signer, QString *error) = 0;
+    // ShellExecuteEx "runas" with exactly these arguments; waits. *exitCode is the installer's.
+    virtual bool launchElevated(const QString &path, const QStringList &arguments, const CancelFn &cancelled, int *exitCode, QString *error) = 0;
+};
+// The real one on Windows; on other systems the runtime is "present" (nothing to install).
+std::unique_ptr<VcHost> makeSystemVcHost();
+
+// The fixed arguments of the Visual C++ installer.
+QStringList vcRedistArguments();
+
+enum class InstallError {
+    None,
+    Cancelled,
+    Download,      // the fetcher's reasons (§3.4): the message says which
+    ArchiveSha,    // an archive isn't the pinned one
+    Unpack,        // tar failed, or the archive is cut short or has no such member
+    Unsafe,        // a link, or something that isn't on the list, in the staging folder
+    FileCheck,     // a file's size or SHA-256 isn't the pinned one
+    Local,         // the folder can't be made, no space
+    VcRefused,     // the administrator prompt was refused
+    VcFailed,      // the Visual C++ installer or its check failed
+};
+
+struct InstallProgress {
+    QString step;          // "download" | "verify" | "unpack" | "check" | "swap" | "vcruntime"
+    qint64 done = 0;       // bytes, for "download"
+    qint64 total = 0;
+    QString what;          // the archive's name, for "download"
+};
+
+struct InstallResult {
+    bool ok = false;
+    InstallError kind = InstallError::None;
+    QString message;       // for the person: what went wrong and what to do
+    QString detail;        // for the log
+    QString folder;        // the install folder (set when the files are in, even if the VC++ step failed)
+    bool filesInstalled = false;
+    bool rebootNeeded = false;
+};
+
+struct InstallOptions {
+    QString root;                        // the runtimes' parent (tests); "" = the real data location
+    Archiver *archiver = nullptr;        // required
+    VcHost *vcHost = nullptr;            // Windows only
+    // Where an archive comes from; null = its pinned URL. Tests point it at local files.
+    std::function<QUrl(const RuntimeArchive &)> urlFor;
+    // The https origin named in messages for an archive; null = from its URL.
+    std::function<QString(const RuntimeArchive &)> sourceFor;
+    std::function<qint64(const QString &)> freeSpace;   // tests
+    const VcRedistPin *vcPin = nullptr;                  // tests: instead of the pinned redistributable
+    int progressIntervalMs = 1000;
+};
+
+class RuntimeInstaller
+{
+public:
+    RuntimeInstaller(const RuntimePin &pin, InstallOptions options);
+    InstallResult install(const CancelFn &cancelled = {}, const std::function<void(const InstallProgress &)> &progress = {});
+
+private:
+    InstallResult run(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress);
+    InstallResult vcStep(const CancelFn &cancelled, const std::function<void(const InstallProgress &)> &progress, InstallResult done);
+
+    RuntimePin m_pin;
+    InstallOptions m_o;
+};
+
+// --- Finding and checking an installed runtime (§4.4) -----------------------------------------------
+
+enum class RuntimeState {
+    NotInstalled,   // no folder: look for a runtime installed the old way
+    Ready,
+    Damaged,        // a file is missing, the wrong size (or SHA-256), or not a plain file
+};
+
+struct RuntimeCheck {
+    RuntimeState state = RuntimeState::NotInstalled;
+    QString folder;        // the install folder
+    QString engineDir;     // where the engine loads its libraries from (folder + the pin's engineDir)
+    QString problem;       // the first thing wrong (for the log)
+};
+
+// With `hashFiles` false only the files' presence and sizes are looked at (cheap: for detection and the
+// Test page). True also re-hashes every file (before a load: the engine must never load a file that
+// isn't the pinned one) and, for the links, that each still points where it should.
+RuntimeCheck checkInstalledRuntime(const RuntimePin &pin, const QString &root, bool hashFiles, const CancelFn &cancelled = {});
+
+// Removes the install folder (never following a link).
+bool removeInstalledRuntime(const RuntimePin &pin, const QString &root = {});
+
+} // namespace sb::npu

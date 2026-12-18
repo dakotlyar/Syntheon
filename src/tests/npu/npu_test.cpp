@@ -11,6 +11,7 @@
 #include "tests/npu/formula_v1.h"
 #include "tests/npu/ids.h"
 #include "tests/npu/models/pack_fetcher.h"
+#include "tests/npu/runtime/runtime_installer.h"
 #include "tests/npu/workloads/workloads.h"
 
 #include <QFileInfo>
@@ -235,6 +236,12 @@ void NpuRun::finish(sb::npu::NpuDetect det, TestResult &r)
     str(sb::npu::kModelClassify, QStringLiteral("Model (Classify)"), modelText(sb::npu::Workload::Classify));
     str(sb::npu::kModelDetect, QStringLiteral("Model (Detect)"), modelText(sb::npu::Workload::Detect));
     str(sb::npu::kModelLlm, QStringLiteral("Model (LLM)"), modelText(sb::npu::Workload::Llm));
+    // Another OpenVINO than the tested one was used (an install of the person's own): say so, since
+    // scores were set with the pinned version and may differ.
+    if (const sb::npu::RuntimePin *pin = sb::npu::currentRuntimePin(det.vendor);
+        pin && !det.pinnedRuntime && !m_runtimeVersion.isEmpty() && !m_runtimeVersion.contains(pin->version))
+        str(sb::npu::kRuntimeNote, QStringLiteral("Runtime note"),
+            QStringLiteral("%1: scores were set with %2 and may differ").arg(m_runtimeVersion, pin->version));
     str(sb::npu::kModelsPackVersion, QStringLiteral("Model pack"), m_packVersion);
     r.metrics.append({sb::npu::kStabilitySpread, {}, QStringLiteral("Worst window CV"), m_worstSpread, QStringLiteral("%"),
                       Direction::Neutral, false});
@@ -335,6 +342,21 @@ TestResult NpuRun::run()
             {sb::npu::NpuVendor::Amd, sb::npu::EngineVendor::Amd},
             {sb::npu::NpuVendor::Qualcomm, sb::npu::EngineVendor::Qualcomm},
         };
+        // Syntheon's own copy of the runtime: every file is checked (size, then SHA-256) right before it is
+        // loaded, before any timed window. One missing or changed file gives a crash with no message, or a
+        // slower run that looks fine (Phase 4d §4.4).
+        if (det.pinnedRuntime) {
+            if (const sb::npu::RuntimePin *pin = sb::npu::currentRuntimePin(det.vendor)) {
+                step(QStringLiteral("Checking the runtime"));
+                const sb::npu::RuntimeCheck rc = sb::npu::checkInstalledRuntime(*pin, QString(), true, cancelFn());
+                if (cancelled())
+                    return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
+                if (rc.state != sb::npu::RuntimeState::Ready) {
+                    m_ctx.log(LogLevel::Error, QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem));
+                    return TestResult::notAvailable(naText({det.vendor, det.deviceName, det.driver, {}, {}, sb::npu::NaReason::RuntimeDamaged}));
+                }
+            }
+        }
         engine = sb::npu::makeEngine(kEngineVendor.at(det.vendor), det.runtimePath, &engineError);
     }
     if (!engine)
@@ -487,6 +509,7 @@ Availability NpuTest::probe(const ProbeContext &ctx) const
         a.capabilities.append({QStringLiteral("model pack downloads on first run"), Tone::Neutral});
         return a;
     }
+    case sb::npu::NaReason::RuntimeDamaged:   // Syntheon's own copy changed: a fixable install, like a missing one
     case sb::npu::NaReason::RuntimeMissing:
         if (det.vendor == sb::npu::NpuVendor::Amd) {
             // AMD missing runtime: detect + report N/A with a link (locked), not a
@@ -530,6 +553,8 @@ OptionSchema NpuTest::options(const ProbeContext &ctx, const Availability &) con
         runtime = QStringLiteral("missing — N/A with link");
     else if (det.reason == sb::npu::NaReason::RuntimeMissing)
         runtime = QStringLiteral("missing — guided setup");
+    else if (det.reason == sb::npu::NaReason::RuntimeDamaged)
+        runtime = QStringLiteral("damaged — reinstall it");
     else
         runtime = naText(det);
     info("runtime", "Runtime", runtime);
@@ -559,6 +584,14 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
     // runtime is installed (D4). AMD keeps its N/A + link in probe(). The
     // descriptive text + URL live in `label` (the fill-width text); `detail` is
     // a short status badge so the Pill doesn't overflow.
+    if (det.reason == sb::npu::NaReason::RuntimeDamaged) {
+        Precondition p;
+        p.id = QStringLiteral("runtime");
+        p.label = QStringLiteral("Some of the %1 NPU runtime's files are missing or changed. Reinstall it.").arg(vendor);
+        p.state = Precondition::State::NotMet;
+        p.detail = QStringLiteral("Damaged");
+        out.append(p);
+    }
     if (det.reason == sb::npu::NaReason::RuntimeMissing && det.vendor != sb::npu::NpuVendor::Amd) {
         Precondition p;
         p.id = QStringLiteral("runtime");

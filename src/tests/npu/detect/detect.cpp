@@ -4,6 +4,7 @@
 // order (N3), applies the platform gate (Qualcomm is Windows-on-ARM only, N4),
 // then hands off to the per-OS runtime probe (detect_win.cpp / detect_linux.cpp).
 #include "tests/npu/detect/detect.h"
+#include "tests/npu/runtime/runtime_installer.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -18,6 +19,8 @@ QString keyRuntimeMissing() { return QStringLiteral("runtime_missing"); }
 QString keyModelMissing() { return QStringLiteral("model_missing"); }
 QString keyUnsupported() { return QStringLiteral("unsupported_vendor"); }
 QString keyLoadFailed() { return QStringLiteral("runtime_load_failed"); }
+QString keyNoAccess() { return QStringLiteral("no_device_access"); }
+QString keyDamaged() { return QStringLiteral("runtime_damaged"); }
 
 // The user strings (§3.3), exactly. %1 = vendor, %2 = platform, %3 = error.
 QString templateFor(NaReason r)
@@ -35,6 +38,10 @@ QString templateFor(NaReason r)
         return QStringLiteral("%1 isn't supported on %2");
     case NaReason::RuntimeLoadFailed:
         return QStringLiteral("the %1 runtime failed to load: %3");
+    case NaReason::RuntimeDamaged:
+        return QStringLiteral("some of the %1 runtime's files are missing or changed. Reinstall it.");
+    case NaReason::NoDeviceAccess:
+        return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then sign out and back in.");
     case NaReason::None:
         break;
     }
@@ -123,6 +130,10 @@ QString reasonKey(NaReason r)
         return keyUnsupported();
     case NaReason::RuntimeLoadFailed:
         return keyLoadFailed();
+    case NaReason::RuntimeDamaged:
+        return keyDamaged();
+    case NaReason::NoDeviceAccess:
+        return keyNoAccess();
     case NaReason::None:
         break;
     }
@@ -211,6 +222,28 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
         return out;
     }
 
+    // What the OS itself needs (Linux: Intel's user-space driver and the device's permissions) comes before any runtime.
+    if (const NaReason host = probeHost(vendor, root); host != NaReason::None) {
+        out.reason = host;
+        return out;
+    }
+
+    // Syntheon's own pinned copy of the runtime comes first (Phase 4d §4.4). Here only its files' presence and
+    // sizes are looked at (this runs for every probe); the SHA-256 of each file is checked right before a load.
+    // Anything installed the old way (Program Files, pip, /opt/intel) is what is looked for when there is none.
+    if (const RuntimePin *pin = currentRuntimePin(vendor)) {
+        const RuntimeCheck c = checkInstalledRuntime(*pin, root, false);
+        if (c.state == RuntimeState::Ready) {
+            out.runtimePath = c.engineDir;
+            out.pinnedRuntime = true;
+            out.reason = NaReason::None;
+            return out;
+        }
+        if (c.state == RuntimeState::Damaged) {
+            out.reason = NaReason::RuntimeDamaged;
+            return out;
+        }
+    }
     return probeRuntime(snapshot, vendor, npu, root);
 }
 

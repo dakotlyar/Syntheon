@@ -192,6 +192,35 @@ private slots:
         QVERIFY(again.check(kVendor).complete);
     }
 
+    // §14 N2: the stale-download cleanup never follows a link at .incoming or at a tag's folder.
+    void cleanStaleDoesNotFollowALink()
+    {
+        QTemporaryDir cache, elsewhere;
+        QFile keep(elsewhere.path() + QStringLiteral("/old.part"));
+        QVERIFY(keep.open(QIODevice::WriteOnly));
+        keep.write("not ours");
+        keep.close();
+        const QString incomingDir = cache.path() + QStringLiteral("/npu-models/.incoming");
+        QVERIFY(QDir().mkpath(incomingDir));
+        // A link at a tag's folder (an old tag, so it would be emptied if it were followed).
+        if (!QFile::link(elsewhere.path(), incomingDir + QStringLiteral("/old-tag")))
+            QSKIP("this platform won't make a link here");
+        PackFetcher::cleanStale(cache.path(), {QStringLiteral("intel-2")});
+        QVERIFY(QFile::exists(keep.fileName()));
+        QVERIFY(!QFileInfo(incomingDir + QStringLiteral("/old-tag")).isSymbolicLink());   // the link itself went
+        // A link at .incoming itself.
+        QDir(incomingDir).removeRecursively();
+        QVERIFY(QFile::link(elsewhere.path(), incomingDir));
+        PackFetcher::cleanStale(cache.path(), {});
+        QVERIFY(QFile::exists(keep.fileName()));
+        QVERIFY(!QFileInfo(incomingDir).isSymbolicLink());
+        // A link at npu-models itself: left alone, nothing read through it.
+        QDir(cache.path() + QStringLiteral("/npu-models")).removeRecursively();
+        QVERIFY(QFile::link(elsewhere.path(), cache.path() + QStringLiteral("/npu-models")));
+        PackFetcher::cleanStale(cache.path(), {});
+        QVERIFY(QFile::exists(keep.fileName()));
+    }
+
     // Pressing Start checks by size only (a 600 MB hash would stall the button); check() hashes
     // and names the damaged files so Settings can remove them.
     void quickCheckLooksAtSizesAndCheckNamesDamagedFiles()

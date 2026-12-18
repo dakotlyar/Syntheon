@@ -163,10 +163,18 @@ private slots:
 
     // ---- Linux (D1b): Intel (OpenVINO .so, build-only/unvalidated) + AMD XDNA ----
 #if defined(Q_OS_LINUX)
+    // Intel's user-space driver (Phase 4d §4.5): Level Zero's loader and the NPU's driver library.
+    static void intelUserSpaceDriver(const QString &root)
+    {
+        touch(root + QStringLiteral("/usr/lib/x86_64-linux-gnu/libze_loader.so.1"));
+        touch(root + QStringLiteral("/usr/lib/x86_64-linux-gnu/libze_intel_npu.so.1"));
+    }
+
     void linuxIntelRuntimeMissing()
     {
         QTemporaryDir root;   // no OpenVINO libs anywhere under it
         QVERIFY(root.isValid());
+        intelUserSpaceDriver(root.path());
         const NpuDetect d = detect(snapshotWith({intel()}), root.path());
         QCOMPARE(d.vendor, NpuVendor::Intel);
         QCOMPARE(d.reason, NaReason::RuntimeMissing);
@@ -178,6 +186,7 @@ private slots:
         // libopenvino_c.so + the NPU plugin beside them.
         QTemporaryDir root;
         QVERIFY(root.isValid());
+        intelUserSpaceDriver(root.path());
         const QString d = root.filePath(QStringLiteral("opt/intel/openvino/runtime/lib/intel64"));
         touch(d + QStringLiteral("/libopenvino.so"));
         touch(d + QStringLiteral("/libopenvino_c.so"));
@@ -195,6 +204,7 @@ private slots:
         // probe and engine must match that layout, not only the tarball (M1).
         QTemporaryDir root;
         QVERIFY(root.isValid());
+        intelUserSpaceDriver(root.path());
         const QString d = root.filePath(QStringLiteral("usr/lib/x86_64-linux-gnu"));
         touch(d + QStringLiteral("/libopenvino.so.2024.5.0"));
         touch(d + QStringLiteral("/libopenvino_c.so.2024.5.0"));
@@ -203,6 +213,44 @@ private slots:
         QCOMPARE(r.vendor, NpuVendor::Intel);
         QCOMPARE(r.reason, NaReason::None);
         QVERIFY(r.runtimePath.startsWith(root.path()));
+    }
+
+    void linuxIntelWithoutItsUserSpaceDriverSaysDriverMissing()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString d = root.filePath(QStringLiteral("opt/intel/openvino/runtime/lib/intel64"));
+        touch(d + QStringLiteral("/libopenvino.so"));
+        touch(d + QStringLiteral("/libopenvino_c.so"));
+        touch(d + QStringLiteral("/libopenvino_intel_npu_plugin.so"));
+        // Neither library: the driver, not the runtime, is what is missing.
+        QCOMPARE(detect(snapshotWith({intel()}), root.path()).reason, NaReason::DriverMissing);
+        // Level Zero alone is not enough.
+        touch(root.filePath(QStringLiteral("usr/lib/x86_64-linux-gnu/libze_loader.so.1")));
+        QCOMPARE(detect(snapshotWith({intel()}), root.path()).reason, NaReason::DriverMissing);
+        touch(root.filePath(QStringLiteral("usr/lib64/libze_intel_npu.so.1")));   // another library folder is fine
+        QCOMPARE(detect(snapshotWith({intel()}), root.path()).reason, NaReason::None);
+    }
+
+    void linuxIntelNeedsTheDeviceToBeUsable()
+    {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        intelUserSpaceDriver(root.path());
+        const QString d = root.filePath(QStringLiteral("opt/intel/openvino/runtime/lib/intel64"));
+        touch(d + QStringLiteral("/libopenvino.so"));
+        touch(d + QStringLiteral("/libopenvino_c.so"));
+        touch(d + QStringLiteral("/libopenvino_intel_npu_plugin.so"));
+        const QString dev = root.filePath(QStringLiteral("dev/accel/accel0"));
+        touch(dev);
+        QCOMPARE(detect(snapshotWith({intel()}), root.path()).reason, NaReason::None);
+        QVERIFY(QFile::setPermissions(dev, QFileDevice::ReadOwner));   // readable, not writable: not usable
+        if (QFile(dev).isWritable())
+            QSKIP("this account can write anything (root)");
+        const NpuDetect r = detect(snapshotWith({intel()}), root.path());
+        QCOMPARE(r.reason, NaReason::NoDeviceAccess);
+        QVERIFY(reasonString(NaReason::NoDeviceAccess, {QStringLiteral("Intel")}).contains(QLatin1StringView("render group")));
+        QCOMPARE(reasonKey(NaReason::NoDeviceAccess), QStringLiteral("no_device_access"));
     }
 
     void linuxAmdRuntimeMissing()
