@@ -41,6 +41,7 @@ void ScreenshotTour::gallery()
     m_seeded[QStringLiteral("closed")] = seedPageRun(QStringLiteral("closed"), 3000, false, false);
     m_seeded[QStringLiteral("battery")] = seedPageRun(QStringLiteral("battery"), 2000, false, false);
     m_seeded[QStringLiteral("partial")] = seedPageRun(QStringLiteral("partial"), 1000, false, false);
+    m_seeded[QStringLiteral("prev")] = seedPageRun(QStringLiteral("full"), 6000, false, false, 0.94);  // the run before, a little slower
     m_seeded[QStringLiteral("full")] = seedPageRun(QStringLiteral("full"), 0, false, false);
     m_seeded[QStringLiteral("nothing")] = seedPageRun(QStringLiteral("nothing"), 500, false, false);
     m_runtime.history().reload();
@@ -115,6 +116,30 @@ void ScreenshotTour::gallery()
         {QStringLiteral("busy-waiting"), busy("waiting"), leaveBusy, 700},
         {QStringLiteral("busy-gave-up"), busy("gaveup"), leaveBusy, 700},
         {QStringLiteral("welcome"), dialog("firstrun"), closeDialog, 600},
+        {QStringLiteral("results"), openRun("full"), leaveResults},
+        {QStringLiteral("results-partial"), openRun("partial"), leaveResults},
+        {QStringLiteral("results-nothing-scored"), openRun("nothing"), leaveResults},
+        {QStringLiteral("results-battery"), openRun("battery"), leaveResults},
+        {QStringLiteral("results-cpu"), openRun("full", "cpu"), leaveResults},
+        {QStringLiteral("results-storage"), openRun("full", "storage"), leaveResults},
+        {QStringLiteral("history"), section("history"), none},
+        {QStringLiteral("compare-two"), [this] {
+             m_runtime.compare().setRuns({m_seeded.value(QStringLiteral("full")), m_seeded.value(QStringLiteral("prev"))});
+             m_runtime.app().setSection(QStringLiteral("compare"));
+         }, none},
+        {QStringLiteral("compare-three"), [this] {
+             m_runtime.compare().setRuns({m_seeded.value(QStringLiteral("full")), m_seeded.value(QStringLiteral("partial")), m_seeded.value(QStringLiteral("prev"))});
+             m_runtime.app().setSection(QStringLiteral("compare"));
+         }, none},
+        {QStringLiteral("system"), section("system"), none},
+        {QStringLiteral("settings"), section("settings"), none},
+        {QStringLiteral("dialog-administrator-approval"), [=, &app] { app.setSection(QStringLiteral("run")); dialog("authwaiting")(); }, closeDialog, 600},
+        {QStringLiteral("dialog-administrator-refused"), dialog("auth"), closeDialog, 600},
+        {QStringLiteral("dialog-already-open"), dialog("inuse"), closeDialog, 600},
+        {QStringLiteral("dialog-run-cut-short"), dialog("recovery"), closeDialog, 600},
+        {QStringLiteral("dialog-saved-runs-unavailable"), dialog("storage"), closeDialog, 600},
+        {QStringLiteral("dialog-saved-runs-newer"), dialog("newer"), closeDialog, 600},
+        {QStringLiteral("dialog-licenses"), dialog("licenses"), closeDialog, 600},
         // The running screen: a stub test at real speed, then held (the GPU's own window), then stopped, then a quick one to the end.
         {QStringLiteral("running"), [&run] {
              tests::setStubTimeScale(1.0);
@@ -139,30 +164,6 @@ void ScreenshotTour::gallery()
              run.toggle(QStringLiteral("ai"));
              run.start();
          }, none, 4000},
-        {QStringLiteral("results"), openRun("full"), leaveResults},
-        {QStringLiteral("results-partial"), openRun("partial"), leaveResults},
-        {QStringLiteral("results-nothing-scored"), openRun("nothing"), leaveResults},
-        {QStringLiteral("results-battery"), openRun("battery"), leaveResults},
-        {QStringLiteral("results-cpu"), openRun("full", "cpu"), leaveResults},
-        {QStringLiteral("results-storage"), openRun("full", "storage"), leaveResults},
-        {QStringLiteral("history"), section("history"), none},
-        {QStringLiteral("compare-two"), [this] {
-             m_runtime.compare().setRuns({m_seeded.value(QStringLiteral("full")), m_seeded.value(QStringLiteral("old"))});
-             m_runtime.app().setSection(QStringLiteral("compare"));
-         }, none},
-        {QStringLiteral("compare-three"), [this] {
-             m_runtime.compare().setRuns({m_seeded.value(QStringLiteral("full")), m_seeded.value(QStringLiteral("partial")), m_seeded.value(QStringLiteral("old"))});
-             m_runtime.app().setSection(QStringLiteral("compare"));
-         }, none},
-        {QStringLiteral("system"), section("system"), none},
-        {QStringLiteral("settings"), section("settings"), none},
-        {QStringLiteral("dialog-administrator-approval"), [=, &app] { app.setSection(QStringLiteral("run")); dialog("authwaiting")(); }, closeDialog, 600},
-        {QStringLiteral("dialog-administrator-refused"), dialog("auth"), closeDialog, 600},
-        {QStringLiteral("dialog-already-open"), dialog("inuse"), closeDialog, 600},
-        {QStringLiteral("dialog-run-cut-short"), dialog("recovery"), closeDialog, 600},
-        {QStringLiteral("dialog-saved-runs-unavailable"), dialog("storage"), closeDialog, 600},
-        {QStringLiteral("dialog-saved-runs-newer"), dialog("newer"), closeDialog, 600},
-        {QStringLiteral("dialog-licenses"), dialog("licenses"), closeDialog, 600},
     };
     m_scene = 0;
     m_size = 0;

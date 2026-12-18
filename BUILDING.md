@@ -52,6 +52,16 @@ in that measurement so the throttling flag and note can be checked. They are com
 `packaging/checks/no-dev-hooks.sh` / `.ps1`. Tests need the hooks, so
 configuring tests without them is an error.
 
+**Screenshots.** `SYNTHEON_TOUR=<folder> SYNTHEON_TOUR_GALLERY=1 Syntheon` walks every screen and state (the Test page
+with nothing picked, picked and blocked, the options sheet, the busy dialog's three states, the running, held, stopped and
+finished screens, Results in four shapes and two test pages, History, Compare with two and three runs, System, Settings,
+Welcome and each dialog) at 760x560, 1100x720 and 1280x800, light and dark, and saves
+`<scene>-<width>x<height>-<light|dark>.png`. It shows a made-up PC with made-up runs, so the pictures are safe to publish;
+run it with a throwaway `HOME` and `QT_QPA_PLATFORM=offscreen`, never on a real profile. The README's pictures come from it.
+Without `SYNTHEON_TOUR_GALLERY`, `SYNTHEON_TOUR=<folder>` takes one picture of each section; `SYNTHEON_TOUR_SECTIONS`,
+`_SIZE`, `_SELECT`, `_SEED`, `_RESULTS`, `_HISTORY`, `_BUSY`, `_DIALOG` and the other `SYNTHEON_TOUR_*` variables in
+`src/app/screenshot_tour.cpp` set up a single state.
+
 `QT_ROOT_DIR` must point at the Qt prefix (CI's `install-qt-action` sets it).
 A local `CMakeUserPresets.json` (gitignored) can set `CMAKE_PREFIX_PATH`
 instead.

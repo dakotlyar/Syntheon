@@ -292,7 +292,7 @@ QString ScreenshotTour::seedBusyRun()
     return r.uuid.toString(QUuid::WithoutBraces);
 }
 
-QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring)
+QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring, double scale)
 {
     RunRepository repo(m_runtime.storage().connection());
     const SystemSnapshot snapshot = m_runtime.app().systemInfo().toSnapshot();
@@ -342,13 +342,13 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
             TestResult t;
             t.testId = QLatin1String(id);
             t.status = Status::Ok;
-            t.score = score * factor;
+            t.score = score * factor * scale;
             if (const ITest *info = m_runtime.run().registry().find(t.testId)) {
                 t.testVersion = info->info().testVersion + (oldScoring ? 1 : 0);
                 t.formulaVersion = info->info().formulaVersion;
             }
             for (const auto &[sub, f] : subs)
-                t.subResults.append({QLatin1String(sub), Status::Ok, {}, score * factor * f});
+                t.subResults.append({QLatin1String(sub), Status::Ok, {}, score * factor * scale * f});
             return t;
         };
         TestResult cpu = test("cpu", 1284, {{"int", 1.04}, {"fp", 1.0}, {"simd", 1.1}, {"compress", 0.9}, {"crypto", 1.2}, {"sort", 0.95}, {"physics", 0.8}});

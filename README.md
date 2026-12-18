@@ -2,22 +2,63 @@
 
 Formerly SynBench.
 
-Syntheon is a synthetic system benchmark for Windows and Linux (x64 and ARM64):
-CPU, memory, storage, graphics, AI inference, NPU presence and battery life.
-Every run is saved on your computer, and runs can be compared side by side.
+Syntheon is a benchmark for Windows and Linux PCs (x64 and ARM64). It measures
+your processor, memory, storage, graphics and NPU, gives each a score, and adds
+them into one overall score. Every run is saved on your computer, and you can
+put any of them side by side to see what changed. Nothing is uploaded: a
+comparison only ever uses the runs on your own PC.
 
-This is **v2**, a native C++/Qt rewrite of the Python SynBench. Phase 1 is the
-application shell: the screens, run orchestration, the history database,
-system information, the privileged-access model and packaging. The **CPU
-test** is real: seven groups on all threads (integer, floating point + primes,
-SIMD, compression, encryption, sorting, physics) plus a single-thread mark,
-about 4½ minutes, with clock and temperature telemetry. It is calibrated so
-that the reference machine (a Ryzen AI Max+ 392) scores 1,000. The **RAM,
-GPU, storage and NPU tests** are real too, each added in its own phase with
-its own measured calibration anchor — the NPU test runs the machine's AI
-accelerator against a pinned model pack. Two tests remain as stubs that
-produce plausible, seeded numbers: AI inference and battery life.
+This is **v2**, a rewrite of the Python SynBench in C++ and Qt.
+
+What works today:
+
+- **CPU:** seven groups on all threads (integer, floating point and primes,
+  SIMD, compression, encryption, sorting, physics) and a single-thread mark, in
+  about four and a half minutes, with the clock and temperature drawn as it runs.
+  It is calibrated so that the reference machine (a Ryzen AI Max+ 392) scores 1,000.
+- **RAM, storage, GPU and NPU:** each has its own test and its own calibration.
+  The NPU test runs the machine's AI accelerator against a pinned model pack.
+- **AI inference and battery life** are shown on the Test page as "Coming
+  later" and can't be picked yet. Their numbers in the first builds were made
+  up, so older runs that include them show those scores as "Sample", and new
+  overall scores are lower than the old ones that counted them.
+
 The last Python release is `v0.2.3`, kept in this repository's history.
+
+## A look around
+
+The pictures are of a made-up PC with made-up numbers.
+
+**Test.** Pick what to measure. Each card says what it will measure on this PC
+and how long it takes. Options opens the settings for the picked tests, and
+Start asks first if the PC looks busy.
+
+![The Test page with three tests picked](docs/screenshots/test.png)
+
+**While it runs,** the screen shows the time left, a bar for each test and, when
+the test can show one, a live chart. It changes once a second, so it stays out
+of the way of the measurement.
+
+![A test running](docs/screenshots/running.png)
+
+**Results.** The ring is the overall score, and each arc is one test's share of
+it. Each row says what changed since the last time that test ran on this PC.
+There is a dark theme too.
+
+![The results of a run](docs/screenshots/results.png)
+![The same results in the dark theme](docs/screenshots/results-dark.png)
+
+**A test's page** shows what its score is made of, with the weight of each
+part, then the charts and tables behind it.
+
+![The CPU page](docs/screenshots/cpu.png)
+
+**History and Compare.** Tick two or more runs to put them next to each other.
+Runs that were stopped, ran on battery, or were scored by an older version of a
+test say so, and a score is only compared with one made the same way.
+
+![History](docs/screenshots/history.png)
+![Comparing two runs](docs/screenshots/compare.png)
 
 ## Running it
 
