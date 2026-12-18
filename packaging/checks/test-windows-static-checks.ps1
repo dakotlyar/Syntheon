@@ -69,6 +69,13 @@ try {
     Remove-Item (Join-Path $work 'syntheon-cpucrypto.exe')
     Assert-Fails 'syntheon-cpucrypto.exe removed'
 
+    # 6b. the Qualcomm NPU worker is gone (Windows on ARM64 only: Phase 4d §5.1)
+    if ($Arch -eq 'arm64') {
+        Fresh-Copy
+        Remove-Item (Join-Path $work 'syntheon-npu-worker.exe')
+        Assert-Fails 'syntheon-npu-worker.exe removed'
+    } else { Write-Host 'skip: the Qualcomm NPU worker is only in the ARM64 tree' }
+
     # 6a. the GPU worker's offscreen platform plugin is gone (checkpoints 5 and 6 shipped without it)
     Fresh-Copy
     Remove-Item (Join-Path $work 'platforms\qoffscreen.dll')

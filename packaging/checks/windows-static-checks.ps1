@@ -38,6 +38,9 @@ Write-Host "ok: the VC++ runtime is in the tree ($($crt -join ', '))"
 if (-not (Test-Path (Join-Path $Tree 'syntheon-cpucrypto.exe'))) { throw 'syntheon-cpucrypto.exe (the encryption worker) is missing from the tree' }
 # The GPU test's worker, likewise (Phase 4a §2.2).
 if (-not (Test-Path (Join-Path $Tree 'syntheon-gpu.exe'))) { throw 'syntheon-gpu.exe (the GPU worker) is missing from the tree' }
+# The Qualcomm NPU test's worker (Phase 4d §5.1) exists for Windows on ARM64 only; there pe-check.ps1 has checked its
+# architecture and dependencies, and it must be in the tree or the Qualcomm NPU test can't start.
+if ($Arch -eq 'arm64' -and -not (Test-Path (Join-Path $Tree 'syntheon-npu-worker.exe'))) { throw 'syntheon-npu-worker.exe (the Qualcomm NPU worker) is missing from the tree' }
 # The GPU worker links Qt (Gui) and loads it from its own folder only (/DEPENDENTLOADFLAG:0xA00), so it
 # must sit in the same folder as the Qt DLLs and the platform plugins, as Syntheon.exe does. Its probe and
 # its headless mode use the offscreen platform, which windeployqt doesn't deploy (deploy.ps1 copies it):

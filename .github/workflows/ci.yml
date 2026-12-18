@@ -949,7 +949,7 @@ jobs:
       - name: The elevated executables' DLL search is System32 + their folder
         shell: pwsh
         run: |
-          foreach ($exe in 'stage/syntheon-cpucrypto.exe', 'stage/syntheon-gpu.exe', 'stage/Syntheon.exe') {
+          foreach ($exe in 'stage/syntheon-cpucrypto.exe', 'stage/syntheon-gpu.exe', 'stage/syntheon-npu-worker.exe', 'stage/Syntheon.exe') {
             python packaging/checks/pe-loadflags.py $exe --expect 0xA00
             if ($LASTEXITCODE -ne 0) { throw "$exe lacks DependentLoadFlags 0xA00" }
           }
