@@ -12,6 +12,7 @@ find_package(Qt6 REQUIRED COMPONENTS Gui)
 
 qt_add_library(syntheon_sysinfo STATIC
     system_info.h system_info.cpp
+    hardware_text.h hardware_text.cpp
     collector.h collector.cpp
     parsers/text_parsers.h parsers/text_parsers.cpp
     parsers/smbios.h parsers/smbios.cpp

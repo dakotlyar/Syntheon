@@ -47,6 +47,7 @@ StubSpec makeSpec()
     i.name = QStringLiteral("Battery life");
     i.summary = QStringLiteral("Runs alone, looping tests until the battery is empty");
     i.colorToken = QStringLiteral("t-bat");
+    i.comingLater = true;
     i.exclusivity = Exclusivity::RunsAlone;
     i.recovery = RecoveryMode::FromCheckpoints;
     // Whether Battery counts toward the overall score is decided in Phase 8

@@ -59,6 +59,8 @@ class RunController : public QObject
     Q_PROPERTY(QObject *options READ options NOTIFY activeTabChanged)
     Q_PROPERTY(QVariantList preconditions READ preconditions NOTIFY preconditionsChanged)
     Q_PROPERTY(bool probing READ probing NOTIFY probingChanged)
+    // Bumps when a pick (drive, GPU) or the system information changes, so a card re-reads hardwareOf().
+    Q_PROPERTY(int hardwareRevision READ hardwareRevision NOTIFY hardwareChanged)
     // --- the live run ---
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
     Q_PROPERTY(bool stopping READ stopping NOTIFY runningChanged)
@@ -129,6 +131,7 @@ public:
     QObject *options();
     QVariantList preconditions() const;
     bool probing() const { return m_probesPending > 0; }
+    int hardwareRevision() const { return m_hardwareRevision; }
 
     bool running() const;
     bool stopping() const { return m_orchestrator.state() == Orchestrator::State::Stopping; }
@@ -191,12 +194,15 @@ public:
     Q_INVOKABLE QStringList lastStartErrors() const { return m_startErrors; }
     // "~24 s" / "~2 min" for a picker row, from the test's own estimate.
     Q_INVOKABLE QString estimateOf(const QString &testId);
+    // The card's hardware line for this PC and the part picked in Options ("1 TB NVMe"); empty if not known.
+    Q_INVOKABLE QString hardwareOf(const QString &testId) const;
 
     // SYNTHEON_SMOKE=1 (§10): runs every available stub, then Battery with
     // its preconditions overridden, and exits 0 if all of it worked.
     void runSmoke();
 
 signals:
+    void hardwareChanged();
     void selectionChanged();
     void estimateChanged();
     void startabilityChanged();
@@ -260,6 +266,7 @@ private:
     QVariantList m_preconditions;
     bool m_preconditionsBlocking = false;
     int m_probesPending = 0;
+    int m_hardwareRevision = 0;
     QTimer m_ticker;
     QString m_stage, m_stageColor;
     QDateTime m_runStarted;

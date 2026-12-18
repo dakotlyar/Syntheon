@@ -68,6 +68,29 @@ private slots:
         QCOMPARE(m.selectedIds(), QStringList{ram});
     }
 
+    // AI inference and Battery are placeholders ("Coming later" on the Test page). A released build can't pick
+    // them; this build has the developer hooks, so the tests and the CI smoke run still can.
+    void placeholdersAreFlaggedAndStillPickableWithDeveloperHooks()
+    {
+        SelectionModel m(m_registry);
+        const auto role = [&](const QString &id, int r) {
+            for (int i = 0; i < m.rowCount(); ++i)
+                if (m.data(m.index(i), SelectionModel::IdRole).toString() == id)
+                    return m.data(m.index(i), r).toBool();
+            return false;
+        };
+        QVERIFY(role(QStringLiteral("ai"), SelectionModel::ComingLaterRole));
+        QVERIFY(role(battery, SelectionModel::ComingLaterRole));
+        QVERIFY(!role(cpu, SelectionModel::ComingLaterRole));
+#ifdef SYNTHEON_DEV_HOOKS
+        QVERIFY(!role(QStringLiteral("ai"), SelectionModel::LockedRole));
+        QVERIFY(m.setSelected(QStringLiteral("ai"), true));
+#else
+        QVERIFY(role(QStringLiteral("ai"), SelectionModel::LockedRole));
+        QVERIFY(!m.setSelected(QStringLiteral("ai"), true));
+#endif
+    }
+
     void selectAllSkipsRunsAloneAndUnavailable()
     {
         SelectionModel m(m_registry);

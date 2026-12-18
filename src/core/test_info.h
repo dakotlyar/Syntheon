@@ -32,6 +32,9 @@ struct TestInfo {
     Exclusivity exclusivity = Exclusivity::Shared;
     RecoveryMode recovery = RecoveryMode::None;
     bool countsTowardOverall = true;
+    // A placeholder with made-up numbers (AI inference, Battery) until its phase lands: the Test page says
+    // "Coming later" and a released build can't pick it. Developer builds, tests and the CI smoke run can.
+    bool comingLater = false;
     QList<SubTestInfo> subTests;
     QList<PrivOp> privilegedOps;  // declared up front for availability + review
 };

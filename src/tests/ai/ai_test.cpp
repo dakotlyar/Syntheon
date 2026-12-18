@@ -30,6 +30,7 @@ StubSpec makeSpec()
     i.name = QStringLiteral("AI inference");
     i.summary = QStringLiteral("LLM, vision, image generation, speech");
     i.colorToken = QStringLiteral("t-ai");
+    i.comingLater = true;
     i.subTests = {{QStringLiteral("llm"), QStringLiteral("LLM text generation"), true, true},
                   {QStringLiteral("vision"), QStringLiteral("Image classification / detection"), true, true},
                   {QStringLiteral("imagegen"), QStringLiteral("Image generation"), true, true},

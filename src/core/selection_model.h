@@ -17,7 +17,10 @@ class Registry;
 //    clears it;
 //  - Select all skips RunsAlone and Unavailable tests;
 //  - an Unavailable test can't be ticked (and is unticked if it becomes
-//    unavailable).
+//    unavailable);
+//  - a Coming-later placeholder can't be ticked in a released build (no developer
+//    hooks), and Select all skips it there. Developer builds, the unit tests and
+//    the CI smoke run can still pick it.
 // The orchestrator re-checks the rule on the plan as defence in depth.
 class SelectionModel : public QAbstractListModel
 {
@@ -35,6 +38,8 @@ public:
         AvailableRole,  // false = Unavailable (N/A)
         UnavailableReasonRole,
         RunsAloneRole,
+        ComingLaterRole,  // a placeholder test (AI, Battery) until its phase
+        LockedRole,       // ComingLater and this is a released build: can't be picked
     };
     Q_ENUM(Role)
 
@@ -70,7 +75,9 @@ private:
 
     int rowOf(const QString &id) const;
     bool runsAlone(const Row &r) const { return r.info.exclusivity == Exclusivity::RunsAlone; }
-    bool selectable(const Row &r) const { return r.availability.state != Availability::State::Unavailable; }
+    bool available(const Row &r) const { return r.availability.state != Availability::State::Unavailable; }
+    static bool locked(const Row &r);
+    bool selectable(const Row &r) const { return available(r) && !locked(r); }
     // Applies `wanted` (one bool per row); emits change signals only if something changed.
     void apply(const QVector<bool> &wanted);
 

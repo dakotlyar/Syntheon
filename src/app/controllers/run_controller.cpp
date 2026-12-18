@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/run_controller.h"
+#include "sysinfo/hardware_text.h"
 
 #include "app/controllers/app_controller.h"
 #include "app/controllers/storage_controller.h"
@@ -117,6 +118,8 @@ RunController::RunController(SettingsStore &settings, Storage &storage, StorageC
 
     // The snapshot (and the power state) arrives after startup: probe again.
     connect(&m_app, &AppController::systemInfoChanged, this, [this] {
+        ++m_hardwareRevision;
+        emit hardwareChanged();
         if (m_app.systemInfoReady() && !m_smoke)
             refreshProbes();
     });
@@ -633,6 +636,8 @@ void RunController::onProbeResult(const QString &id, const Availability &availab
         st.model = std::make_unique<OptionsModel>(schema, &st.values);
         st.model->setSchema(schema);  // fills in the defaults
         connect(st.model.get(), &OptionsModel::valueEdited, this, [this] {
+            ++m_hardwareRevision;
+            emit hardwareChanged();
             emit estimateChanged();
             emit startabilityChanged();
             updatePreconditions();
@@ -641,6 +646,8 @@ void RunController::onProbeResult(const QString &id, const Availability &availab
         st.model->setSchema(schema);
     }
     m_selection.setAvailability(id, availability);
+    ++m_hardwareRevision;
+    emit hardwareChanged();
     emit estimateChanged();
     emit startabilityChanged();
     if (id == m_activeTab)
@@ -798,6 +805,25 @@ QString RunController::estimateOf(const QString &testId)
         return {};
     const qint64 secs = t->estimate(valuesFor(testId)).count();
     return tr("~%1").arg(sbdetail::durationText(secs));
+}
+
+QString RunController::hardwareOf(const QString &testId) const
+{
+    const TestState *st = stateOf(testId);
+    QString pick;
+    if (st && st->model) {
+        const OptionSchema schema = st->model->schema();
+        const OptionValues values = schema.withDefaults(st->values);
+        if (testId == QLatin1String("storage")) {
+            pick = values.value(QStringLiteral("drive")).toString();
+        } else if (testId == QLatin1String("gpu")) {
+            const QString value = values.value(QStringLiteral("gpu")).toString();
+            if (const OptionDef *def = schema.find(QStringLiteral("gpu")))
+                if (const OptionItem *item = def->item(value))
+                    pick = item->label;
+        }
+    }
+    return hardwareText(testId, m_app.systemInfo().toJson(), pick);
 }
 
 QString RunController::runButtonText() const

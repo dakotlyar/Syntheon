@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/app_controller.h"
+#include "sysinfo/hardware_text.h"
 
 #include "core/units.h"
 
@@ -111,6 +112,16 @@ void AppController::setSection(const QString &section)
 QString AppController::headerMachine() const
 {
     return m_infoReady ? m_info.machineLabel() : QString();
+}
+
+QString AppController::machineTitle() const
+{
+    return m_infoReady ? sb::machineTitle(m_info.toJson()) : QString();
+}
+
+QString AppController::machineSubtitle() const
+{
+    return m_infoReady ? sb::machineSubtitle(m_info.toJson()) : QString();
 }
 
 QString AppController::headerDetail() const

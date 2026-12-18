@@ -5,6 +5,16 @@
 
 namespace sb {
 
+bool SelectionModel::locked(const Row &r)
+{
+#ifdef SYNTHEON_DEV_HOOKS
+    (void)r;
+    return false;
+#else
+    return r.info.comingLater;
+#endif
+}
+
 SelectionModel::SelectionModel(const Registry &registry, QObject *parent) : QAbstractListModel(parent)
 {
     for (const auto &t : registry.tests())
@@ -34,9 +44,13 @@ QVariant SelectionModel::data(const QModelIndex &index, int role) const
     case SelectedRole:
         return r.selected;
     case AvailableRole:
-        return selectable(r);
+        return available(r);
     case UnavailableReasonRole:
-        return selectable(r) ? QString() : r.availability.reason;
+        return available(r) ? QString() : r.availability.reason;
+    case ComingLaterRole:
+        return r.info.comingLater;
+    case LockedRole:
+        return locked(r);
     case RunsAloneRole:
         return runsAlone(r);
     default:
@@ -55,6 +69,8 @@ QHash<int, QByteArray> SelectionModel::roleNames() const
         {AvailableRole, "available"},
         {UnavailableReasonRole, "unavailableReason"},
         {RunsAloneRole, "runsAlone"},
+        {ComingLaterRole, "comingLater"},
+        {LockedRole, "locked"},
     };
 }
 

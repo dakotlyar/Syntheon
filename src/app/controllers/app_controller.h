@@ -46,6 +46,9 @@ class AppController : public QObject
     Q_PROPERTY(QStringList batteryLines READ batteryLines NOTIFY powerChanged)
     Q_PROPERTY(QString section READ section WRITE setSection NOTIFY sectionChanged)
     Q_PROPERTY(QString headerMachine READ headerMachine NOTIFY systemInfoChanged)
+    // The Test page's heading and the line under it ("Core Ultra 7 268V", "Intel Arc 140V · 32 GB · Windows 11").
+    Q_PROPERTY(QString machineTitle READ machineTitle NOTIFY systemInfoChanged)
+    Q_PROPERTY(QString machineSubtitle READ machineSubtitle NOTIFY systemInfoChanged)
     Q_PROPERTY(QString headerDetail READ headerDetail NOTIFY powerChanged)
     Q_PROPERTY(QString powerText READ powerText NOTIFY powerChanged)
     Q_PROPERTY(bool emulated READ emulated NOTIFY systemInfoChanged)
@@ -114,6 +117,8 @@ public:
     QString section() const { return m_section; }
     void setSection(const QString &section);
     QString headerMachine() const;
+    QString machineTitle() const;
+    QString machineSubtitle() const;
     QString headerDetail() const;  // "Windows 11 x64 · on AC power"
     QString powerText() const;     // "On AC power", for the top bar
     bool emulated() const { return m_info.emulated; }
