@@ -42,7 +42,7 @@ constexpr int kExitStdin = 3;
 
 void emit(const Object &o)
 {
-    win::writeStdout(encodeLine(o));
+    win::writeStdout(frameLine(encodeLine(o)));
 }
 
 void emitError(const std::string &message, bool notAvailable)

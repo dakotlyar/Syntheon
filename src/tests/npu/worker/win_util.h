@@ -44,7 +44,8 @@ void allowDllFolder(const std::wstring &folder);
 // Reads a whole file of at most `maxBytes`.
 bool readFile(const std::wstring &path, std::vector<std::uint8_t> *out, std::size_t maxBytes, std::string *error);
 
-// One whole line to the real stdout in a single write, so a line from this program is never cut by another thread's.
+// The text to the real stdout in a single write, so what this program writes is never cut by another thread's. The caller frames a
+// protocol line with frameLine() (protocol.h): a newline before it as well as after.
 void writeStdout(const std::string &line);
 
 } // namespace sb::npu::worker::win

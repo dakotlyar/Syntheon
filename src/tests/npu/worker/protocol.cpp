@@ -352,6 +352,11 @@ std::string encodeJson(const Object &object)
     return out;
 }
 
+std::string frameLine(const std::string &line)
+{
+    return "\n" + line + "\n";
+}
+
 std::string encodeLine(const Object &object)
 {
     return std::string(kLinePrefix) + encodeJson(object);

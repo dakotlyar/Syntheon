@@ -40,6 +40,11 @@ struct Value {
 
 using Object = std::map<std::string, Value>;
 
+// What the worker writes for a protocol line: a newline, the line, a newline. The first one ends whatever the NPU driver or a
+// runtime wrote without finishing its own line, so a protocol line always starts at the beginning of a line (the parent reads an
+// empty line as noise). One write of this whole string is one atomic line.
+std::string frameLine(const std::string &line);
+
 // "SYNNPU1 {...}" with no newline. Numbers that aren't finite are written as null.
 std::string encodeLine(const Object &object);
 // The JSON alone.

@@ -137,11 +137,9 @@ bool readFile(const std::wstring &path, std::vector<std::uint8_t> *out, std::siz
     return true;
 }
 
-void writeStdout(const std::string &line)
+void writeStdout(const std::string &text)
 {
     static HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    std::string text = line;
-    text += '\n';
     std::size_t done = 0;
     while (done < text.size()) {
         DWORD wrote = 0;
