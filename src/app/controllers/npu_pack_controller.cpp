@@ -572,7 +572,7 @@ void NpuPackController::removeModels()
     // The engines run from copies of the models in the administrator-only tree (Phase 4d §14.3): this vendor's go too.
     if (m_vendor != NpuVendor::Null) {
         QString why;
-        if (!removeStaging(systemSecurityHost(), {}, vendorId(m_vendor), &why))
+        if (!removeStaging(m_machineRoot.isEmpty() ? systemSecurityHost() : securityHostForTest(), m_machineRoot, vendorId(m_vendor), &why))
             m_message = QStringLiteral("The models were removed, but the copies Syntheon keeps for the NPU weren't. %1").arg(why);
     }
     refresh();

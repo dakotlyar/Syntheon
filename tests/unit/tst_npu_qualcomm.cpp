@@ -2,6 +2,7 @@
 // The Qualcomm NPU engine's pure parts (Phase 4d §5, §13.2): the worker's line protocol with noise mixed in, the decode rate
 // and the LLM window's rules, the known-answer rules with fixed outputs, the compile cache's key, folder and pruning. Nothing
 // here needs an NPU or the worker: the worker's real runs are the laptops'.
+#include "dir_link.h"
 #include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/npu/engine/qualcomm_engine.h"
 #include "tests/npu/worker/cache_rules.h"
@@ -549,7 +550,8 @@ private slots:
         QTemporaryDir elsewhere;
         QVERIFY(writeFile(elsewhere.filePath(QStringLiteral("real.onnx")), "onnx bytes"));   // the right bytes, behind a link
         QVERIFY(QFile::remove(s.model.path));
-        QVERIFY(QFile::link(elsewhere.filePath(QStringLiteral("real.onnx")), s.model.path));
+        if (!sb::testing::makeFileLink(elsewhere.filePath(QStringLiteral("real.onnx")), s.model.path))
+            QSKIP("this platform won't make a file link here");
         const StagedModel st = stageQualcommModel(nullptr, root.path(), s.model);
         QVERIFY(!st.ok);
         QVERIFY2(st.error.contains(QLatin1String("link")), qPrintable(st.error));
@@ -567,14 +569,17 @@ private slots:
         QVERIFY(writeFile(st.model.dir + QStringLiteral("/m.data"), "WEIGHTS"));
         st = stageQualcommModel(nullptr, root.path(), s.model);
         QVERIFY2(st.ok, qPrintable(st.error));
-        QFile f(st.model.dir + QStringLiteral("/m.data"));
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(f.readAll(), QByteArray("weights"));
+        {
+            QFile f(st.model.dir + QStringLiteral("/m.data"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(f.readAll(), QByteArray("weights"));
+        }   // closed: Windows can't delete a file somebody holds open
         // A link put where a copy goes is removed as a link; what it points to is left alone.
         QTemporaryDir elsewhere;
         QVERIFY(writeFile(elsewhere.filePath(QStringLiteral("victim")), "precious"));
         QVERIFY(QFile::remove(st.model.dir + QStringLiteral("/m.data")));
-        QVERIFY(QFile::link(elsewhere.filePath(QStringLiteral("victim")), st.model.dir + QStringLiteral("/m.data")));
+        if (!sb::testing::makeFileLink(elsewhere.filePath(QStringLiteral("victim")), st.model.dir + QStringLiteral("/m.data")))
+            QSKIP("this platform won't make a file link here");
         st = stageQualcommModel(nullptr, root.path(), s.model);
         QVERIFY2(st.ok, qPrintable(st.error));
         QVERIFY(!QFileInfo(st.model.dir + QStringLiteral("/m.data")).isSymLink());
@@ -620,7 +625,8 @@ private slots:
         QVERIFY(QDir().mkpath(qualcommStageRoot(root.path()) + QStringLiteral("/m6-0123456789abcdef")));
         QVERIFY(writeFile(qualcommStageRoot(root.path()) + QStringLiteral("/loose.bin"), "x"));
         QTemporaryDir outside;
-        QVERIFY(QFile::link(outside.path(), qualcommStageRoot(root.path()) + QStringLiteral("/linked")));
+        if (!sb::testing::makeDirLink(outside.path(), qualcommStageRoot(root.path()) + QStringLiteral("/linked")))
+            QSKIP("this platform won't make a directory link here");
         QCOMPARE(pruneQualcommStaging(root.path(), {keep}), 3);
         QVERIFY(QFileInfo::exists(keep + QStringLiteral("/m.onnx")));
         QVERIFY(QFileInfo::exists(outside.path()));
@@ -636,10 +642,12 @@ private slots:
             const QString victim = elsewhere.filePath(QStringLiteral("models/keep/precious.bin"));
             QVERIFY(writeFile(victim, "mine"));
             if (QLatin1String(which) == QLatin1String("base")) {
-                QVERIFY(QFile::link(elsewhere.path(), syntheonBase(root.path())));
+                if (!sb::testing::makeDirLink(elsewhere.path(), syntheonBase(root.path())))
+                    QSKIP("this platform won't make a directory link here");
             } else {
                 QVERIFY(QDir().mkpath(syntheonBase(root.path())));
-                QVERIFY(QFile::link(elsewhere.path(), machineNpuCacheRoot(root.path())));
+                if (!sb::testing::makeDirLink(elsewhere.path(), machineNpuCacheRoot(root.path())))
+                    QSKIP("this platform won't make a directory link here");
             }
             QString why;
             QVERIFY2(!removeQualcommStaging(nullptr, root.path(), &why), which);
@@ -747,7 +755,8 @@ private slots:
         QTemporaryDir root;
         QTemporaryDir elsewhere;
         QVERIFY(QDir().mkpath(root.filePath(QStringLiteral("Syntheon"))));
-        QVERIFY(QFile::link(elsewhere.path(), root.filePath(QStringLiteral("Syntheon/npu-cache"))));
+        if (!sb::testing::makeDirLink(elsewhere.path(), root.filePath(QStringLiteral("Syntheon/npu-cache"))))
+            QSKIP("this platform won't make a directory link here");
         QString why;
         QVERIFY(!prepareQualcommCacheFolder(nullptr, root.path(), &why));
         QVERIFY(why.contains(QLatin1String("link")));
@@ -766,7 +775,8 @@ private slots:
         QVERIFY(writeFile(dir + QStringLiteral("/folder/inner.onnx"), "x"));
         QTemporaryDir outside;
         QVERIFY(writeFile(outside.filePath(QStringLiteral("target.onnx")), "precious"));
-        QVERIFY(QFile::link(outside.filePath(QStringLiteral("target.onnx")), dir + QStringLiteral("/linked.onnx")));
+        if (!sb::testing::makeFileLink(outside.filePath(QStringLiteral("target.onnx")), dir + QStringLiteral("/linked.onnx")))
+            QSKIP("this platform won't make a file link here");
 
         QCOMPARE(pruneQualcommCache(root.path(), {QStringLiteral("keep1"), QStringLiteral("keep2")}), 5);
         QVERIFY(QFileInfo::exists(dir + QStringLiteral("/keep1.onnx")));

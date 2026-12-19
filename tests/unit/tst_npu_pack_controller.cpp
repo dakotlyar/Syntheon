@@ -592,17 +592,20 @@ private slots:
     void removeAlsoClearsTheVendorsCopies()
     {
         startRuntime();
-        const QString copies = sb::npu::qualcommStageRoot() + QStringLiteral("/resnet50-w8a8-0123456789abcdef");
-        const QString intelCopies = sb::npu::stagingRoot(QStringLiteral("intel")) + QStringLiteral("/resnet50-int8-0123456789abcdef");
+        // The per-machine folders are a temporary one here, with no permission model: the real ones are the administrators' (and on Windows
+        // Remove rightly refuses to delete in a folder this test made without the protected permissions).
+        QTemporaryDir machine;
+        QVERIFY(machine.isValid());
+        pack().setMachineRootForTest(machine.path());
+        const QString copies = sb::npu::stagingRoot(QStringLiteral("qualcomm"), machine.path()) + QStringLiteral("/resnet50-w8a8-0123456789abcdef");
+        const QString intelCopies = sb::npu::stagingRoot(QStringLiteral("intel"), machine.path()) + QStringLiteral("/resnet50-int8-0123456789abcdef");
         QVERIFY(QDir().mkpath(intelCopies));
-        const auto restoreIntel = qScopeGuard([&] { QDir(sb::npu::stagingRoot(QStringLiteral("intel"))).removeRecursively(); });
         const auto makeCopy = [&] {
             QVERIFY(QDir().mkpath(copies));
             QFile f(copies + QStringLiteral("/resnet50.onnx"));
             QVERIFY(f.open(QIODevice::WriteOnly));
             f.write("copy");
         };
-        const auto restore = qScopeGuard([&] { QDir(sb::npu::qualcommStageRoot()).removeRecursively(); });
         makeCopy();
         pack().setPackForTest(m_fx.pack, sb::npu::NpuVendor::Intel);
         pack().removeModels();

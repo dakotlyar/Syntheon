@@ -135,6 +135,9 @@ public:
 
     // Tests: a fixture pack instead of the vendor's embedded one, and a progress gate.
     void setPackForTest(std::optional<sb::npu::Pack> pack, sb::npu::NpuVendor vendor);
+    // Tests: the per-machine folders (where the copies of the models are kept) are under `root`, with the test permission host instead of
+    // the system's. "" = the real ones.
+    void setMachineRootForTest(const QString &root) { m_machineRoot = root; }
     void setProgressIntervalMs(int ms) { m_progressMs = ms; }
     // Waits for the worker (tests).
     void waitForIdle();
@@ -186,6 +189,7 @@ private:
     bool m_dataLocked = false;
     int m_forcedMissing = -1;   // tests and pictures
     bool m_packForTest = false;
+    QString m_machineRoot;
 
     QString m_phase = QStringLiteral("idle");
     bool m_running = false;

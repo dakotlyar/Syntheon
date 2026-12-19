@@ -143,7 +143,8 @@ class TestNpuQualcommEngine : public QObject
         QFile f(m_log);
         if (!f.open(QIODevice::ReadOnly))
             return {};
-        return QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        // The worker writes the log in text mode, so on Windows a line ends "\r\n".
+        return QString::fromUtf8(f.readAll()).remove(QLatin1Char('\r')).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     }
 
 private slots:
