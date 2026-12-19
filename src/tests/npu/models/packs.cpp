@@ -17,11 +17,11 @@ const PackPin kPins[] = {
     {NpuVendor::Intel, QStringLiteral("intel-2"),
      QStringLiteral("49c667e586648da8e80f161e9173c4494f27452eb607221834a951a50e8bf6dd"),
      QStringLiteral(":/syntheon/npu-packs/intel-2.json")},
-    // Qualcomm's pack (built by tools/npu-pack/qualcomm, not published). Its pin is a PLACEHOLDER until the Qualcomm gate (Phase 4d
-    // §7.1): loadPack() refuses a placeholder, so nothing offers, downloads or runs this pack, and the test is N/A "model pack
-    // not downloaded". The manifest is the one the tool wrote; the gate's sign-off replaces the zeros with its SHA-256 in a
-    // one-line commit (constitution article 4).
-    {NpuVendor::Qualcomm, QStringLiteral("qualcomm-1"), kPlaceholderPin, QStringLiteral(":/syntheon/npu-packs/qualcomm-1.json")},
+    // Qualcomm's pack, published as the immutable release qualcomm-1 in syntheon-packs. The pin is the SHA-256 of its manifest
+    // (the embedded copy is byte-identical to the published one). A placeholder pin (all zeros) still fails closed in loadPack().
+    {NpuVendor::Qualcomm, QStringLiteral("qualcomm-1"),
+     QStringLiteral("13971567515454612eee678ae1444ffad8313382f6682037fb720efd2023e721"),
+     QStringLiteral(":/syntheon/npu-packs/qualcomm-1.json")},
 };
 
 const auto kDefaultBase = QStringLiteral("https://github.com/dakotlyar/syntheon-packs/releases/download");

@@ -120,21 +120,29 @@ private slots:
         QVERIFY(!packFor(NpuVendor::Null));
     }
 
-    // --- Qualcomm's pack (qualcomm-1): built, not released. Its pin is a placeholder that fails closed. -------
+    // --- Qualcomm's pack (qualcomm-1): published, pinned by its manifest's SHA-256. -------
 
-    void qualcommPinIsAPlaceholderAndFailsClosed()
+    void qualcommPinIsTheReleasedManifestAndLoads()
     {
         const PackPin *pin = packFor(NpuVendor::Qualcomm);
         QVERIFY(pin);
         QCOMPARE(pin->tag, QStringLiteral("qualcomm-1"));
-        QVERIFY(isPlaceholderPin(*pin));
-        QCOMPARE(pin->manifestSha256, QString(64, QLatin1Char('0')));
+        QVERIFY(!isPlaceholderPin(*pin));
+        QCOMPARE(pin->manifestSha256, QStringLiteral("13971567515454612eee678ae1444ffad8313382f6682037fb720efd2023e721"));
         QString error;
-        QVERIFY(!loadPack(*pin, &error));
-        QVERIFY2(error.contains(QLatin1String("isn't released yet")), qPrintable(error));
-        // The Intel pin is not a placeholder.
+        QVERIFY2(loadPack(*pin, &error), qPrintable(error));   // the embedded manifest hashes to the pin
         QVERIFY(!isPlaceholderPin(*packFor(NpuVendor::Intel)));
         QVERIFY(currentPackTags().contains(QStringLiteral("qualcomm-1")));
+    }
+
+    void anAllZeroPinStillFailsClosed()
+    {
+        PackPin zero = *packFor(NpuVendor::Qualcomm);
+        zero.manifestSha256 = QString(64, QLatin1Char('0'));
+        QVERIFY(isPlaceholderPin(zero));
+        QString error;
+        QVERIFY(!loadPack(zero, &error));
+        QVERIFY2(error.contains(QLatin1String("isn't released yet")), qPrintable(error));
     }
 
     void qualcommManifestIsWellFormedAndItsPathsPassTheStrictRule()
