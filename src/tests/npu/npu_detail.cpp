@@ -202,7 +202,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
         QString line = QStringLiteral("Run at the NPU's top speed: %1")
                            .arg(request.endsWith(QLatin1String(":none")) ? QStringLiteral("nothing asked beyond the runtime's default") : request);
         if (const Metric *cpu = metric(r, "npu.host_cpu"); cpu && cpu->isNumeric())
-            line += QStringLiteral(" · average CPU use %1 cores").arg(std::get<double>(cpu->value), 0, 'f', 1);
+            line += QStringLiteral(" · average CPU use across the NPU test: %1 cores").arg(std::get<double>(cpu->value), 0, 'f', 1);
         d.blocks.append({{}, NoteBlock{line, Tone::Good}});
     }
 

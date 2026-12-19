@@ -278,13 +278,13 @@ private slots:
         const ScoreBreakdown b = t.score(r);   // (this fixture result carries no testVersion, so it takes formula v1)
         QVERIFY(b.total.has_value());
         QVERIFY(b.subScores.size() == 3);
-        // The request and its CPU cost are reported on every result (§15.6), and version 2 has no anchors yet: no score.
+        // The request and its CPU cost are reported on every result (§15.6), and a version 2 result is scored by formula v2.
         QVERIFY(r.metric(QStringLiteral("npu.perf_request")));
         QVERIFY(r.metric(QStringLiteral("npu.host_cpu")));
         QVERIFY(num(r, "npu.host_cpu") >= 0.0);
         TestResult v2 = r;
         v2.testVersion = 2;
-        QVERIFY(!t.score(v2).total.has_value());
+        QVERIFY(t.score(v2).total.has_value());
         QVERIFY(!ctx.wentBackwards());
         // Live: the three headline medians, each the stored one.
         QStringList sent;

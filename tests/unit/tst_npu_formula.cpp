@@ -259,17 +259,29 @@ private slots:
         QCOMPARE(bp.subScores.size(), 2);
     }
 
-    // --- formula v2 (Phase 4d §15.4): four anchors, none set yet ---
-    void v2WithThePlaceholderAnchorsFailsClosed()
+    // --- formula v2 (Phase 4d §15.4): the four approved anchors, then the maths with others ---
+    void v2ShippedAnchorsAreTheApprovedValues()
     {
-        TestResult r = withRates(1000, 500, 60);
-        const ScoreBreakdown b = sb::npu::formula_v2::score(r);
-        QVERIFY(!b.total);
-        QVERIFY(b.subScores.isEmpty());
-        QVERIFY2(sb::npu::formula_v2::scoreNote(r).contains(QLatin1String("isn't set yet")), qPrintable(sb::npu::formula_v2::scoreNote(r)));
-        // The shipped anchors really are all unset.
         const sb::npu::formula_v2::Anchors a = sb::npu::formula_v2::anchors();
-        QVERIFY(a.classify == 0 && a.detect == 0 && a.llmWindow == 0 && a.llmDecode == 0);
+        QCOMPARE(a.classify, 1350.65);
+        QCOMPARE(a.detect, 493.71);
+        QCOMPARE(a.llmWindow, 50.172);
+        QCOMPARE(a.llmDecode, 55.947);
+        // Window basis: at the anchors, 1000 everywhere; classify at twice its anchor is 2000 and the total 1000 x 2^(1/3).
+        TestResult w = withRates(1350.65, 493.71, 50.172);
+        QCOMPARE(*sb::npu::formula_v2::score(w).total, 1000.0);
+        QVERIFY(sb::npu::formula_v2::scoreNote(w).isEmpty());
+        TestResult w2 = withRates(2701.3, 493.71, 50.172);
+        const ScoreBreakdown b2 = sb::npu::formula_v2::score(w2);
+        QCOMPARE(b2.subScores.value(QStringLiteral("classify")), 2000.0);
+        QCOMPARE(b2.subScores.value(QStringLiteral("llm")), 1000.0);
+        QCOMPARE(*b2.total, 1260.0);
+        // Decode basis: the LLM is scored against the decode anchor (55.947 tok/s is 1000; the window anchor would say 1115).
+        TestResult d = withRates(1350.65, 493.71, 55.947);
+        setBasis(d, QStringLiteral("decode"));
+        const ScoreBreakdown bd = sb::npu::formula_v2::score(d);
+        QCOMPARE(bd.subScores.value(QStringLiteral("llm")), 1000.0);
+        QCOMPARE(*bd.total, 1000.0);
     }
 
     void v2WithTestAnchorsScoresAThousandAtThem()

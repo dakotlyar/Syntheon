@@ -7,12 +7,12 @@ namespace sb::npu::formula_v2 {
 
 namespace {
 
-// NOT SET: 0 for all four. The project owner approves the values (constitution article 4) from the combined anchor session of
-// §15.4; the one-line commit that sets them carries the date, the run count and the CVs in this comment.
-constexpr double kClassifyAnchor = 0.0;    // img/s
-constexpr double kDetectAnchor = 0.0;      // img/s
-constexpr double kLlmWindowAnchor = 0.0;   // tok/s, prompt processing included
-constexpr double kLlmDecodeAnchor = 0.0;   // tok/s, decode only
+// Approved by the project owner (constitution article 4), measured 2026-12-19 on the anchor laptop in the testVersion 2 session.
+// Same units as formula_v1: img/s for the two image workloads, tok/s for the LLM. Never change one without bumping formulaVersion.
+constexpr double kClassifyAnchor = 1350.65;   // img/s
+constexpr double kDetectAnchor = 493.71;      // img/s
+constexpr double kLlmWindowAnchor = 50.172;   // tok/s, prompt processing included
+constexpr double kLlmDecodeAnchor = 55.947;   // tok/s, decode only
 
 constexpr double kScale = 1000.0;
 
