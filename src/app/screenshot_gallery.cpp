@@ -61,14 +61,6 @@ void ScreenshotTour::gallery()
     // The NPU model pack: the real Intel one (what the Download dialog sizes), its state forced for the pictures.
     NpuPackController &npu = run.npuPack();
     npu.setPackForTest(npu::loadPack(*npu::packFor(npu::NpuVendor::Intel), nullptr), npu::NpuVendor::Intel);
-    const auto npuPicks = [&run] {
-        run.clearSelection();
-        for (const char *id : {"cpu", "ram", "npu"}) run.toggle(QLatin1String(id));
-    };
-    const auto npuOver = [&run, &npu] {
-        npu.clearStateForTest();
-        run.clearSelection();
-    };
     // The NPU runtime setup (Phase 4d §4): made-up runtime pins, the controller put in each state with no installer.
     NpuSetupController &setup = m_runtime.npuSetup();
     static const QVector<npu::RuntimePin> samplePins = NpuSetupController::samplePinsForTest();
@@ -83,6 +75,17 @@ void ScreenshotTour::gallery()
         b.vcMissing = [](const QString &arch) { return arch == QLatin1String("arm64"); };
         setup.setBackendForTest(b);
     }
+    // The model scenes show a PC whose runtime is installed (the machine this runs on may not have it).
+    const auto npuPicks = [&run, &setup] {
+        setup.setScenarioForTest(QStringLiteral("ready"), npu::NpuVendor::Intel, 412);
+        run.clearSelection();
+        for (const char *id : {"cpu", "ram", "npu"}) run.toggle(QLatin1String(id));
+    };
+    const auto npuOver = [&run, &npu, &setup] {
+        setup.clearScenarioForTest();
+        npu.clearStateForTest();
+        run.clearSelection();
+    };
     const auto setupOn = [&setup](const char *scenario, npu::NpuVendor vendor = npu::NpuVendor::Intel, double doneMb = 412) {
         return [&setup, scenario, vendor, doneMb] { setup.setScenarioForTest(QLatin1String(scenario), vendor, doneMb); };
     };
@@ -189,15 +192,17 @@ void ScreenshotTour::gallery()
              npuPicks();
              npu.failForTest(npu::FetchError::Certificate, QStringLiteral("SslHandshakeFailedError · github.com"));
          }, [=, &npu] { npu.answerCancel(); npuOver(); }, 700},
-        {QStringLiteral("settings-npu"), [=, &app, &npu] {
+        {QStringLiteral("settings-npu"), [=, &app, &npu, &setup] {
              npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             setup.setScenarioForTest(QStringLiteral("ready"), npu::NpuVendor::Intel, 412);
              app.setSection(QStringLiteral("settings"));
-         }, [=, &npu] { npu.clearStateForTest(); }, 500},
-        {QStringLiteral("settings-npu-locked"), [=, &app, &npu] {
+         }, [=, &npu] { npuOver(); }, 500},
+        {QStringLiteral("settings-npu-locked"), [=, &app, &npu, &setup] {
              npu.setStateForTest(QStringLiteral("idle"), 0, 0);
              npu.setRunning(true);
+             setup.setScenarioForTest(QStringLiteral("ready"), npu::NpuVendor::Intel, 412);
              app.setSection(QStringLiteral("settings"));
-         }, [=, &npu] { npu.setRunning(false); npu.clearStateForTest(); }, 500},
+         }, [=, &npu] { npu.setRunning(false); npuOver(); }, 500},
         // --- the NPU runtime setup (Phase 4d batch 4) ---
         {QStringLiteral("setup-notice"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("missing")(); },
          setupOver, 700},
@@ -317,6 +322,16 @@ void ScreenshotTour::gallery()
              m_runtime.compare().setRuns({m_seeded.value(QStringLiteral("full")), m_seeded.value(QStringLiteral("partial")), m_seeded.value(QStringLiteral("prev"))});
              m_runtime.app().setSection(QStringLiteral("compare"));
          }, none},
+        // The NPU result page of test version 2 (Phase 4d §15): the request for the top speed and the CPU use; Qualcomm's LLM
+        // rate says "decode only". Seeded here, after History and Compare, so they keep their five runs.
+        {QStringLiteral("results-npu-intel"), [=, this] {
+             m_seeded[QStringLiteral("npu-intel")] = seedPageRun(QStringLiteral("full"), 0, false, false, 1.0, QStringLiteral("intel"));
+             openRun("npu-intel", "npu")();
+         }, leaveResults, 600},
+        {QStringLiteral("results-npu-qualcomm"), [=, this] {
+             m_seeded[QStringLiteral("npu-qualcomm")] = seedPageRun(QStringLiteral("full"), 0, false, false, 1.0, QStringLiteral("qualcomm"));
+             openRun("npu-qualcomm", "npu")();
+         }, leaveResults, 600},
         {QStringLiteral("system"), section("system"), none},
         {QStringLiteral("settings"), section("settings"), none},
         {QStringLiteral("dialog-administrator-approval"), [=, &app] { app.setSection(QStringLiteral("run")); dialog("authwaiting")(); }, closeDialog, 600},

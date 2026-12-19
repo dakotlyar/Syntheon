@@ -49,7 +49,8 @@ private:
     void galleryShoot();
     void askBusy(const QString &state);
     QString seedBusyRun();
-    QString seedPageRun(const QString &kind, int ageMinutes = 0, bool withEarlier = true, bool oldScoring = false, double scale = 1.0);
+    QString seedPageRun(const QString &kind, int ageMinutes = 0, bool withEarlier = true, bool oldScoring = false, double scale = 1.0,
+                         const QString &npuVendor = {});
 
     QQuickWindow *m_window;
     AppRuntime &m_runtime;

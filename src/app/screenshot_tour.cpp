@@ -12,6 +12,8 @@
 #include <QPointF>
 #include <QDir>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -294,7 +296,10 @@ QString ScreenshotTour::seedBusyRun()
     return r.uuid.toString(QUuid::WithoutBraces);
 }
 
-QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring, double scale)
+// npuVendor ("intel" or "qualcomm") fills the NPU result the way a testVersion 2 run does: the device, the models, the
+// request for the top speed and the CPU use, and for Qualcomm the decode-only LLM rate.
+QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring, double scale,
+                                    const QString &npuVendor)
 {
     RunRepository repo(m_runtime.storage().connection());
     const SystemSnapshot snapshot = m_runtime.app().systemInfo().toSnapshot();
@@ -340,6 +345,10 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
         r.finishedAt = r.startedAt.addSecs(22 * 60);
         r.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
         r.system = snapshot;
+        if (npuVendor == QLatin1StringView("qualcomm")) {  // the page names the NPU the run's PC had
+            r.system.data.insert(QStringLiteral("npus"), QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("Example Hexagon NPU")},
+                                                                                  {QStringLiteral("vendor"), QStringLiteral("Qualcomm")}}});
+        }
         const auto test = [&](const char *id, double score, std::initializer_list<std::pair<const char *, double>> subs) {
             TestResult t;
             t.testId = QLatin1String(id);
@@ -383,6 +392,27 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
         num(npu, "classify.imgs", 1450, "img/s", true);
         num(npu, "detect.imgs", 826, "img/s", true);
         num(npu, "llm.tps", 50.4, "tok/s", true);
+        if (!npuVendor.isEmpty()) {
+            const bool qc = npuVendor == QLatin1StringView("qualcomm");
+            const auto str = [&npu](const char *key, const QString &v) {
+                npu.metrics.append({QLatin1String(key), {}, QLatin1String(key), v, {}, Direction::Neutral, false});
+            };
+            str("device.vendor", qc ? QStringLiteral("Qualcomm") : QStringLiteral("Intel"));
+            str("device.name", qc ? QStringLiteral("Example Hexagon NPU") : QStringLiteral("Intel(R) AI Boost"));
+            str("device.driver", qc ? QStringLiteral("1.0.0.0 (example)") : QStringLiteral("32.0.100.0 (example)"));
+            str("device.runtime", qc ? QStringLiteral("Example QNN runtime 2.0") : QStringLiteral("OpenVINO 2026.0 (example)"));
+            str("engine.name", qc ? QStringLiteral("Qualcomm NPU engine") : QStringLiteral("OpenVINO NPU"));
+            str("model.classify", QStringLiteral("example-classifier · INT8"));
+            str("model.detect", QStringLiteral("example-detector · INT8"));
+            str("model.llm", QStringLiteral("example-llm · INT4"));
+            str("models.pack_version", QStringLiteral("example-1"));
+            str("npu.perf_request", qc ? QStringLiteral("qualcomm:v81-genie-vote") : QStringLiteral("intel:spin_poll"));
+            if (qc)
+                str("llm.rate_basis", QStringLiteral("decode"));
+            npu.metrics.append({QStringLiteral("npu.host_cpu"), {}, QStringLiteral("CPU use (average)"), qc ? 0.4 : 1.1, QStringLiteral("cores"),
+                                Direction::Neutral, false});
+            npu.testVersion = 2;
+        }
         r.tests = {cpu, ram, storage, gpu};
         if (full)
             r.tests.append(npu);
