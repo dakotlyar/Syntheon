@@ -16,4 +16,5 @@ target_sources(syntheon_test_npu PRIVATE
     # only builds the real one on Windows on ARM64.
     qualcomm_engine.h qualcomm_engine.cpp
     qualcomm_cache.h qualcomm_cache.cpp
+    model_staging.h model_staging.cpp   # the admin-only copies of a model (shared by the vendors)
 )
