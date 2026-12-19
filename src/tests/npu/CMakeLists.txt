@@ -10,6 +10,7 @@ add_library(syntheon_test_npu STATIC
     ids.h ids.cpp
     # The score (§10; pure).
     formula_v1.h formula_v1.cpp
+    formula_v2.h formula_v2.cpp
 )
 # The downloader (task 6) uses QtNetwork; Qt6::Network is found up top (§1.2).
 target_link_libraries(syntheon_test_npu PUBLIC syntheon_core syntheon_test_common PRIVATE Qt6::Network)

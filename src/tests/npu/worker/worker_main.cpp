@@ -10,13 +10,14 @@
 //                      window  {workload, model, cache, check_dir, seconds}
 //                      stop    {}                 (ends the window that is running, at the next inference)
 //                      quit    {}
-//   worker -> parent   ready   {ort_version, provider_version, geniex_version, arch}
+//   worker -> parent   ready   {ort_version, provider_version, geniex_version, arch, perf_request}
 //                      result  {workload, units, seconds, valid, ttft_ms, cpu_cores, stopped}
 //                      error   {message, na}      (na: the NPU test can't run here at all)
 //
 // Exit codes: 0 after quit, 1 after an init error (error sent first), 2 for a protocol or usage error, 3 if stdin
 // closed. Anything else is a crash, and the parent reports its code.
 
+#include "tests/npu/worker/cache_rules.h"
 #include "tests/npu/worker/engine_types.h"
 #include "tests/npu/worker/geniex_engine.h"
 #include "tests/npu/worker/ort_engine.h"
@@ -135,6 +136,7 @@ private:
             *exitCode = kExitProtocol;
             return false;
         }
+        const PerfRequest perf = perfRequestForArch(arch);
         if (!m_ort.init(qnnDir, arch, &f)) {
             emitError(f.message, f.notAvailable);
             *exitCode = kExitInit;
@@ -149,12 +151,23 @@ private:
                 *exitCode = kExitProtocol;
                 return false;
             }
-            if (!m_genie.load(genieDir, &f) || !m_genie.create(llmModel, &f)) {
+            // GenieX is always loaded (so a PC without it is N/A at once). The step that asks the NPU for its top state
+            // (§15.3) is the per-architecture table's: v81 opens and closes a session now, in burst, before any image window;
+            // v73 and an unknown chip do nothing more than ORT's burst. A failed step is the NPU test being N/A, never a
+            // slower run.
+            if (!m_genie.load(genieDir, &f)) {
                 emitError(f.message, f.notAvailable);
                 *exitCode = kExitInit;
                 return false;
             }
-            m_genie.destroy();
+            if (perf.topStateStep) {
+                if (!m_genie.create(llmModel, &f)) {
+                    emitError("The NPU couldn't be asked for its top speed: " + f.message, f.notAvailable);
+                    *exitCode = kExitInit;
+                    return false;
+                }
+                m_genie.destroy();
+            }
             m_haveGenie = true;
         }
         Object ready;
@@ -163,6 +176,7 @@ private:
         ready["provider_version"] = Value::ofString(m_ort.providerVersion());
         ready["geniex_version"] = Value::ofString(m_genie.version());
         ready["arch"] = Value::ofNumber(arch);
+        ready["perf_request"] = Value::ofString(perf.id);
         emit(ready);
         m_ready = true;
         return true;

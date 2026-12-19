@@ -4,6 +4,7 @@
 // (2^(1/3)); a missing metric drops its group and the total; llm.ttft is
 // reported, not scored; a Partial keeps sub-scores and drops the total.
 #include "tests/npu/formula_v1.h"
+#include "tests/npu/formula_v2.h"
 
 #include <QTest>
 
@@ -256,6 +257,49 @@ private slots:
         QCOMPARE(bp.subScores.value(QStringLiteral("classify")), 1000.0);
         QCOMPARE(bp.subScores.value(QStringLiteral("llm")), 1000.0);
         QCOMPARE(bp.subScores.size(), 2);
+    }
+
+    // --- formula v2 (Phase 4d §15.4): four anchors, none set yet ---
+    void v2WithThePlaceholderAnchorsFailsClosed()
+    {
+        TestResult r = withRates(1000, 500, 60);
+        const ScoreBreakdown b = sb::npu::formula_v2::score(r);
+        QVERIFY(!b.total);
+        QVERIFY(b.subScores.isEmpty());
+        QVERIFY2(sb::npu::formula_v2::scoreNote(r).contains(QLatin1String("isn't set yet")), qPrintable(sb::npu::formula_v2::scoreNote(r)));
+        // The shipped anchors really are all unset.
+        const sb::npu::formula_v2::Anchors a = sb::npu::formula_v2::anchors();
+        QVERIFY(a.classify == 0 && a.detect == 0 && a.llmWindow == 0 && a.llmDecode == 0);
+    }
+
+    void v2WithTestAnchorsScoresAThousandAtThem()
+    {
+        const sb::npu::formula_v2::Anchors a{1000, 500, 60, 75};
+        TestResult w = withRates(1000, 500, 60);   // no llm.rate_basis = window
+        const ScoreBreakdown b = sb::npu::formula_v2::scoreWithAnchors(w, a);
+        QVERIFY(b.total);
+        QCOMPARE(*b.total, 1000.0);
+        QVERIFY(sb::npu::formula_v2::scoreNoteWithAnchors(w, a).isEmpty());
+        // A decode-basis result is scored against the decode anchor, not the window one.
+        TestResult d = withRates(1000, 500, 75);
+        setBasis(d, QStringLiteral("decode"));
+        QCOMPARE(*sb::npu::formula_v2::scoreWithAnchors(d, a).total, 1000.0);
+        // One anchor still unset: that group has no sub-score and there is no total.
+        const sb::npu::formula_v2::Anchors half{1000, 500, 60, 0};
+        const ScoreBreakdown bd = sb::npu::formula_v2::scoreWithAnchors(d, half);
+        QVERIFY(!bd.total);
+        QVERIFY(!bd.subScores.contains(QStringLiteral("llm")));
+        QVERIFY(bd.subScores.contains(QStringLiteral("classify")));
+        // An unknown basis is never guessed at.
+        TestResult u = withRates(1000, 500, 60);
+        setBasis(u, QStringLiteral("something"));
+        QVERIFY(!sb::npu::formula_v2::scoreWithAnchors(u, a).total);
+    }
+
+    void v1KeepsScoringVersionOneResults()
+    {
+        // The v1 anchors are untouched: a result at them is still 1000 through formula v1.
+        QCOMPARE(*score(atAnchors()).total, 1000.0);
     }
 };
 

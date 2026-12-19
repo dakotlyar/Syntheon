@@ -217,8 +217,8 @@ private slots:
         QCOMPARE(t.info().id, QStringLiteral("npu"));
         QCOMPARE(t.info().name, QStringLiteral("NPU"));
         QCOMPARE(t.info().colorToken, QStringLiteral("t-npu"));
-        QCOMPARE(t.info().testVersion, 1);
-        QCOMPARE(t.info().formulaVersion, 1);   // task-19 calibrated anchors (NPU anchor machine)
+        QCOMPARE(t.info().testVersion, 2);       // Phase 4d §15: every NPU is asked for its top speed first
+        QCOMPARE(t.info().formulaVersion, 2);
         QStringList subs;
         for (const SubTestInfo &s : t.info().subTests) {
             subs << s.id;
@@ -275,9 +275,16 @@ private slots:
         // score() gives a total against the task-19 calibrated anchors
         // (NPU anchor machine, formulaVersion 1) — the fixture's near-1.0 throughputs
         // land well below 1,000, so only presence is asserted.
-        const ScoreBreakdown b = t.score(r);
+        const ScoreBreakdown b = t.score(r);   // (this fixture result carries no testVersion, so it takes formula v1)
         QVERIFY(b.total.has_value());
         QVERIFY(b.subScores.size() == 3);
+        // The request and its CPU cost are reported on every result (§15.6), and version 2 has no anchors yet: no score.
+        QVERIFY(r.metric(QStringLiteral("npu.perf_request")));
+        QVERIFY(r.metric(QStringLiteral("npu.host_cpu")));
+        QVERIFY(num(r, "npu.host_cpu") >= 0.0);
+        TestResult v2 = r;
+        v2.testVersion = 2;
+        QVERIFY(!t.score(v2).total.has_value());
         QVERIFY(!ctx.wentBackwards());
         // Live: the three headline medians, each the stored one.
         QStringList sent;

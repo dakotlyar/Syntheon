@@ -158,6 +158,7 @@ int main(int argc, char **argv)
             r["ort_version"] = Value::ofString("1.30.0");
             r["provider_version"] = Value::ofString("2.9.0");
             r["arch"] = Value::ofNumber(getNumber(cmd, "arch"));
+            r["perf_request"] = Value::ofString(getNumber(cmd, "arch") == 81 ? "qualcomm:v81-genie-vote" : "qualcomm:v73-burst");
             emit(r);
             noise(1);
             continue;

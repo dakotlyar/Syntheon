@@ -45,4 +45,16 @@ int hexagonArchForSoc(const std::string &soc)
     return -1;
 }
 
+PerfRequest perfRequestForArch(int arch)
+{
+    switch (arch) {
+    case 81:
+        return {true, "qualcomm:v81-genie-vote"};
+    case 73:
+        return {false, "qualcomm:v73-burst"};
+    default:
+        return {false, "qualcomm:burst"};
+    }
+}
+
 } // namespace sb::npu::worker

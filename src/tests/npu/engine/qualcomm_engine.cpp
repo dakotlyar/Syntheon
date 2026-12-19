@@ -38,6 +38,7 @@ public:
     QString backendName() const override { return QStringLiteral("qualcomm-npu"); }
     QString runtimeVersion() const override { return m_version; }
     QString llmRateBasis() const override { return QStringLiteral("decode"); }
+    QString perfRequest() const override { return m_perfRequest; }
     QString notAvailableReason() const override { return m_notAvailable; }
     void setContext(const EngineContext &context) override { m_context = context; }
 
@@ -109,6 +110,7 @@ public:
             return cancelledNow() ? failStopped(error) : false;
         if (w::getString(reply, "ev") != "ready")
             return fail(QStringLiteral("the Qualcomm worker answered init with %1").arg(fromStd(w::getString(reply, "ev"))), error);
+        m_perfRequest = fromStd(w::getString(reply, "perf_request"));
         m_ortVersion = fromStd(w::getString(reply, "ort_version"));
         m_providerVersion = fromStd(w::getString(reply, "provider_version"));
         m_version = QStringLiteral("ONNX Runtime %1 · QNN %2").arg(m_ortVersion, m_providerVersion);
@@ -171,6 +173,7 @@ public:
         out.seconds = w::getNumber(reply, "seconds");
         out.valid = std::int64_t(w::getNumber(reply, "valid"));
         out.ttftSeconds = w::getNumber(reply, "ttft_ms") / 1000.0;
+        out.cpuCores = w::getNumber(reply, "cpu_cores", 0.0);
         return true;
     }
 
@@ -365,6 +368,7 @@ private:
     QByteArray m_stdout;
     QString m_version, m_ortVersion, m_providerVersion, m_notAvailable, m_lastFailure;
     int m_arch = -1;
+    QString m_perfRequest;
     bool m_ready = false;
     QMap<QString, QString> m_modelDigest;
     QMap<QString, LoadedModel> m_staged;   // by workload: the copies in the administrator-only tree

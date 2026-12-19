@@ -29,6 +29,8 @@ struct WorkloadResult {
     double median = 0.0;              // the median throughput (img/s or tok/s)
     std::array<double, 3> windows{};  // the raw per-window throughputs
     double ttftMs = 0.0;              // llm only: time to first token (0 = not measured)
+    double cpuCoreSeconds = 0.0;      // the CPU used over the measured windows (cores x seconds), and the windows' time:
+    double wallSeconds = 0.0;         //   their ratio is the average CPU cores (npu.host_cpu)
     QString error;                    // set when status != Ok
 };
 

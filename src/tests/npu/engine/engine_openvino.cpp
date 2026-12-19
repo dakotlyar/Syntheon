@@ -210,6 +210,8 @@ public:
     // marker is the literal string "GenAI": the C ABI has no version getter
     // (ov::genai::get_version() is C++-only), so no number is appended — the
     // core version on the same line carries the 2026.4.1 line (spec §8).
+    // What init() asked the NPU for before the first window (§15): "" until the S9 winner is wired into requestTopSpeed().
+    QString perfRequest() const override { return m_perfRequest; }
     QString runtimeVersion() const override
     {
         if (m_genAiVersion.isEmpty())
@@ -226,6 +228,7 @@ public:
         // handles handed to the move-assignments below are never dlclose'd while
         // NPU device handles/threads from the previous run are still live.
         unload();
+        requestTopSpeed();
 
         // Copy and hash the models first: all of init() is outside every timed window, and a slow disk shows as "Checking the models".
         if (m_context.stageModels && !m_context.models.empty()) {
@@ -1149,8 +1152,16 @@ private:
     // Releases every ov_* handle including the core and clears `m_ready`. Call
     // BEFORE the Library owners are destroyed or reassigned so the libraries are
     // never dlclose'd with live device handles.
+    // The deliberate request for the NPU's top speed (Phase 4d §15.1): made once, here, before any model is compiled or window is
+    // measured, the same on every run, and undone by releaseTopSpeed() (called from unload(), so the destructor, a new init() and every
+    // error and Stop path release it). Nothing outside this process may be left changed. Not wired yet: the S9 winner goes in here,
+    // sets m_perfRequest to its id ("intel:<knob>") and keeps whatever it needs (a thread, a handle) as members.
+    void requestTopSpeed() { m_perfRequest.clear(); }
+    void releaseTopSpeed() {}
+
     void unload()
     {
+        releaseTopSpeed();
         // freeModel() destroys the GenAI pipeline + config too — BEFORE the
         // genai library is released, so their destructors never run inside a
         // dlclose'd module.
@@ -1198,6 +1209,7 @@ private:
     ov_infer_request *m_request = nullptr;
     bool m_ready = false;
 #if defined(SYNTHEON_DEV_HOOKS)
+    QString m_perfRequest;        // §15: what requestTopSpeed() asked for ("" = nothing)
     bool m_decodeBasis = false;   // §13.8: set through setContext(), developer builds only
 #endif
 };

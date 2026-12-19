@@ -17,4 +17,14 @@ int hexagonArchFromCompat(const std::string &compat);
 // an unknown chip is "isn't supported yet", never a guess (EC-P4).
 int hexagonArchForSoc(const std::string &socName);
 
+// How the NPU is asked for its top speed before the image windows (Phase 4d §15.3, from spikes S10 and S11). Per Hexagon
+// architecture: v73 (Snapdragon X) is plain ORT burst and nothing more (the extra step costs it about 2% on classify); v81
+// (Snapdragon X2) needs `request_top_state`: a GenieX session opened and closed on HTP0 in burst, before any image window, on
+// every worker run. An architecture this table doesn't know gets plain burst.
+struct PerfRequest {
+    bool topStateStep = false;   // run request_top_state at init
+    const char *id = "";         // recorded on the result (metric npu.perf_request)
+};
+PerfRequest perfRequestForArch(int arch);
+
 } // namespace sb::npu::worker

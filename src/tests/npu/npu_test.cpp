@@ -9,6 +9,7 @@
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/engine/engine.h"
 #include "tests/npu/formula_v1.h"
+#include "tests/npu/formula_v2.h"
 #include "tests/npu/ids.h"
 #include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/runtime/runtime_installer.h"
@@ -192,6 +193,8 @@ private:
     double m_lastFraction = 0;
     bool m_stopped = false;
     double m_worstSpread = 0;
+    double m_cpuCoreSeconds = 0, m_cpuWallSeconds = 0;   // the CPU used over the measured windows
+    QString m_perfRequest;
     std::map<QString, Status> m_status;
     std::map<QString, QString> m_reason;
     TestResult m_result;
@@ -246,6 +249,12 @@ void NpuRun::finish(sb::npu::NpuDetect det, TestResult &r)
     // it was before the decode anchor existed (§13.8.2).
     if (!m_llmRateBasis.isEmpty())
         str(sb::npu::kLlmRateBasis, QStringLiteral("LLM rate basis"), m_llmRateBasis);
+    // What was asked of the NPU before the first window, and what the test cost in CPU (§15.6): reported, never scored.
+    str(sb::npu::kPerfRequest, QStringLiteral("Top speed requested"),
+        m_perfRequest.isEmpty() ? sb::npu::vendorId(det.vendor) + QStringLiteral(":none") : m_perfRequest);
+    if (m_cpuWallSeconds > 0.0)
+        r.metrics.append({sb::npu::kHostCpu, {}, QStringLiteral("CPU use (average)"), m_cpuCoreSeconds / m_cpuWallSeconds,
+                          QStringLiteral("cores"), Direction::Neutral, false});
     r.metrics.append({sb::npu::kStabilitySpread, {}, QStringLiteral("Worst window CV"), m_worstSpread, QStringLiteral("%"),
                       Direction::Neutral, false});
     // §3.5: the power source metric + on-battery warning, as CPU/RAM do.
@@ -466,6 +475,8 @@ TestResult NpuRun::run()
                 metric(sb::npu::key(w, sb::npu::Field::Ttft), id, sb::npu::label(w, sb::npu::Field::Ttft), wr.ttftMs,
                        sb::npu::unit(w, sb::npu::Field::Ttft), Direction::LowerIsBetter);
             m_worstSpread = std::max(m_worstSpread, cvPercent(wr.windows));
+            m_cpuCoreSeconds += wr.cpuCoreSeconds;
+            m_cpuWallSeconds += wr.wallSeconds;
         }
         m_ctx.subTestEnd(id, m_status[id]);
         if (m_stopped)
@@ -479,6 +490,7 @@ TestResult NpuRun::run()
     // — the C ABI has no GenAI version getter, so no number is appended).
     m_runtimeVersion = engine->runtimeVersion();
     m_llmRateBasis = engine->llmRateBasis();
+    m_perfRequest = engine->perfRequest();
     finish(det, r);
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString id = sb::npu::workloadId(w);
@@ -524,8 +536,11 @@ NpuTest::NpuTest()
     // testVersion 1: this is the real measurement (replaces the stub).
     // formulaVersion 1: the task-19 calibration froze the anchors to the NPU anchor machine
     // (Intel Core Ultra 7 268V / Intel AI Boost), pack_version "2" (§16.3).
-    m_info.testVersion = 1;
-    m_info.formulaVersion = 1;
+    // testVersion 2 / formulaVersion 2 (Phase 4d §15): every NPU is asked for its top speed before the first window; the LLM rate
+    // can be counted two ways, so there are four anchors, not set until the project owner approves them. Earlier results keep
+    // testVersion 1 and formula v1 (formula_v1.cpp is untouched).
+    m_info.testVersion = 2;
+    m_info.formulaVersion = 2;
     // D15: every run runs all three workloads; none is selectable.
     m_info.subTests = {{QStringLiteral("classify"), QStringLiteral("Classify"), false, true},
                        {QStringLiteral("detect"), QStringLiteral("Detect"), false, true},
@@ -690,7 +705,8 @@ TestResult NpuTest::run(RunContext &ctx, const OptionValues &)
 
 ScoreBreakdown NpuTest::score(const TestResult &result) const
 {
-    return sb::npu::formula_v1::score(result);
+    // The result's own test version picks the formula: version 1 results (every NPU result stored before 4d) keep formula v1.
+    return result.testVersion >= 2 ? sb::npu::formula_v2::score(result) : sb::npu::formula_v1::score(result);
 }
 
 sb::npu::NpuVendor npuPackVendor(const SystemSnapshot &snapshot)

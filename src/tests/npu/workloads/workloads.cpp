@@ -1,12 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tests/npu/workloads/workloads.h"
 
+#include <QtGlobal>
+
 #include <algorithm>
 #include <cmath>
+
+#ifdef Q_OS_WIN
+#  include <windows.h>
+#else
+#  include <time.h>
+#endif
 
 namespace sb::npu::workloads {
 
 namespace {
+
+// This process's CPU time so far, in seconds (an engine that runs in Syntheon's own process is measured with it).
+double processCpuSeconds()
+{
+#ifdef Q_OS_WIN
+    FILETIME created, exited, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return 0.0;
+    const auto ticks = [](const FILETIME &f) { return double((quint64(f.dwHighDateTime) << 32) | f.dwLowDateTime) * 1e-7; };
+    return ticks(kernel) + ticks(user);
+#else
+    timespec ts{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return double(ts.tv_sec) + double(ts.tv_nsec) * 1e-9;
+#endif
+}
 
 double medianOf3(std::array<double, 3> v)
 {
@@ -31,6 +55,7 @@ WorkloadResult runWindows(const QString &workloadId, INpuEngine &engine, const L
             return out;
         }
         Inference inf;
+        const double cpu0 = processCpuSeconds();
         if (!engine.runWindow(workloadId, model, inf, &error, cancelled)) {
             out.status = WorkloadStatus::Error;
             out.error = error.isEmpty() ? QStringLiteral("the %1 runtime failed to run a window").arg(workloadId) : error;
@@ -57,6 +82,10 @@ WorkloadResult runWindows(const QString &workloadId, INpuEngine &engine, const L
             out.error = QStringLiteral("the %1 runtime produced no valid output (correctness sentinel failed)").arg(workloadId);
             return out;
         }
+        // CPU use over the window: the worker's own figure where the engine runs in a child, else this process's.
+        const double cores = inf.cpuCores >= 0.0 ? inf.cpuCores : (processCpuSeconds() - cpu0) / inf.seconds;
+        out.cpuCoreSeconds += cores * inf.seconds;
+        out.wallSeconds += inf.seconds;
         const double rate = double(inf.units) / inf.seconds;
         out.windows[i] = rate;
         if (i == 0)

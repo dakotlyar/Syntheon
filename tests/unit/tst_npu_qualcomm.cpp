@@ -402,6 +402,17 @@ private slots:
             QCOMPARE(w::hexagonArchFromCompat(bad), -1);
     }
 
+    // The request for each architecture (§15.3): only v81 takes the extra step; an unknown chip gets plain burst.
+    void perfRequestTable()
+    {
+        QVERIFY(w::perfRequestForArch(81).topStateStep);
+        QCOMPARE(std::string(w::perfRequestForArch(81).id), std::string("qualcomm:v81-genie-vote"));
+        QVERIFY(!w::perfRequestForArch(73).topStateStep);
+        QCOMPARE(std::string(w::perfRequestForArch(73).id), std::string("qualcomm:v73-burst"));
+        QVERIFY(!w::perfRequestForArch(99).topStateStep);
+        QVERIFY(!w::perfRequestForArch(-1).topStateStep);
+    }
+
     void socTable()
     {
         QCOMPARE(w::hexagonArchForSoc("Snapdragon(R) X Elite - X1E78100 - Qualcomm(R) Hexagon(TM) NPU"), 73);

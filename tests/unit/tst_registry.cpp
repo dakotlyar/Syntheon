@@ -42,8 +42,10 @@ private slots:
             const bool real = i.id == QLatin1StringView("cpu") || i.id == QLatin1StringView("ram")
                     || i.id == QLatin1StringView("gpu") || i.id == QLatin1StringView("storage")
                     || i.id == QLatin1StringView("npu");
-            QCOMPARE(i.testVersion, real ? 1 : 0);
-            QCOMPARE(i.formulaVersion, real ? 1 : 0);
+            // The NPU test is version 2 since Phase 4d §15 (every NPU is asked for its top speed first).
+            const int version = i.id == QLatin1StringView("npu") ? 2 : (real ? 1 : 0);
+            QCOMPARE(i.testVersion, version);
+            QCOMPARE(i.formulaVersion, version);
             const bool battery = i.id == QLatin1StringView("battery");
             QCOMPARE(i.exclusivity == Exclusivity::RunsAlone, battery);
             QCOMPARE(i.recovery == RecoveryMode::FromCheckpoints, battery);

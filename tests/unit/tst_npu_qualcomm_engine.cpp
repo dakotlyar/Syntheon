@@ -173,6 +173,7 @@ private slots:
         QCOMPARE(engine->runtimeVersion(), QStringLiteral("ONNX Runtime 1.30.0 · QNN 2.9.0"));
         QCOMPARE(engine->llmRateBasis(), QStringLiteral("decode"));
         QVERIFY(engine->notAvailableReason().isEmpty());
+        QVERIFY(!engine->perfRequest().isEmpty());   // what the worker asked the NPU for, from its ready line
 
         Inference r;
         QVERIFY2(engine->runWindow(QStringLiteral("classify"), ctx.models.at(QStringLiteral("classify")), r, &error), qPrintable(error));

@@ -13,6 +13,7 @@
 #include "tests/common/stub_test.h"
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/formula_v1.h"
+#include "tests/npu/formula_v2.h"
 #include "tests/npu/ids.h"
 
 #include <QStringList>
@@ -195,6 +196,16 @@ DetailLayout NpuTest::detail(const TestResult &r) const
                                             .arg(engine),
                                        Tone::Good}});
 
+    // The one line about the request (Phase 4d §15.6): what the NPU was asked for before the first window, and what that cost in
+    // CPU. Only results of the test that makes the request (version 2) carry it.
+    if (const QString request = text(r, "npu.perf_request"); !request.isEmpty()) {
+        QString line = QStringLiteral("Run at the NPU's top speed: %1")
+                           .arg(request.endsWith(QLatin1String(":none")) ? QStringLiteral("nothing asked beyond the runtime's default") : request);
+        if (const Metric *cpu = metric(r, "npu.host_cpu"); cpu && cpu->isNumeric())
+            line += QStringLiteral(" · average CPU use %1 cores").arg(std::get<double>(cpu->value), 0, 'f', 1);
+        d.blocks.append({{}, NoteBlock{line, Tone::Good}});
+    }
+
     // 4. What makes up the score (the page's breakdown card; no table repeats it).
     for (const GeometricGroup &g : sb::npu::formula_v1::groups()) {
         const SubResult *s = sub(r, g.id);
@@ -277,7 +288,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
                                        Tone::Warn}});
     }
     // Why there is no LLM score or NPU score on a decode-basis result (the reference isn't set yet, or the basis isn't known).
-    if (const QString why = sb::npu::formula_v1::scoreNote(r); !why.isEmpty())
+    if (const QString why = r.testVersion >= 2 ? sb::npu::formula_v2::scoreNote(r) : sb::npu::formula_v1::scoreNote(r); !why.isEmpty())
         d.blocks.append({{}, NoteBlock{why, Tone::Warn}});
     if (text(r, "power.source") == QLatin1StringView("Battery"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("On battery"), Tone::Warn}});

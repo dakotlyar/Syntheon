@@ -67,6 +67,9 @@ struct Inference {
     // metric (§9, reported, not scored); the real-vendor engines fill it during
     // validation (4c-5), the null engine reports a deterministic sane value now.
     double ttftSeconds = 0.0;
+    // The CPU time the engine's process used over this window, in cores (CPU seconds / wall seconds). -1 = the engine doesn't
+    // measure it (it runs inside Syntheon's own process), and the workload loop measures the process itself.
+    double cpuCores = -1.0;
 };
 
 // What the test knows that an engine may need and `init()` doesn't carry (Phase 4d §5). Every field has a harmless
@@ -119,6 +122,9 @@ public:
     // The basis of this engine's llm.tps: "decode" when prompt processing is left out (Qualcomm, and Intel's dev-hooks
     // calibration mode), "" for Intel's window rate, which is what every stored Intel result is (§13.8.2).
     virtual QString llmRateBasis() const { return {}; }
+    // What this engine asked the NPU for before the first measured window (Phase 4d §15): "qualcomm:v81-genie-vote",
+    // "intel:<knob>"; "" = nothing beyond the runtime's defaults. Read after init(), stored on the result as npu.perf_request.
+    virtual QString perfRequest() const { return {}; }
 };
 
 // Build the engine for the detected vendor's runtime. Returns null if there is

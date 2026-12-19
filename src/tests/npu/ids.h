@@ -62,6 +62,10 @@ inline const QString kPowerSource = QStringLiteral("power.source");
 // write it; Intel's normal runs never do (the metric is absent, which reads as "window", so every stored Intel result is
 // exactly what it was). formula_v1 reads it to pick the LLM anchor.
 inline const QString kLlmRateBasis = QStringLiteral("llm.rate_basis");
+// Test version 2 (§15.6): what the engine asked the NPU for before the first window ("qualcomm:v81-genie-vote", "intel:none"), and
+// the test's average CPU use over the measured windows in cores. Reported, never scored.
+inline const QString kPerfRequest = QStringLiteral("npu.perf_request");
+inline const QString kHostCpu = QStringLiteral("npu.host_cpu");
 inline constexpr const char *kRateBasisDecode = "decode";
 inline constexpr const char *kRateBasisWindow = "window";
 
