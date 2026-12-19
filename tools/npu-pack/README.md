@@ -2,7 +2,7 @@
 
 The NPU test's model-pack tooling (Phase 4c design §6.1, D5/D6). This is where
 the benchmark's NPU models are turned into the versioned, SHA-256-pinned tree
-that the test downloads on first use — and where that tree is checked before it
+that the test downloads on first use (from GitHub releases) — and where that tree is checked before it
 goes out.
 
 There are two scripts and they have one job each:
@@ -15,7 +15,7 @@ There are two scripts and they have one job each:
   (handy for publishing an intermediate subset mid-build).
 - **`verify.py`** — the host-side "is this pack correct" check. It re-reads the
   manifest, re-hashes every served file against it, and checks the pin. This is
-  what you run on the pack server before and after publishing, to be sure the
+  what you run before publishing, to be sure the
   tree on disk is exactly what the manifest claims.
 
 A model is only ever published whole: if even one of its files is missing,
@@ -37,7 +37,7 @@ the tree.
     intel/classify/resnet50-int8/resnet50.bin
     intel/detect/yolov8n-int8/yolov8n.xml
     ...
-  served/                       the published tree — copy this to the pack server
+  served/                       the published tree — the tree `build.py` writes
     npu-models/
       manifest.json
       manifest.sha256
@@ -46,11 +46,8 @@ the tree.
         ...
 ```
 
-The `1/` inside each model path is the model's own version (the `version` field
-in `config.json`); the top-level `1/` is the `pack_version`. The app fetches
-`<base_url>/npu-models/manifest.json` and then
-`<base_url>/npu-models/<pack_version>/<path>`, so the server's static directory
-just points at the `served/` folder.
+The `1/` inside each model path is the model's own version (the `version` field in `config.json`); the top-level `1/` is the
+`pack_version`. The app does not read this tree directly: a release flattens it (see "How packs are published" below).
 
 `manifest.json` matches the §6.1 schema exactly — `schema`, `pack_version`, and
 one entry per model with `id`/`vendor`/`workload`/`precision`/`files`, each file
@@ -61,97 +58,47 @@ read.
 
 ## The model set (`config.json`)
 
-For the Intel v1 pack the config lists three models, per the design's D5/D9:
-
-| id | workload | precision | files |
-|---|---|---|---|
-| `resnet50-int8` | classify | INT8 | `resnet50.xml`, `resnet50.bin` |
-| `yolov8n-int8` | detect | INT8 | `yolov8n.xml`, `yolov8n.bin` |
-| `llm-1b-int4` | llm | INT4 | `openvino_model.xml`/`.bin`, `openvino_tokenizer.xml`/`.bin`, `openvino_detokenizer.xml`/`.bin`, `openvino_config.json`, `config.json`, `generation_config.json`, `tokenizer.json`, `tokenizer_config.json`, `chat_template.jinja` |
-
-AMD and Qualcomm packs are separate configs, added later; the tooling already
-accepts `amd` and `qualcomm` vendors and all three workloads.
+The Intel pack has three models: `resnet50-int8` (classify, INT8), `yolov8n-int8` (detect, INT8) and `llm-1b-int4` (llm, INT4,
+stateful). The files of each are listed in `config.json`. The Qualcomm pack is made by the scripts in
+[`qualcomm/`](qualcomm/README.md), which also say what is in it and where each model comes from. AMD's pack comes with its NPU
+support (Phase 4e); the tooling already accepts the `amd` vendor.
 
 ## Where the model files come from
 
-The design says the files are "pulled from the vendor's published NPU models"
-or "compiled/quantised ahead of time by us". In practice there is no
-vendor-published INT8 IR to just download for these exact models, so they are
-produced with the OpenVINO + NNCF toolkit — the exact (and now-tested) commands
-are in [`QUANTIZE.md`](QUANTIZE.md).
-
-**Status: the full Intel pack (pack_version "2") is built and live on the pack
-server.** ResNet-50 INT8 (25.7 MB), YOLOv8n INT8 (3.3 MB) and the ~1 B LLM INT4
-*stateful* (640 MB) are quantised. Vision loads + runs on the NPU; the LLM
-decoder is a stateful IR (44 `ReadValue`/`Assign` KV pairs, symmetric INT4).
-Total ~669 MB. The 3-model `manifest.json` and the calibration pin `49c667e5…`
-are recorded in §"The calibration SHA-pin" below.
-
-The engine loads the stateful LLM through the OpenVINO GenAI C API
-(GenAiCApi in `src/tests/npu/engine/genai_c_api.h`), pinned to the NPU
-(`NPUW_DEVICES=NPU`, `NPUW_FALLBACK_EXEC=false`) — the compile-first smoke
-rejected the raw-C decode loop for this IR, so GenAI is the shipped path. That
-decision doesn't change the pack.
+There is no vendor-published INT8 IR for these exact models, so the Intel ones are produced with the OpenVINO + NNCF toolkit; the
+tested commands are in [`QUANTIZE.md`](QUANTIZE.md). The files are large and live outside the repo, under
+`~/.cache/syntheon/npu-pack/`; never commit them.
 
 ## Adding or changing a model
 
 1. Drop the files in `~/.cache/syntheon/npu-pack/src/<vendor>/<workload>/<id>/`.
-2. Add or edit the matching entry in `config.json` (id, vendor, workload,
-   precision, version, and the list of bare filenames).
+2. Add or edit the entry in `config.json` (id, vendor, workload, precision, version, bare file names).
 3. `python3 tools/npu-pack/build.py`, then `python3 tools/npu-pack/verify.py`.
 
-The scripts take `--source-root`, `--output-root`, `--config`, `--pack-version`
-and `--partial` if you need to point them somewhere else. Re-running is cheap:
-unchanged files aren't re-hashed or re-copied. With some models still being
-produced, `--partial` lets you publish a working subset without editing the
-config.
+The scripts take `--source-root`, `--output-root`, `--config`, `--pack-version` and `--partial`. Any change to a model file means
+a new `pack_version` and a new calibration of the score.
 
-## Bumping pack_version
+## How packs are published
 
-`pack_version` ties the score to the model set (§20 N5): the anchors are
-calibrated against a specific pack. So:
+Packs are releases of `github.com/dakotlyar/syntheon-packs`, one per pack, tagged `intel-2` and `qualcomm-1` (both published).
+A release is flat: `manifest.json` and `manifest.sha256` beside one file per manifest path, each `/` in the path turned into
+`__`. For example `intel/classify/resnet50-int8/1/resnet50.xml` is the asset `intel__classify__resnet50-int8__1__resnet50.xml`,
+fetched from `https://github.com/dakotlyar/syntheon-packs/releases/download/<tag>/<asset>`.
 
-- Any change to any model file → `--pack-version N+1` → re-calibrate the score.
-- `pack_version` is a single safe path component (no `/`, no `..`); the parser
-  enforces the same rule.
+`build.py` writes the tree with real folders (`served/npu-models/<pack_version>/<path>`); for a release, upload its files under the
+flat names (`qualcomm/make_pack.py` writes that folder directly). Check a folder before publishing:
 
-## How the pack is published (GitHub release layout)
+- `verify.py --release-dir <folder>` for a flat release folder;
+- `verify.py --output-root <served>` for the `build.py` tree.
 
-Packs are published as releases of `github.com/dakotlyar/syntheon-packs`, one release per pack, tagged with the pack's tag
-(`intel-2`, `qualcomm-1`). A release is **flat**: `manifest.json` and `manifest.sha256` beside one file per manifest path, with
-each `/` in the path turned into `__`. For example `intel/classify/resnet50-int8/1/resnet50.xml` is the asset
-`intel__classify__resnet50-int8__1__resnet50.xml`, downloaded from
-`https://github.com/dakotlyar/syntheon-packs/releases/download/<tag>/<asset>`. The app carries each pack's manifest inside it and
-pins the manifest's SHA-256, so what a release says can't change what the app accepts.
+## The pin
 
-`verify.py --release-dir <folder>` checks such a flat folder against its manifest. The Qualcomm pack (`qualcomm-1`) is made by the
-scripts in [`qualcomm/`](qualcomm/README.md), which also say what is in it and where each model comes from.
-
-The older layout described above (the `served/` tree, with `npu-models/<pack_version>/...` paths) is what `build.py` still writes
-and what `verify.py --output-root` checks; it was served from a NAS in the first Intel build and is no longer what the app downloads.
-
-## Where the first Intel pack was served
-
-The pack is the download host (a NAS appliance). The `odin/syntheon-npu`
-dataset is served read-only over HTTPS by a raw k3s nginx on hostNetwork port
-`8443` with a self-signed CA, so the base URL is that host's HTTPS address.
-Copy the contents of `served/` into that dataset, and the Settings value
-`npuModelsBaseUrl` points at it. Run `verify.py --output-root <served>` on the
-host after the copy to confirm the tree arrived intact.
-
-## The calibration SHA-pin
-
-At calibration the manifest is frozen, and its SHA-256 is compiled into the app
-so a tampered index can't redirect a verified download (§6.1). `build.py`
-writes that digest to `npu-models/manifest.sha256`; regenerate it any time by
-re-running `build.py` (or read it back with `verify.py`).
-
-The current full-pack (3-model, Intel, pack_version "2") pin is:
+Each pack's manifest is embedded in the app, and the app compiles in the manifest's SHA-256 (`kPins` in
+`src/tests/npu/models/packs.cpp`). A download is checked against the embedded manifest and every file against the manifest, so a
+changed release can't change what the app accepts. Intel's pin (`intel-2`) is the calibration pin and does not change:
 
     49c667e586648da8e80f161e9173c4494f27452eb607221834a951a50e8bf6dd
 
-This is the **frozen, calibrated** pin (task 19, formulaVersion 1): the app's
-`calibratedManifestSha256()` in `src/tests/npu/models/manifest.cpp` returns it,
-and the downloader fails closed on anything else. Re-exporting any model bumps
-`pack_version` and re-emits a fresh manifest + pin, which requires a fresh
-calibration before the new pin can be frozen.
+Qualcomm's pin is `13971567515454612eee678ae1444ffad8313382f6682037fb720efd2023e721`. `build.py` and `make_pack.py` write the
+digest to `manifest.sha256`; re-run them or read it back with `verify.py`. A new pack means a new tag, a new embedded manifest
+and a new pin, and a pin of all zeros fails closed.

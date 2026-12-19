@@ -127,8 +127,8 @@ Syntheon doesn't ship that software. The first time you pick the NPU test, a
 setup step offers **Download and install**, which fetches the runtime from the
 vendor's own site, checks every file against a SHA-256 value built into
 Syntheon, and only then unpacks it. If Microsoft's Visual C++ runtime is
-missing, the same step installs that too (a second prompt, since it needs
-administrator rights).
+missing, the same step installs it silently; Syntheon already runs elevated, so Windows
+asks for nothing beyond Syntheon's own prompt.
 
 **The model packs.** The models the test runs are downloaded the same way, from
 the releases of [github.com/dakotlyar/syntheon-packs](https://github.com/dakotlyar/syntheon-packs),

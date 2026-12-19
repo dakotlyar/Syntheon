@@ -4,13 +4,15 @@
 // The runtime installer (Phase 4d §4.3, §14): downloads a vendor's pinned archives, checks each
 // one's SHA-256 before it is opened, unpacks only the files on the pin's list into a fresh staging
 // folder with the system's own tar, checks every unpacked file again, and swaps the finished
-// folder in with one rename. Everything lands under the runtimes folder
-// (<data>/Syntheon/runtimes, not the movable data folder); nothing else is written, no
-// administrator rights are needed, and no runtime folder is ever put on PATH.
+// folder in with one rename. Everything lands under the runtimes folder: on Windows
+// %ProgramData%\Syntheon\runtimes, which only Administrators and SYSTEM can write (runtime_security.h); nothing else
+// is written, and no runtime folder is ever put on PATH. Syntheon itself runs elevated on Windows, so no step here
+// asks for a prompt of its own.
 //
-// The only step that may need administrator rights is Microsoft's Visual C++ runtime on Windows,
-// when it is missing: pinned by SHA-256 and signature, run from a fresh empty folder, with the
-// file held open (write sharing denied) from its check to its launch.
+// The one step that installs something system-wide is Microsoft's Visual C++ runtime on Windows, when it is missing:
+// pinned by SHA-256 and signature, run from a fresh empty folder, with the file held open (write sharing denied)
+// from its check to its launch. It runs silently, with the "runas" verb that an already elevated process doesn't see
+// as a prompt.
 //
 // Everything that touches the system (tar, the VC++ check and launch) is behind two small
 // interfaces, so the tests run local archives and never run a real command or installer.
