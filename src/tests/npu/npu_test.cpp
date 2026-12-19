@@ -380,6 +380,10 @@ TestResult NpuRun::run()
             ec.models[sb::npu::workloadId(w)] = m_loaded[w];
         ec.decodeBasis = llmBasisDecode();
         ec.cancelled = cancelFn();
+        // An elevated app (Windows) reads copies of the models in the administrator-only tree, not the data folder's files (§14.3 S4);
+        // Linux isn't elevated and reads them where they are.
+        ec.security = sb::npu::systemSecurityHost();
+        ec.stageModels = ec.security != nullptr;
         // The engine's own long steps are named on the page without changing the run's step budget (Intel's progress is as it was).
         ec.onStage = [this](const QString &text) { report(m_done, text); };
         engine->setContext(ec);

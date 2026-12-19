@@ -32,11 +32,13 @@
 #include "tests/npu/engine/engine_dlopen.h"
 #include "tests/npu/engine/genai_runtime.h"
 #include "tests/npu/engine/genai_c_api.h"
+#include "tests/npu/engine/model_staging.h"
 #if defined(SYNTHEON_DEV_HOOKS)
 #include "tests/npu/workloads/decode_rate.h"
 #endif
 
 #include <QDir>
+#include <QMap>
 #include <QFileInfo>
 #if defined(SYNTHEON_DEV_HOOKS)
 #include <QLoggingCategory>
@@ -190,9 +192,16 @@ public:
     ~OpenVinoEngine() override { unload(); }   // release ov handles before the Library dtors dlclose
 
     QString backendName() const override { return QStringLiteral("openvino-npu"); }
+    // What the test knows beyond init()'s one model: the models to copy into the administrator-only tree (§14.3 S4), the cancel and stage
+    // callbacks, and, in a developer build, the decode calibration mode (§13.8; without it nothing here differs).
+    void setContext(const EngineContext &context) override
+    {
+        m_context = context;
 #if defined(SYNTHEON_DEV_HOOKS)
-    // Phase 4d §13.8: the decode-basis calibration mode of a developer build. Without it nothing here differs.
-    void setContext(const EngineContext &context) override { m_decodeBasis = context.decodeBasis; }
+        m_decodeBasis = context.decodeBasis;
+#endif
+    }
+#if defined(SYNTHEON_DEV_HOOKS)
     QString llmRateBasis() const override { return m_decodeBasis ? QStringLiteral("decode") : QString(); }
 #endif
     // The resolved runtime version: the OpenVINO (core) description — and, once
@@ -211,10 +220,32 @@ public:
 
     bool init(const LoadedModel &model, QString *error) override
     {
+        m_staged.clear();
+        m_staging = false;
         // Release any prior run's ov handles before (re)loading, so the library
         // handles handed to the move-assignments below are never dlclose'd while
         // NPU device handles/threads from the previous run are still live.
         unload();
+
+        // Copy and hash the models first: all of init() is outside every timed window, and a slow disk shows as "Checking the models".
+        if (m_context.stageModels && !m_context.models.empty()) {
+            if (m_context.onStage)
+                m_context.onStage(QStringLiteral("Checking the models"));
+            QStringList keepDirs;
+            for (const auto &[id, m] : m_context.models) {
+                const StagedModel st = stageModel(m_context.security, m_context.machineRoot, QStringLiteral("intel"), m, m_context.cancelled);
+                if (st.stopped)
+                    return failWith(QStringLiteral("stopped"), error);
+                if (!st.ok)
+                    return failWith(QStringLiteral("The %1 model can't be set up: %2").arg(id, st.error), error);
+                m_staged.insert(id, st.model);
+                keepDirs << st.model.dir;
+            }
+            pruneStaging(m_context.machineRoot, QStringLiteral("intel"), keepDirs);
+            m_staging = true;
+            if (m_context.onStage)
+                m_context.onStage(QStringLiteral("Loading the engine"));
+        }
 
 #if defined(Q_OS_WIN)
         // On the standard SDK-archive install openvino.dll (and
@@ -247,10 +278,17 @@ public:
         m_core = std::move(core);
         m_cApi = std::move(capi);
         m_plugin = std::move(plugin);
+        // Where the models are read from: copies in the administrator-only tree on an elevated app (§14.3 S4), the files as given otherwise.
+        if (m_staging) {
+            const auto classify = m_staged.constFind(QStringLiteral("classify"));
+            if (classify == m_staged.constEnd())
+                return failLoad(QStringLiteral("no copy of the classify model was made"), error);
+            return load(classify.value(), error);
+        }
         return load(model, error);
     }
 
-    bool runWindow(const QString &workload, const LoadedModel &model, Inference &out, QString *error,
+    bool runWindow(const QString &workload, const LoadedModel &callerModel, Inference &out, QString *error,
                    const std::function<bool()> &cancelled) override
     {
         out.seconds = 0.0;
@@ -259,6 +297,18 @@ public:
         out.ttftSeconds = 0.0;
         if (!m_ready)
             return failWith(QStringLiteral("the OpenVINO engine is not initialised"), error);
+        // With copies in use, OpenVINO is only ever told about the copy, whatever model the caller holds, and the copy's folder is
+        // checked before it is read (§14.3 S4).
+        const LoadedModel *chosen = &callerModel;
+        if (m_staging) {
+            const auto it = m_staged.constFind(workload);
+            if (it == m_staged.constEnd())
+                return failWith(QStringLiteral("no copy of the %1 model was made").arg(workload), error);
+            if (const QString problem = verifyStagingFolder(m_context.security, m_context.machineRoot, QStringLiteral("intel"), it.value()); !problem.isEmpty())
+                return failWith(QStringLiteral("Syntheon's NPU model folder has the wrong permissions, so it isn't used. %1").arg(problem), error);
+            chosen = &it.value();
+        }
+        const LoadedModel &model = *chosen;
         // Per-workload reload (4c-5): each workload compiles its own model, so the
         // engine is not welded to the classify model init() loaded. Reload when
         // the requested model differs from the one currently compiled — a
@@ -1137,6 +1187,10 @@ private:
     ov_genai_generation_config *m_llmConfig = nullptr;  // its max_new_tokens config
     QString m_genAiVersion;             // "GenAI" marker ("" until the llm path loads it)
     std::function<bool()> m_pendingCancelled;   // set for the duration of one generate() call
+
+    EngineContext m_context;
+    QMap<QString, LoadedModel> m_staged;   // by workload: the copies in the administrator-only tree (§14.3 S4)
+    bool m_staging = false;
 
     ov_core *m_coreHandle = nullptr;
     ov_model *m_model = nullptr;

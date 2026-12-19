@@ -115,7 +115,7 @@ QString realCheck(NpuVendor vendor, const NpuDetect &det, const SystemSnapshot &
 
 QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, const SystemSnapshot &snapshot, const std::function<bool()> &cancelled,
                            const npu::Pack &pack, const QString &cacheRoot,
-                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine)
+                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine, const QString &machineRoot, bool forceStaging)
 {
     using namespace npu;
     const PackFetcher fetcher(pack, {}, cacheRoot);
@@ -143,14 +143,20 @@ QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, con
         return error;
     // The Qualcomm engine opens the LLM as well as the image models, and names its compile cache from the chip and driver: it needs
     // the same context a test run gives it (without it init() could never succeed).
-    if (vendor == NpuVendor::Qualcomm) {
+    // Intel's engine reads copies of the models in the administrator-only tree too (§14.3 S4); the check starts it on the classify model
+    // alone (the LLM's pipeline takes about 40 s to create, and a copy of it isn't needed to see that the runtime answers).
+    {
         EngineContext ec;
         ec.deviceName = det.deviceName;
         ec.driverVersion = npuDriverVersion(snapshot, vendor);
         ec.cancelled = cancelled;
+        ec.security = systemSecurityHost();
+        ec.stageModels = ec.security != nullptr || forceStaging;
+        ec.machineRoot = machineRoot;
         for (const ManifestModel &m : models)
             if (const auto w = workloadFromId(QStringView{m.workload}))
-                ec.models[workloadId(*w)] = loadedModelFor(fetcher, m);
+                if (vendor == NpuVendor::Qualcomm || *w == Workload::Classify)
+                    ec.models[workloadId(*w)] = loadedModelFor(fetcher, m);
         engine->setContext(ec);
     }
     if (!engine->init(lm, &error)) {

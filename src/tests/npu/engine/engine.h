@@ -17,6 +17,8 @@
 
 namespace sb::npu {
 
+class SecurityHost;
+
 // QNN runs only on Windows-on-ARM (design N4, mirrored from detect.cpp's
 // qualcommSupported()). Single source of truth: the QNN translation unit and
 // makeEngine() (engine_null.cpp) both key off this macro, so the Qualcomm
@@ -84,6 +86,12 @@ struct EngineContext {
     // Told what a long step of the engine's start-up is now ("Checking the models", "Loading the engine"), so the page doesn't look
     // hung while 750 MB are copied and hashed. Empty = nobody listens.
     std::function<void(const QString &)> onStage;
+    // Copy the models into the administrator-only tree and read only the copies (Phase 4d §14.3 S4): on for an elevated app (Windows),
+    // where the data folder is writable by programs that aren't. Linux isn't elevated and reads the data folder directly (so does a
+    // test that doesn't ask). The Qualcomm engine always copies and ignores these three.
+    bool stageModels = false;
+    SecurityHost *security = nullptr;   // who may write the per-machine folders (Windows); null = no permission model
+    QString machineRoot;                // replaces the per-machine base (tests); "" = the real one
 };
 
 class INpuEngine {

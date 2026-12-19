@@ -8,8 +8,10 @@
 #include "tests/npu/engine/engine.h"
 #include "tests/npu/engine/engine_dlopen.h"
 #include "tests/npu/engine/genai_runtime.h"
+#include "tests/npu/engine/model_staging.h"
 #include "tests/npu/workloads/workloads.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
@@ -170,6 +172,140 @@ private slots:
         QCOMPARE(engine->backendName(), QStringLiteral("openvino-npu"));
         QVERIFY(!engine->init(modelFor(QStringLiteral("resnet50-int8")), &err));
         QVERIFY(!err.isEmpty());
+    }
+
+    // ---- Phase 4d §14.3 S4: Intel's engine reads copies in the administrator-only tree. OpenVINO isn't here, so what shows is what comes before
+    // the libraries load: the copies are made and hashed (and named on the page), a model that isn't the pinned one stops the start, and
+    // without the switch (Linux, which isn't elevated) nothing is copied.
+    static PinnedFile pinnedFile(const QString &name, const QByteArray &content)
+    {
+        return {name, content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex())};
+    }
+
+    // The intel-2 shape in small: a classify IR pair, a detect IR pair and an LLM folder with its tokenizers and configs.
+    LoadedModel intelModel(const QString &dataDir, const QString &id, const QStringList &names)
+    {
+        LoadedModel m;
+        m.name = id;
+        m.dir = dataDir + QLatin1Char('/') + id;
+        QDir().mkpath(m.dir);
+        for (const QString &n : names) {
+            const QByteArray content = (id + QLatin1Char(':') + n).toUtf8() + QByteArray(64, 'x');
+            QFile f(m.dir + QLatin1Char('/') + n);
+            if (!f.open(QIODevice::WriteOnly)) {
+                QTest::qFail(qPrintable(QStringLiteral("cannot create ") + f.fileName()), __FILE__, __LINE__);
+                return m;
+            }
+            f.write(content);
+            m.files.append(pinnedFile(n, content));
+        }
+        m.path = m.dir + QLatin1Char('/') + names.first();
+        return m;
+    }
+
+    EngineContext intelContext(const QString &dataDir, const QString &machineRoot, bool stage)
+    {
+        EngineContext c;
+        c.models[QStringLiteral("classify")] = intelModel(dataDir, QStringLiteral("resnet50-int8"), {QStringLiteral("resnet50.xml"), QStringLiteral("resnet50.bin")});
+        c.models[QStringLiteral("detect")] = intelModel(dataDir, QStringLiteral("yolov8n-int8"), {QStringLiteral("yolov8n.xml"), QStringLiteral("yolov8n.bin")});
+        c.models[QStringLiteral("llm")] = intelModel(dataDir, QStringLiteral("llm-1b-int4"),
+                                                      {QStringLiteral("openvino_model.xml"), QStringLiteral("openvino_model.bin"), QStringLiteral("openvino_tokenizer.xml"),
+                                                       QStringLiteral("openvino_tokenizer.bin"), QStringLiteral("openvino_detokenizer.xml"), QStringLiteral("openvino_detokenizer.bin"),
+                                                       QStringLiteral("openvino_config.json"), QStringLiteral("config.json"), QStringLiteral("generation_config.json"),
+                                                       QStringLiteral("tokenizer.json"), QStringLiteral("tokenizer_config.json"), QStringLiteral("chat_template.jinja")});
+        c.stageModels = stage;
+        c.machineRoot = machineRoot;
+        return c;
+    }
+
+    void intelEngineCopiesEveryFileOpenVinoReadsBeforeItLoadsAnything()
+    {
+        QTemporaryDir data, machine;
+        EngineContext ctx = intelContext(data.path(), machine.path(), true);
+        QStringList stages;
+        ctx.onStage = [&](const QString &s) { stages << s; };
+        QString err;
+        auto engine = makeEngine(EngineVendor::Intel, QStringLiteral("/nonexistent/openvino"), &err);
+        QVERIFY2(engine.get(), qPrintable(err));
+        engine->setContext(ctx);
+        QVERIFY(!engine->init(ctx.models.at(QStringLiteral("classify")), &err));   // OpenVINO isn't here: the libraries don't load
+        QVERIFY2(!err.contains(QLatin1String("can't be set up")), qPrintable(err));
+        QCOMPARE(stages, (QStringList{QStringLiteral("Checking the models"), QStringLiteral("Loading the engine")}));
+        int files = 0;
+        for (const auto &[id, m] : ctx.models) {
+            const QString copy = stagingDir(QStringLiteral("intel"), m, machine.path());
+            QVERIFY2(copy.startsWith(stagingRoot(QStringLiteral("intel"), machine.path()) + QLatin1Char('/')), qPrintable(copy));
+            for (const PinnedFile &f : m.files) {
+                QFile a(m.dir + QLatin1Char('/') + f.name), b(copy + QLatin1Char('/') + f.name);
+                QVERIFY2(a.open(QIODevice::ReadOnly) && b.open(QIODevice::ReadOnly), qPrintable(f.name));
+                QCOMPARE(b.readAll(), a.readAll());   // byte for byte the same file
+                ++files;
+            }
+        }
+        QCOMPARE(files, 16);   // intel-2's sixteen files
+    }
+
+    void intelEngineWithoutTheSwitchReadsTheDataFolderAndCopiesNothing()
+    {
+        QTemporaryDir data, machine;
+        EngineContext ctx = intelContext(data.path(), machine.path(), false);
+        QStringList stages;
+        ctx.onStage = [&](const QString &s) { stages << s; };
+        QString err;
+        auto engine = makeEngine(EngineVendor::Intel, QStringLiteral("/nonexistent/openvino"), &err);
+        engine->setContext(ctx);
+        QVERIFY(!engine->init(ctx.models.at(QStringLiteral("classify")), &err));
+        QVERIFY(stages.isEmpty());
+        QVERIFY(!QFileInfo::exists(stagingRoot(QStringLiteral("intel"), machine.path())));
+    }
+
+    void intelEngineRefusesAModelThatIsNotThePinnedFileAndStopsBeforeLoadingAnything()
+    {
+        QTemporaryDir data, machine;
+        EngineContext ctx = intelContext(data.path(), machine.path(), true);
+        QFile f(ctx.models.at(QStringLiteral("llm")).dir + QStringLiteral("/tokenizer.json"));
+        QVERIFY(f.open(QIODevice::ReadWrite));
+        f.write("Z");   // same size, other bytes
+        f.close();
+        QStringList stages;
+        ctx.onStage = [&](const QString &s) { stages << s; };
+        QString err;
+        auto engine = makeEngine(EngineVendor::Intel, QStringLiteral("/nonexistent/openvino"), &err);
+        engine->setContext(ctx);
+        QVERIFY(!engine->init(ctx.models.at(QStringLiteral("classify")), &err));
+        QVERIFY2(err.contains(QLatin1String("llm model can't be set up")) && err.contains(QLatin1String("has changed")), qPrintable(err));
+        QCOMPARE(stages, QStringList{QStringLiteral("Checking the models")});   // never "Loading the engine"
+    }
+
+    void intelEngineStopDuringTheCopyEndsTheStart()
+    {
+        QTemporaryDir data, machine;
+        EngineContext ctx = intelContext(data.path(), machine.path(), true);
+        ctx.cancelled = [] { return true; };
+        QString err;
+        auto engine = makeEngine(EngineVendor::Intel, QStringLiteral("/nonexistent/openvino"), &err);
+        engine->setContext(ctx);
+        QVERIFY(!engine->init(ctx.models.at(QStringLiteral("classify")), &err));
+        QCOMPARE(err, QStringLiteral("stopped"));
+    }
+
+    void intelCopiesAreOfTheirOwnVendorAndOldPinsArePruned()
+    {
+        QTemporaryDir data, machine;
+        EngineContext ctx = intelContext(data.path(), machine.path(), true);
+        const QString old = stagingRoot(QStringLiteral("intel"), machine.path()) + QStringLiteral("/resnet50-int8-0123456789abcdef");
+        QVERIFY(QDir().mkpath(old));
+        QVERIFY(QDir().mkpath(stagingRoot(QStringLiteral("qualcomm"), machine.path()) + QStringLiteral("/other-0123456789abcdef")));
+        QString err;
+        auto engine = makeEngine(EngineVendor::Intel, QStringLiteral("/nonexistent/openvino"), &err);
+        engine->setContext(ctx);
+        QVERIFY(!engine->init(ctx.models.at(QStringLiteral("classify")), &err));
+        QVERIFY(!QFileInfo::exists(old));   // an older pin's folder went
+        QVERIFY(QFileInfo::exists(stagingRoot(QStringLiteral("qualcomm"), machine.path()) + QStringLiteral("/other-0123456789abcdef")));   // another vendor's stays
+        QString why;
+        QVERIFY(removeStaging(nullptr, machine.path(), QStringLiteral("intel"), &why));
+        QVERIFY(!QFileInfo::exists(stagingRoot(QStringLiteral("intel"), machine.path())));
+        QVERIFY(QFileInfo::exists(stagingRoot(QStringLiteral("qualcomm"), machine.path())));
     }
 
     void amdMissingRuntimeFailsClean()

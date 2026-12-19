@@ -29,6 +29,7 @@ QByteArray sha(const QByteArray &b) { return QCryptographicHash::hash(b, QCrypto
 struct Seen {
     int inits = 0, contexts = 0;
     LoadedModel initModel;
+    EngineContext context;
 };
 
 class RecordingEngine final : public INpuEngine
@@ -44,7 +45,11 @@ public:
         return true;
     }
     bool runWindow(const QString &, const LoadedModel &, Inference &, QString *, const std::function<bool()> &) override { return true; }
-    void setContext(const EngineContext &) override { m_seen->contexts++; }
+    void setContext(const EngineContext &c) override
+    {
+        m_seen->contexts++;
+        m_seen->context = c;
+    }
 
 private:
     Seen m_own;
@@ -142,7 +147,7 @@ private slots:
         QVERIFY(!error.isEmpty());
     }
 
-    void anIntelCheckIsNotGivenTheQualcommContext()
+    void anIntelCheckGetsTheClassifyModelOnly()
     {
         ManifestModel m;
         m.id = QStringLiteral("resnet50-int8");
@@ -164,9 +169,38 @@ private slots:
         const QString r = npuSetupModelCheck(NpuVendor::Intel, d, snapshot(), {}, m_pack, m_cache.path(), [&](QString *) { return std::unique_ptr<INpuEngine>(new RecordingEngine(&seen)); });
         QVERIFY2(r.isEmpty(), qPrintable(r));
         QCOMPARE(seen.inits, 1);
-        QCOMPARE(seen.contexts, 0);
+        // Intel's engine is given its context too (the copies of §14.3 S4), but only the classify model: the check doesn't copy the LLM.
+        QCOMPARE(seen.contexts, 1);
+        QCOMPARE(int(seen.context.models.size()), 1);
+        QVERIFY(seen.context.models.count(QStringLiteral("classify")));
+        QVERIFY(!seen.context.stageModels || seen.context.security != nullptr);   // off on Linux, which isn't elevated
         QVERIFY(seen.initModel.path.endsWith(QStringLiteral("resnet50.xml")));
         QCOMPARE(seen.initModel.files.size(), 1);   // the pins travel with the model
+    }
+
+    void anElevatedIntelCheckAsksForCopiesUnderThePerMachineFolder()
+    {
+        ManifestModel m;
+        m.id = QStringLiteral("resnet50-int8");
+        m.vendor = QStringLiteral("intel");
+        m.workload = QStringLiteral("classify");
+        m.precision = QStringLiteral("INT8");
+        const QByteArray body = "xml";
+        const QString path = QStringLiteral("intel/classify/resnet50-int8/1/resnet50.xml");
+        m.files.append({path, body.size(), QString::fromLatin1(sha(body))});
+        m_pack.manifest.models = {m};
+        QDir().mkpath(m_cache.filePath(QStringLiteral("npu-models/q1/intel/classify/resnet50-int8/1")));
+        QFile f(m_cache.filePath(QStringLiteral("npu-models/q1/") + path));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(body);
+        f.close();
+        Seen seen;
+        NpuDetect d;
+        d.vendor = NpuVendor::Intel;
+        QVERIFY(npuSetupModelCheck(NpuVendor::Intel, d, snapshot(), {}, m_pack, m_cache.path(),
+                                   [&](QString *) { return std::unique_ptr<INpuEngine>(new RecordingEngine(&seen)); }, m_root.path(), true).isEmpty());
+        QVERIFY(seen.context.stageModels);
+        QCOMPARE(seen.context.machineRoot, m_root.path());
     }
 
     // S2: the size is right and the contents aren't: the engine is never made.

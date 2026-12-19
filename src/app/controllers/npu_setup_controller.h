@@ -44,7 +44,8 @@ class StorageController;
 // gives it (the chip, the driver, all three models) or it could never start. "" if all is well or there are no models yet, else why not.
 QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, const SystemSnapshot &snapshot, const std::function<bool()> &cancelled,
                            const npu::Pack &pack, const QString &cacheRoot,
-                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine);
+                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine, const QString &machineRoot = {},
+                           bool forceStaging = false);
 
 class NpuSetupController : public QObject
 {
