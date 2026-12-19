@@ -115,7 +115,22 @@ calibrated against a specific pack. So:
 - `pack_version` is a single safe path component (no `/`, no `..`); the parser
   enforces the same rule.
 
-## How the pack is served
+## How the pack is published (GitHub release layout)
+
+Packs are published as releases of `github.com/dakotlyar/syntheon-packs`, one release per pack, tagged with the pack's tag
+(`intel-2`, `qualcomm-1`). A release is **flat**: `manifest.json` and `manifest.sha256` beside one file per manifest path, with
+each `/` in the path turned into `__`. For example `intel/classify/resnet50-int8/1/resnet50.xml` is the asset
+`intel__classify__resnet50-int8__1__resnet50.xml`, downloaded from
+`https://github.com/dakotlyar/syntheon-packs/releases/download/<tag>/<asset>`. The app carries each pack's manifest inside it and
+pins the manifest's SHA-256, so what a release says can't change what the app accepts.
+
+`verify.py --release-dir <folder>` checks such a flat folder against its manifest. The Qualcomm pack (`qualcomm-1`) is made by the
+scripts in [`qualcomm/`](qualcomm/README.md), which also say what is in it and where each model comes from.
+
+The older layout described above (the `served/` tree, with `npu-models/<pack_version>/...` paths) is what `build.py` still writes
+and what `verify.py --output-root` checks; it was served from a NAS in the first Intel build and is no longer what the app downloads.
+
+## Where the first Intel pack was served
 
 The pack is the download host (a NAS appliance). The `odin/syntheon-npu`
 dataset is served read-only over HTTPS by a raw k3s nginx on hostNetwork port

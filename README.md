@@ -17,7 +17,8 @@ What works today:
   about four and a half minutes, with the clock and temperature drawn as it runs.
   It is calibrated so that the reference machine (a Ryzen AI Max+ 392) scores 1,000.
 - **RAM, storage, GPU and NPU:** each has its own test and its own calibration.
-  The NPU test runs the machine's AI accelerator against a pinned model pack.
+  The NPU test runs the machine's AI accelerator against a pinned model pack. It
+  works on Intel Core Ultra and Snapdragon X PCs; AMD is still coming.
 - **AI inference and battery life** are shown on the Test page as "Coming
   later" and can't be picked yet. Their numbers in the first builds were made
   up, so older runs that include them show those scores as "Sample", and new
@@ -114,6 +115,41 @@ Once you're happy that everything arrived, the old folders are yours to delete:
 own, delete only `synbench.db` and never the folder, because `syntheon.db` beside
 it is your history now.
 
+## The NPU test
+
+The NPU test times three jobs on your PC's AI accelerator: recognizing a
+picture, finding objects in a picture, and generating text with a small
+language model. It runs on **Intel Core Ultra** (Intel AI Boost) and on
+**Snapdragon X** PCs (Windows on ARM). AMD NPUs are not supported yet.
+
+**The vendor's runtime.** Each chip needs its maker's software to talk to it.
+Syntheon doesn't ship that software. The first time you pick the NPU test, a
+setup step offers **Download and install**, which fetches the runtime from the
+vendor's own site, checks every file against a SHA-256 value built into
+Syntheon, and only then unpacks it. If Microsoft's Visual C++ runtime is
+missing, the same step installs that too (a second prompt, since it needs
+administrator rights).
+
+**The model packs.** The models the test runs are downloaded the same way, from
+the releases of [github.com/dakotlyar/syntheon-packs](https://github.com/dakotlyar/syntheon-packs),
+and each file is checked before it is used. The network has to allow
+`github.com` and `release-assets.githubusercontent.com`.
+
+**Where runtimes live.** On Windows, in `%ProgramData%\Syntheon`, a folder only
+Administrators and SYSTEM can write to. Syntheon runs elevated there, so it
+refuses to load a runtime from a folder an ordinary program could have
+changed, and checks the folder's owner and permissions every time. The
+Qualcomm test's compile cache is kept there too.
+
+**Top speed.** Before the first measurement, Syntheon asks each NPU to run at
+its best speed. The NPU result page then says what was asked for and how much
+CPU the test used on average (in cores), so you can see when the CPU is doing
+work the NPU should be doing.
+
+**Scores.** This is **NPU test version 2**. NPU scores from earlier builds were
+made a different way and **can't be compared** with it; History and Compare
+treat them as a different test.
+
 ## Security model
 
 Syntheon asks for administrator access so it can read firmware tables (the
@@ -167,6 +203,10 @@ is what that means in practice.
   measurement, read through its standard output and killed on Stop. It
   inherits the app's rights (so it runs elevated on Windows, as you on Linux)
   and takes no input but its fixed options.
+- **The NPU worker (Snapdragon X).** The Qualcomm NPU test runs in its own
+  program, `syntheon-npu-worker.exe`, next to `Syntheon.exe`. It is started by
+  Syntheon, so it runs elevated too, and it loads the vendor runtimes only from
+  the administrator-only folder described under "The NPU test".
 
 ## Known limits
 

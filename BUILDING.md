@@ -144,6 +144,27 @@ hand on a Snapdragon machine, and the Linux ARM64 AppImage is a CI artifact only
 4. The Inno and MSI steps are the x64 ones with `/DArch=arm64` and `-arch arm64`
    (and the other `UpgradeCode`); both tools are x64 programs.
 
+### The NPU worker (Windows ARM64)
+
+`syntheon-npu-worker.exe` is the program that runs the Snapdragon X NPU test.
+Syntheon starts it as a child process and talks to it over standard input and
+output, one JSON line at a time (`src/tests/npu/worker/worker_main.cpp` lists
+the messages). It has no Qt in it, and nothing from ONNX Runtime or GenieX is
+linked: those load at run time from the runtime folder the app installed
+(see "The NPU test" in the README), and only their public C headers are
+compiled in.
+
+It is built only when the target is Windows on ARM64, so the
+`windows-arm64-cross` steps above produce it with no extra step, and the x64
+and Linux builds simply don't have it. `cmake --install` puts it next to
+`Syntheon.exe`, so it lands in the setup program and the MSI with the rest of
+the staged tree. It is linked with `/DEPENDENTLOADFLAG:0xA00`, so Windows finds
+its imports only in System32 and its own folder; CI checks that with
+`packaging/checks/pe-loadflags.py`, and `packaging/checks/windows-static-checks.ps1` fails
+the ARM64 tree if the exe is missing. Like the rest of the ARM64 build it is
+only checked statically in CI, never run there: it needs a hand test on a
+Snapdragon X PC.
+
 ### Linux ARM64 (on Ubuntu 24.04)
 
 **Floor: glibc 2.39 (Ubuntu 24.04 or newer).** The official Qt 6.12 `gcc_arm64`
