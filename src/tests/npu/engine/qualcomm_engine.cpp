@@ -79,6 +79,7 @@ public:
         // The worker is elevated and parses its inputs, so it is only ever given COPIES in the administrator-only tree: each model's
         // files are copied from the data folder, hashed there against the manifest's pins, and re-hashed on every start (S1).
         m_staged.clear();
+        stage(QStringLiteral("Checking the models"));
         QStringList keepDirs;
         for (const char *id : {"classify", "detect", "llm"}) {
             const StagedModel st = stageQualcommModel(m_c.security, m_c.root, m_context.models.at(QString::fromLatin1(id)), m_context.cancelled);
@@ -90,6 +91,7 @@ public:
             keepDirs << st.model.dir;
         }
         pruneQualcommStaging(m_c.root, keepDirs);
+        stage(QStringLiteral("Loading the engine"));
 
         if (!startWorker(error))
             return false;
@@ -173,6 +175,11 @@ public:
     }
 
 private:
+    void stage(const QString &text) const
+    {
+        if (m_context.onStage)
+            m_context.onStage(text);
+    }
     bool cancelledNow() const { return m_context.cancelled && m_context.cancelled(); }
     bool failStopped(QString *error) { return fail(QStringLiteral("stopped"), error); }
 

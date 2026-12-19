@@ -81,6 +81,9 @@ struct EngineContext {
     // Polled by an engine's own long steps (copying and checking the model files, starting its worker): true means the person
     // pressed Stop. Empty = never.
     std::function<bool()> cancelled;
+    // Told what a long step of the engine's start-up is now ("Checking the models", "Loading the engine"), so the page doesn't look
+    // hung while 750 MB are copied and hashed. Empty = nobody listens.
+    std::function<void(const QString &)> onStage;
 };
 
 class INpuEngine {

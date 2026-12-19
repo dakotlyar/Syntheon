@@ -495,6 +495,33 @@ private slots:
         QCOMPARE(f.readAll(), QByteArray("resnet"));
     }
 
+    void theCopyAndHashStepIsNamedBeforeTheWorkerStarts()
+    {
+        // F1: copying and hashing the models can take a while on a slow disk; the page says so instead of "Loading the engine".
+        EngineContext ctx = context();
+        QStringList stages;
+        QStringList commandsAtFirstStage;
+        ctx.onStage = [&](const QString &s) {
+            if (stages.isEmpty())
+                commandsAtFirstStage = commandsReceived();
+            stages << s;
+        };
+        auto engine = makeQualcommEngine(config(QStringLiteral("ok")));
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY2(engine->init({}, &error), qPrintable(error));
+        QCOMPARE(stages, (QStringList{QStringLiteral("Checking the models"), QStringLiteral("Loading the engine")}));
+        QVERIFY(commandsAtFirstStage.isEmpty());   // named before any worker was asked anything
+        // A model that fails its check never gets as far as "Loading the engine".
+        stages.clear();
+        QVERIFY(writeFile(ctx.models.at(QStringLiteral("detect")).path, "YOLO"));
+        QDir(qualcommStageRoot(m_root.path())).removeRecursively();
+        auto again = makeQualcommEngine(config(QStringLiteral("ok")));
+        again->setContext(ctx);
+        QVERIFY(!again->init({}, &error));
+        QCOMPARE(stages, QStringList{QStringLiteral("Checking the models")});
+    }
+
     void theWorkerRunsInTheRuntimeFolder()
     {
         QTemporaryDir runtime;

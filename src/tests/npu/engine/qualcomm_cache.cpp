@@ -396,6 +396,15 @@ int pruneQualcommStaging(const QString &root, const QStringList &keepDirs)
 bool removeQualcommStaging(SecurityHost *host, const QString &root, QString *error)
 {
     const QString models = qualcommStageRoot(root);
+    // Nothing is deleted below a link: not Syntheon's folder, not the npu-cache folder, not the models folder itself (a link there goes
+    // as a link, below). The same rule the start-up cleanup of the runtimes folder follows.
+    for (const QString &p : {syntheonBase(root), machineNpuCacheRoot(root)}) {
+        if (fs::isLinkOrReparsePoint(p)) {
+            if (error)
+                *error = QStringLiteral("%1 is a link, so the NPU model copies below it weren't cleared.").arg(QDir::toNativeSeparators(p));
+            return false;
+        }
+    }
     if (!QFileInfo::exists(models) && !QFileInfo(models).isSymLink())
         return true;
     if (fs::isLinkOrReparsePoint(models)) {

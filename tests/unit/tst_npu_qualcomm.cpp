@@ -626,6 +626,28 @@ private slots:
         QVERIFY(QFileInfo::exists(outside.path()));
     }
 
+    void removeDeletesNothingBelowALinkedFolder()
+    {
+        // Syntheon's folder, or the npu-cache folder, is a link to somewhere else: nothing below it is deleted, whatever the models
+        // folder holds, and the answer says why.
+        for (const char *which : {"base", "cache"}) {
+            QTemporaryDir root;
+            QTemporaryDir elsewhere;
+            const QString victim = elsewhere.filePath(QStringLiteral("models/keep/precious.bin"));
+            QVERIFY(writeFile(victim, "mine"));
+            if (QLatin1String(which) == QLatin1String("base")) {
+                QVERIFY(QFile::link(elsewhere.path(), syntheonBase(root.path())));
+            } else {
+                QVERIFY(QDir().mkpath(syntheonBase(root.path())));
+                QVERIFY(QFile::link(elsewhere.path(), machineNpuCacheRoot(root.path())));
+            }
+            QString why;
+            QVERIFY2(!removeQualcommStaging(nullptr, root.path(), &why), which);
+            QVERIFY2(why.contains(QLatin1String("is a link")), qPrintable(why));
+            QVERIFY2(QFileInfo::exists(victim), which);
+        }
+    }
+
     void removeClearsTheCopiesToo()
     {
         QTemporaryDir root;

@@ -380,6 +380,8 @@ TestResult NpuRun::run()
             ec.models[sb::npu::workloadId(w)] = m_loaded[w];
         ec.decodeBasis = llmBasisDecode();
         ec.cancelled = cancelFn();
+        // The engine's own long steps are named on the page without changing the run's step budget (Intel's progress is as it was).
+        ec.onStage = [this](const QString &text) { report(m_done, text); };
         engine->setContext(ec);
     }
 
