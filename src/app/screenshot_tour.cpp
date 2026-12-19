@@ -165,6 +165,8 @@ void ScreenshotTour::openDialog(const QString &name)
         {QStringLiteral("firstrun"), {QStringLiteral("FirstRunDialog"), {}}},
         {QStringLiteral("authwaiting"), {QStringLiteral("AuthDialog"), {{QStringLiteral("authorising"), true}}}},
         {QStringLiteral("licenses"), {QStringLiteral("LicensesDialog"), {}}},
+        {QStringLiteral("removeruntime"), {QStringLiteral("NpuRemoveDialog"), {{QStringLiteral("kind"), QStringLiteral("runtime")}}}},
+        {QStringLiteral("removemodels"), {QStringLiteral("NpuRemoveDialog"), {{QStringLiteral("kind"), QStringLiteral("models")}}}},
     };
     const auto it = known.constFind(name);
     QQmlEngine *engine = qmlEngine(m_window);

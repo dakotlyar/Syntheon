@@ -804,6 +804,31 @@ private slots:
         QCOMPARE(checkInstalledRuntime(f.pin, m_root->path(), false).state, RuntimeState::NotInstalled);
     }
 
+    // Remove takes the earlier copy a Reinstall left aside with it, and the unsafe-folder verdict names the real reason in plain words.
+    void removeTakesTheOldCopyToo()
+    {
+        const Fixture f = makeFixture();
+        serve(f);
+        QVERIFY(RuntimeInstaller(f.pin, options()).install().ok);
+        QVERIFY(QDir().mkpath(dest(f) + QStringLiteral(".old/lib")));
+        QVERIFY(removeInstalledRuntime(f.pin, m_root->path()));
+        QVERIFY(!QFileInfo::exists(dest(f)));
+        QVERIFY(!QFileInfo::exists(dest(f) + QStringLiteral(".old")));
+    }
+
+    void theUnsafeVerdictNamesWhoCanWrite()
+    {
+        // Not protected AND Users can write: the reason is the write access (that is the danger), with the group named.
+        SecurityInfo both = FakeSecurity::good(false);
+        both.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true});
+        const QString why = checkSecurity(both, true);
+        QVERIFY2(why.startsWith(QLatin1String("Users (S-1-5-32-545) can write to it")), qPrintable(why));
+        // Only the inheritance is wrong: it says that, in plain words.
+        const QString inherit = checkSecurity(FakeSecurity::good(false), true);
+        QVERIFY2(inherit.contains(QLatin1String("takes its permissions from its parent folder")), qPrintable(inherit));
+        QVERIFY(!inherit.contains(QLatin1String("inherits")));
+    }
+
     // A file swapped for a link (to a copy of the right bytes) is damage, and the link is never followed.
     void aFileSwappedForALinkIsDamaged()
     {
@@ -1016,7 +1041,7 @@ private slots:
         QTest::newRow("runtimes folder: Users can write") << "runtimes-users" << "can write";
         QTest::newRow("runtimes folder: Authenticated Users can write") << "runtimes-auth" << "S-1-5-11";
         QTest::newRow("runtimes folder: CREATOR OWNER can write") << "runtimes-creator" << "S-1-3-0";
-        QTest::newRow("runtimes folder: not protected") << "runtimes-unprotected" << "inherits";
+        QTest::newRow("runtimes folder: not protected") << "runtimes-unprotected" << "permissions from its parent folder";
         QTest::newRow("runtimes folder: no access list") << "runtimes-nodacl" << "no access list";
     }
 

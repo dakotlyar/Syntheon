@@ -63,6 +63,8 @@ struct SecurityPolicy {
 
 // "" if the folder is as it should be, else what is wrong, in a line for the log. `requireProtected`: the
 // folder was created with inheritance off (the Syntheon and runtimes folders); the folders below them inherit.
+// "Users" for the group SIDs that mean "ordinary people on this PC"; empty for any other.
+QString wellKnownSidName(const QString &sid);
 QString checkSecurity(const SecurityInfo &info, bool requireProtected);
 QString checkSecurity(const SecurityInfo &info, const SecurityPolicy &policy);
 

@@ -411,6 +411,44 @@ TestCase {
         verify(!findChild(screen, "npuRuntimeRemove").enabled)   // nothing to remove
     }
 
+    // --- Remove asks first (Settings, the runtime row) ---
+    function test_removeTheRuntimeAsksAndCancelKeepsIt() {
+        Fixtures.setupScenario("ready")
+        const screen = createTemporaryObject(settingsScreen, test)
+        const dialog = findChild(screen, "npuRemoveConfirm")
+        verify(!dialog.opened)
+        mouseClick(findChild(screen, "npuRuntimeRemove"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        compare(dialog.title, "Remove Intel's NPU runtime?")
+        compare(findChild(dialog.contentItem, "removeBody").text, "You'll need to download it again (254 MB) to run the NPU test.")
+        const cancel = findChild(dialog.contentItem, "removeCancel")
+        const remove = findChild(dialog.contentItem, "removeConfirm")
+        verify(cancel.activeFocus)                      // the safe button has the focus
+        compare(remove.text, "Remove")
+        compare(cancel.Accessible.name, "Cancel, keep the NPU runtime")
+        compare(remove.Accessible.name, "Remove the NPU runtime")
+        compare(NpuSetup.runtimeState, "ready")         // asking removed nothing
+        mouseClick(cancel)
+        tryVerify(function() { return !dialog.visible }, 5000)
+        compare(NpuSetup.runtimeState, "ready")
+        // Esc cancels too.
+        mouseClick(findChild(screen, "npuRuntimeRemove"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        keyClick(Qt.Key_Escape)
+        tryVerify(function() { return !dialog.visible }, 5000)
+        compare(NpuSetup.runtimeState, "ready")
+    }
+
+    function test_removeTheRuntimeOnlyAfterConfirming() {
+        Fixtures.setupScenario("ready")
+        const screen = createTemporaryObject(settingsScreen, test)
+        const dialog = findChild(screen, "npuRemoveConfirm")
+        mouseClick(findChild(screen, "npuRuntimeRemove"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        mouseClick(findChild(dialog.contentItem, "removeConfirm"))
+        tryVerify(function() { return !dialog.visible }, 5000)   // confirming closes it and asks the controller (a scenario has nothing to delete)
+    }
+
     function test_settingsRuntimeRowIsLockedDuringARun() {
         Fixtures.setupScenario("ready")
         const screen = createTemporaryObject(settingsScreen, test)

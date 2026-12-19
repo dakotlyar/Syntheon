@@ -948,6 +948,8 @@ void NpuSetupController::onFinished(const InstallResult &r, const FetchResult &m
             m_phase = QStringLiteral("idle");
         }
         setPhase(m_phase == QLatin1String("idle") ? QStringLiteral("idle") : QStringLiteral("done"));
+        // The earlier runtime's `.old` folder goes now (a file the install or the check had open could keep it until now), not at next start.
+        npu::cleanStaleRuntimeFolders(m_backend.root);
         refresh();
         m_run.npuPack().refresh();
         m_run.refreshProbes();

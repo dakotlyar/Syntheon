@@ -113,6 +113,34 @@ TestCase {
         RunController.clearSelection()
     }
 
+    // --- Remove asks first (Settings, the models row) ---
+    function test_removeTheModelsAsksAndOnlyConfirmingRemovesThem() {
+        Fixtures.npuState("idle", 0, 0)
+        const screen = createTemporaryObject(settingsComponent, test)
+        const dialog = findChild(screen, "npuRemoveConfirm")
+        mouseClick(findChild(screen, "npuRemoveModels"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        compare(dialog.title, "Remove the NPU models?")
+        compare(findChild(dialog.contentItem, "removeBody").text, "You'll need to download them again (669 MB) the next time you run the NPU test.")
+        const cancel = findChild(dialog.contentItem, "removeCancel")
+        verify(cancel.activeFocus)
+        compare(cancel.Accessible.name, "Cancel, keep the NPU models")
+        compare(findChild(dialog.contentItem, "removeConfirm").Accessible.name, "Remove the NPU models")
+        mouseClick(cancel)
+        tryVerify(function() { return !dialog.visible }, 5000)
+        compare(findChild(screen, "npuModelsMessage").text, "")           // nothing was removed
+        mouseClick(findChild(screen, "npuRemoveModels"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        keyClick(Qt.Key_Escape)                                           // Esc cancels
+        tryVerify(function() { return !dialog.visible }, 5000)
+        compare(findChild(screen, "npuModelsMessage").text, "")
+        mouseClick(findChild(screen, "npuRemoveModels"))
+        tryVerify(function() { return dialog.opened }, 5000)
+        mouseClick(findChild(dialog.contentItem, "removeConfirm"))
+        tryVerify(function() { return !dialog.visible }, 5000)
+        verify(findChild(screen, "npuModelsMessage").text.indexOf("removed") >= 0)
+    }
+
     // --- Settings (M-D5) ---
     function test_settingsRowsAndTheirLock() {
         Fixtures.npuState("idle", 0, 0)

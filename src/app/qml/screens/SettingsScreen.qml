@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import Syntheon
@@ -52,6 +53,9 @@ ScreenFrame {
     // The NPU rows read what is on disk when the page opens.
     onVisibleChanged: if (visible) { NpuPack.refresh(); NpuSetup.refresh() }
     Component.onCompleted: { NpuPack.refresh(); NpuSetup.refresh() }
+
+    // "Remove" on the NPU rows asks first (it takes a download to bring the runtime or the models back).
+    NpuRemoveDialog { id: removeConfirm; objectName: "npuRemoveConfirm"; parent: Overlay.overlay ? Overlay.overlay : root }
 
     // Locked while a test runs or the models download (the files are in use).
     Notice {
@@ -287,7 +291,7 @@ ScreenFrame {
                         text: qsTr("Remove")
                         danger: true
                         enabled: NpuSetup.canRemove
-                        onClicked: NpuSetup.removeRuntime()
+                        onClicked: removeConfirm.ask("runtime")
                     }
                 }
             }
@@ -323,7 +327,7 @@ ScreenFrame {
                         text: qsTr("Remove")
                         danger: true
                         enabled: !NpuPack.locked && NpuPack.canRemove
-                        onClicked: NpuPack.removeModels()
+                        onClicked: removeConfirm.ask("models")
                     }
                 }
                 SbText {

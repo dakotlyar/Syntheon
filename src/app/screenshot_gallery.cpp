@@ -261,6 +261,19 @@ void ScreenshotTour::gallery()
              setupOn("ready")();
              app.setSection(QStringLiteral("settings"));
          }, setupOver, 600},
+        // Remove asks first (Settings, NPU rows).
+        {QStringLiteral("setup-remove-confirm-runtime"), [=, this, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             setupOn("ready")();
+             app.setSection(QStringLiteral("settings"));
+             openDialog(QStringLiteral("removeruntime"));
+         }, [=, this] { closeDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-remove-confirm-models"), [=, this, &app, &npu] {
+             npu.setStateForTest(QStringLiteral("idle"), 0, 0);
+             setupOn("ready")();
+             app.setSection(QStringLiteral("settings"));
+             openDialog(QStringLiteral("removemodels"));
+         }, [=, this] { closeDialog(); setupOver(); }, 700},
         {QStringLiteral("setup-settings-runtime-missing"), [=, &app, &npu] {
              npu.setStateForTest(QStringLiteral("idle"), 0, 16);
              setupOn("missing")();

@@ -637,6 +637,7 @@ bool removeInstalledRuntime(const RuntimePin &pin, const QString &root)
 {
     const QString folder = installFolder(pin, root);
     removeAnything(folder);
+    removeAnything(folder + QStringLiteral(".old"));   // an earlier copy a Reinstall left aside goes with it
     return !QFileInfo(folder).exists();
 }
 

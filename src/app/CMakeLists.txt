@@ -127,6 +127,7 @@ qt_add_qml_module(syntheon_ui
         qml/dialogs/LogDialog.qml
         qml/dialogs/NpuAskDialog.qml
         qml/dialogs/NpuFailedDialog.qml
+        qml/dialogs/NpuRemoveDialog.qml
         qml/dialogs/NpuSetupDialog.qml
         qml/dialogs/NpuHostDialog.qml
         qml/dialogs/LicensesDialog.qml

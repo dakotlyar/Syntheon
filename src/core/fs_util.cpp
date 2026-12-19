@@ -86,8 +86,13 @@ bool removeTreeNoFollow(const QString &path)
         return removeLinkItself(path);  // never what it points to
     if (!fi.exists())
         return true;
-    if (!fi.isDir())
+    if (!fi.isDir()) {
+        if (QFile::remove(path))
+            return true;
+        // A read-only file can't be deleted on Windows: make it writable and try once more.
+        QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::WriteOwner | QFileDevice::WriteUser);
         return QFile::remove(path);
+    }
     const QFileInfoList children =
         QDir(path).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
     bool ok = true;

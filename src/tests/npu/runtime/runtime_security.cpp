@@ -43,6 +43,19 @@ AceKind classifyAceType(unsigned type)
     }
 }
 
+QString wellKnownSidName(const QString &sid)
+{
+    if (sid == QLatin1String("S-1-5-32-545"))
+        return QStringLiteral("Users");
+    if (sid == QLatin1String("S-1-5-11"))
+        return QStringLiteral("Authenticated Users");
+    if (sid == QLatin1String("S-1-1-0"))
+        return QStringLiteral("Everyone");
+    if (sid == QLatin1String("S-1-3-0"))
+        return QStringLiteral("Creator Owner");
+    return {};
+}
+
 QString checkSecurity(const SecurityInfo &info, bool requireProtected)
 {
     SecurityPolicy p;
@@ -60,16 +73,21 @@ QString checkSecurity(const SecurityInfo &info, const SecurityPolicy &policy)
         return QStringLiteral("owned by %1, not by Administrators or SYSTEM").arg(info.ownerSid.isEmpty() ? QStringLiteral("(unknown)") : info.ownerSid);
     if (!info.daclPresent)
         return QStringLiteral("has no access list, so everyone can change it");
-    if (requireProtected && !info.daclProtected)
-        return QStringLiteral("inherits permissions from its parent folder");
+    // Who can write comes first: it is the real danger. A folder that merely inherits its permissions is only a problem
+    // when inheriting is what lets others write to it, or when nothing else is wrong with it (then that is the reason).
     for (const AceInfo &a : info.aces) {
         if (!a.allow)
             continue;   // a deny entry only narrows access
         if (policy.ignoreInheritOnlyCreatorOwner && a.inheritOnly && a.sid == QLatin1String("S-1-3-0"))
             continue;
-        if ((a.mask & kWriteRights) && !trusted.contains(a.sid))
-            return QStringLiteral("%1 can write to it").arg(a.sid);
+        if ((a.mask & kWriteRights) && !trusted.contains(a.sid)) {
+            const QString who = wellKnownSidName(a.sid);
+            return QStringLiteral("%1 can write to it%2").arg(who.isEmpty() ? a.sid : QStringLiteral("%1 (%2)").arg(who, a.sid),
+                                                              requireProtected && !info.daclProtected ? QStringLiteral(" (it takes its permissions from its parent folder)") : QString());
+        }
     }
+    if (requireProtected && !info.daclProtected)
+        return QStringLiteral("takes its permissions from its parent folder, so they can change when that folder's do");
     return {};
 }
 
@@ -88,7 +106,9 @@ bool ensureSecureFolder(SecurityHost &host, const QString &path, bool requirePro
         return fail(err.isEmpty() ? QStringLiteral("its permissions couldn't be read") : err);
     const QString why = checkSecurity(info, requireProtected);
     if (!why.isEmpty())
-        return fail(QStringLiteral("it %1. Remove it as an administrator, and Syntheon will make it again").arg(why));
+        // The verdicts read "<folder> <verdict>"; the ones that start with a group ("Users (...) can write to it") stand alone here.
+        return fail(QStringLiteral("%1%2. Remove it as an administrator, and Syntheon will make it again")
+                        .arg(why.contains(QLatin1String(" can write to it")) ? QString() : QStringLiteral("it "), why));
     return true;
 }
 
