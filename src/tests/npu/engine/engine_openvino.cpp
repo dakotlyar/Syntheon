@@ -802,6 +802,22 @@ private:
                             error);
 
         QString loadError;
+#if !defined(Q_OS_WIN)
+        // Linux: libopenvino_genai_c.so has no RUNPATH, so its own dependencies (libopenvino_genai.so.<n>, the tokenizers) are
+        // found only if they are already loaded. Load them first, by path, global; Windows' loader finds them beside the DLL.
+        if (m_genAiDeps.empty()) {
+            const QDir dir = QFileInfo(capiPath).absoluteDir();
+            for (const QString &stem : {QStringLiteral("libopenvino_genai.so"), QStringLiteral("libopenvino_tokenizers.so")}) {
+                const QStringList found = dir.entryList({stem + QLatin1Char('*')}, QDir::Files, QDir::Name);
+                if (found.isEmpty())
+                    continue;   // not there: the C library's own load below says what is missing
+                auto dep = std::make_unique<Library>(dir.absoluteFilePath(found.first()), &loadError, /*globalScope*/ true);
+                if (!dep->isOpen())
+                    return failWith(QStringLiteral("LLM runtime missing: failed to load %1: %2").arg(found.first(), loadError), error);
+                m_genAiDeps.push_back(std::move(dep));
+            }
+        }
+#endif
         auto genaic = std::make_unique<Library>(capiPath, &loadError, /*globalScope*/ true);
         if (!genaic->isOpen())
             return failWith(QStringLiteral("LLM runtime missing: failed to load %1: %2").arg(capiPath, loadError), error);
@@ -1183,8 +1199,7 @@ private:
     }
     void releaseTopSpeed()
     {
-        m_spinPoll = false;
-        m_perfRequest.clear();
+        m_spinPoll = false;   // m_perfRequest stays: it records what this run asked for, even if a later load failed and unwound
     }
 
     void unload()
@@ -1220,6 +1235,7 @@ private:
     std::unique_ptr<Library> m_cApi;    // the C API (ov_* symbols resolved from here)
     std::unique_ptr<Library> m_plugin;  // the Intel NPU plugin (kept loaded for the core)
     // The GenAI "second runtime" (DD-1 §5.4, loaded lazily for the LLM workload):
+    std::vector<std::unique_ptr<Library>> m_genAiDeps;   // Linux: the GenAI C++ libraries loaded ahead of the C one (destroyed after it)
     std::unique_ptr<Library> m_genAi;   // the user's openvino_genai_c runtime (C ABI)
     GenAiCApi m_genAiApi;               // the resolved ov_genai_* entry points
     ov_genai_llm_pipeline *m_llm = nullptr;             // the live LLMPipeline (per llm compile)
