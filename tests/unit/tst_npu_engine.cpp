@@ -9,6 +9,7 @@
 #include "tests/npu/engine/engine_dlopen.h"
 #include "tests/npu/engine/genai_runtime.h"
 #include "tests/npu/engine/model_staging.h"
+#include "tests/npu/engine/spin_poll.h"
 #include "tests/npu/workloads/workloads.h"
 
 #include <QCryptographicHash>
@@ -85,6 +86,36 @@ class TestNpuEngine : public QObject
     Q_OBJECT
 
 private slots:
+    // Intel's start-and-poll feeding (§15.2 K6): start once, poll until done, never the synchronous call.
+    void spinPollStartsThenPollsUntilDone()
+    {
+        using namespace sb::npu;
+        int starts = 0, polls = 0;
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        const SpinPoll r = spinPollInfer([&] { ++starts; return kOvOk; },
+                                         [&] { return ++polls < 4 ? kOvResultNotReady : kOvOk; }, giveUp);
+        QCOMPARE(r, SpinPoll::Done);
+        QCOMPARE(starts, 1);
+        QCOMPARE(polls, 4);
+    }
+
+    void spinPollFailsOnAnyOtherStatus()
+    {
+        using namespace sb::npu;
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        QCOMPARE(spinPollInfer([] { return -1; }, [] { return kOvOk; }, giveUp), SpinPoll::Failed);   // start failed: never polled
+        int polls = 0;
+        QCOMPARE(spinPollInfer([] { return kOvOk; }, [&] { ++polls; return polls < 3 ? kOvResultNotReady : -1; }, giveUp), SpinPoll::Failed);
+        QCOMPARE(polls, 3);   // ended at the error, didn't keep spinning
+    }
+
+    void spinPollGivesUpAtTheDeadline()
+    {
+        using namespace sb::npu;
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+        QCOMPARE(spinPollInfer([] { return kOvOk; }, [] { return kOvResultNotReady; }, giveUp), SpinPoll::TimedOut);
+    }
+
     void nullEngineBackendAndVersion()
     {
         auto engine = nullEngine();

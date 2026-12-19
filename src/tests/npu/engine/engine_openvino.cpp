@@ -29,6 +29,7 @@
 // crashing.
 
 #include "tests/npu/engine/engine.h"
+#include "tests/npu/engine/spin_poll.h"
 #include "tests/npu/engine/engine_dlopen.h"
 #include "tests/npu/engine/genai_runtime.h"
 #include "tests/npu/engine/genai_c_api.h"
@@ -131,6 +132,8 @@ struct OpenVinoApi {
     int (*createInferRequest)(const ov_compiled_model *model, ov_infer_request **request) = nullptr;
     int (*getInputTensor)(const ov_infer_request *request, std::size_t idx, ov_tensor **tensor) = nullptr;
     int (*infer)(ov_infer_request *request) = nullptr;
+    int (*startAsync)(ov_infer_request *request) = nullptr;
+    int (*waitFor)(ov_infer_request *request, int64_t timeout_ms) = nullptr;
     int (*getOutputTensor)(const ov_infer_request *request, std::size_t idx, ov_tensor **tensor) = nullptr;
     int (*tensorData)(const ov_tensor *tensor, void **data) = nullptr;             // writes *data
     int (*tensorByteSize)(const ov_tensor *tensor, std::size_t *byte_size) = nullptr;
@@ -342,8 +345,17 @@ public:
             // failure.
             if (cancelled && cancelled())
                 break;
-            if (m_api.infer(m_request) != kOk)
+            if (m_spinPoll) {
+                // Start-and-poll feeding (§15.2 K6): the thread never sleeps. Gives up a few seconds after the window's end.
+                const SpinPoll r = spinPollInfer([&] { return m_api.startAsync(m_request); }, [&] { return m_api.waitFor(m_request, 0); },
+                                                 until + std::chrono::seconds(5));
+                if (r == SpinPoll::TimedOut)
+                    return failWith(QStringLiteral("an inference on the NPU didn't finish"), error);
+                if (r == SpinPoll::Failed)
+                    return failWith(QStringLiteral("an inference failed on the NPU"), error);
+            } else if (m_api.infer(m_request) != kOk) {
                 return failWith(QStringLiteral("an inference failed on the NPU"), error);
+            }
             ++out.units;
             if (outputSanity())
                 ++out.valid;
@@ -517,6 +529,12 @@ private:
             return false;
         m_api.infer = resolve<decltype(m_api.infer)>(capi, "ov_infer_request_infer", error);
         if (!m_api.infer)
+            return false;
+        m_api.startAsync = resolve<decltype(m_api.startAsync)>(capi, "ov_infer_request_start_async", error);
+        if (!m_api.startAsync)
+            return false;
+        m_api.waitFor = resolve<decltype(m_api.waitFor)>(capi, "ov_infer_request_wait_for", error);
+        if (!m_api.waitFor)
             return false;
         m_api.getOutputTensor = resolve<decltype(m_api.getOutputTensor)>(capi,
                                                                          "ov_infer_request_get_output_tensor_by_index",
@@ -1156,8 +1174,18 @@ private:
     // measured, the same on every run, and undone by releaseTopSpeed() (called from unload(), so the destructor, a new init() and every
     // error and Stop path release it). Nothing outside this process may be left changed. Not wired yet: the S9 winner goes in here,
     // sets m_perfRequest to its id ("intel:<knob>") and keeps whatever it needs (a thread, a handle) as members.
-    void requestTopSpeed() { m_perfRequest.clear(); }
-    void releaseTopSpeed() {}
+    void requestTopSpeed()
+    {
+        // S9's winner (K6): vision windows (classify, detect) start each inference and poll for its end instead of waiting in a
+        // synchronous call. The LLM path is unchanged. About one CPU core busy for the test (npu.host_cpu says so), and +10 W.
+        m_spinPoll = true;
+        m_perfRequest = QStringLiteral("intel:spin_poll");
+    }
+    void releaseTopSpeed()
+    {
+        m_spinPoll = false;
+        m_perfRequest.clear();
+    }
 
     void unload()
     {
@@ -1208,8 +1236,9 @@ private:
     ov_compiled_model *m_compiled = nullptr;
     ov_infer_request *m_request = nullptr;
     bool m_ready = false;
-#if defined(SYNTHEON_DEV_HOOKS)
+    bool m_spinPoll = false;      // §15.2 K6: set by requestTopSpeed(), cleared by releaseTopSpeed()
     QString m_perfRequest;        // §15: what requestTopSpeed() asked for ("" = nothing)
+#if defined(SYNTHEON_DEV_HOOKS)
     bool m_decodeBasis = false;   // §13.8: set through setContext(), developer builds only
 #endif
 };
