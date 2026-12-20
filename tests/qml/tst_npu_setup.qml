@@ -567,7 +567,7 @@ TestCase {
         verify(findChild(dialog.contentItem, "accessSteps").visible)
         verify(!findChild(dialog.contentItem, "driverSteps").visible)
         compare(findChild(findChild(dialog.contentItem, "accessCommand"), "commandText").text, "sudo usermod -aG render $USER")
-        verify(findChild(dialog.contentItem, "accessSteps").children[2].text.indexOf("sign out and sign back in") > 0)
+        verify(findChild(dialog.contentItem, "accessSteps").children[2].text.indexOf("restart the PC") > 0)
         keyClick(Qt.Key_Escape)
         compare(NpuSetup.hostDialog, "")
     }

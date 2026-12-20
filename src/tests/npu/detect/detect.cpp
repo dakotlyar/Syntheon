@@ -57,7 +57,7 @@ QString templateFor(NaReason r)
         return QStringLiteral("the folder %3 can be changed by accounts that aren't administrators, so Syntheon won't load the %1 runtime from it. "
                               "Delete that folder as an administrator (in File Explorer), then use Download and install.");
     case NaReason::NoDeviceAccess:
-        return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then sign out and back in.");
+        return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then restart the PC.");
     case NaReason::MemlockTooLow:
         // %3 is what this account may lock now.
         return QStringLiteral("This account may only lock %3 of memory, and the %1 NPU test needs 1 GB. Allow more, then restart the PC.");

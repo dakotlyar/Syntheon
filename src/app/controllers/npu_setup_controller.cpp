@@ -431,7 +431,7 @@ QString NpuSetupController::noticeText() const
     if (m_state == QLatin1String("vcmissing"))
         return QStringLiteral("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't.").arg(vendorName());
     if (m_state == QLatin1String("access"))
-        return QStringLiteral("Add your account to the render group, then sign out and back in.");
+        return QStringLiteral("Add your account to the render group, then restart the PC.");
     if (m_state == QLatin1String("memlock"))
         return QStringLiteral("This account may only lock %1 of memory, and the NPU test needs 1 GB. Allow more, then restart the PC.").arg(m_problemPath);
     if (m_state == QLatin1String("syslib"))
