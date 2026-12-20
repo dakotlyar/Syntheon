@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tests/npu/worker/win_util.h"
 
+#if defined(_WIN32)
+
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace sb::npu::worker::win {
 
-std::wstring widen(const std::string &s)
+Path widen(const std::string &s)
 {
     if (s.empty())
         return {};
@@ -87,7 +90,7 @@ bool isReparsePoint(const std::wstring &path)
     return a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 }
 
-HMODULE loadLibrary(const std::wstring &path, std::string *error)
+Module loadLibrary(const std::wstring &path, std::string *error)
 {
     if (!isAbsolute(path) || isReparsePoint(path)) {
         if (error)
@@ -98,6 +101,41 @@ HMODULE loadLibrary(const std::wstring &path, std::string *error)
     if (!h && error)
         *error = "couldn't load " + narrow(path) + " (Windows error " + std::to_string(GetLastError()) + ")";
     return h;
+}
+
+void *symbol(Module library, const char *name)
+{
+    return reinterpret_cast<void *>(GetProcAddress(library, name));
+}
+
+bool removeFile(const Path &path)
+{
+    return DeleteFileW(path.c_str()) != 0 || GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
+bool replaceFile(const Path &from, const Path &to, std::string *error)
+{
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+    if (error)
+        *error = "Windows error " + std::to_string(GetLastError());
+    return false;
+}
+
+void setEnv(const char *name, const Path &value)
+{
+    SetEnvironmentVariableW(widen(name).c_str(), value.c_str());
+}
+
+bool changeFolder(const Path &folder)
+{
+    return SetCurrentDirectoryW(folder.c_str()) != 0;
+}
+
+void endProcess(int code)
+{
+    TerminateProcess(GetCurrentProcess(), UINT(code));
+    std::_Exit(code);
 }
 
 void allowDllFolder(const std::wstring &folder)
@@ -150,3 +188,5 @@ void writeStdout(const std::string &text)
 }
 
 } // namespace sb::npu::worker::win
+
+#endif // _WIN32

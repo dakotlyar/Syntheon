@@ -8,6 +8,12 @@
 
 #include "third_party/onnxruntime_genai/ort_genai_c.h"
 
+#if defined(_WIN32)
+#define LIBFILE_OGA "onnxruntime-genai.dll"
+#else
+#define LIBFILE_OGA "libonnxruntime-genai.so"
+#endif
+
 namespace sb::npu::worker {
 
 namespace {
@@ -32,16 +38,16 @@ struct Api {
 } // namespace
 
 struct OgaEngine::Impl {
-    HMODULE dll = nullptr;
+    win::Module dll = nullptr;
     Api api;
     OgaModel *model = nullptr;
 
     template <typename F>
     bool resolve(F *slot, const char *name, Failure *f)
     {
-        *slot = reinterpret_cast<F>(reinterpret_cast<void *>(GetProcAddress(dll, name)));
+        *slot = reinterpret_cast<F>(win::symbol(dll, name));
         if (!*slot) {
-            f->message = std::string("onnxruntime-genai.dll has no ") + name;
+            f->message = std::string("the ORT GenAI library has no ") + name;
             return false;
         }
         return true;
@@ -100,11 +106,11 @@ OgaEngine::~OgaEngine()
 
 bool OgaEngine::created() const { return d->model != nullptr; }
 
-bool OgaEngine::load(const std::wstring &libDir, Failure *f)
+bool OgaEngine::load(const win::Path &libDir, Failure *f)
 {
     win::allowDllFolder(libDir);
     std::string why;
-    d->dll = win::loadLibrary(libDir + L"\\onnxruntime-genai.dll", &why);
+    d->dll = win::loadLibrary(libDir + SBP(SBSEP LIBFILE_OGA), &why);
     if (!d->dll) {
         f->message = why;
         return false;

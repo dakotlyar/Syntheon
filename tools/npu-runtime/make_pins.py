@@ -34,6 +34,9 @@ EXPECTED = {
     "geniex-sdk-windows-arm64-v0.13.0.zip": "18ea485669095ece831584f210ed46417c6b2f26e97ea719ce21a2f574becd98",
     # AMD publishes no digest beside the package: this is the one spike S-A4 recorded from two separate downloads
     "RyzenAI_Deployment.1.9.0.nupkg": "b96db85a612f8ac5579a6684ef8f254b27c6e181df3ab6d86bc98f2c97ffc3e9",
+    # the Linux downloads: the same, from two separate downloads (the AMD laptop's Linux side and the build PC)
+    "ryzen-ai-runtime_1.9.0-1_amd64.deb": "7928fef49241f301d04287b06872d6ee051afad45125206e9a9240c27b1e4622",
+    "RAI_1.9_Linux_NPU_XRT.zip": "074c981fad839ea4b7623337f63ed772e3469f5212d16c220b0f6f8b002b7877",
 }
 for f in os.listdir(D):
     if f.endswith(".sha256"):
@@ -146,6 +149,63 @@ if want("amd"):
     zip_file(p, n, "LICENSE.txt", "ryzenai/LICENSE-AMD.txt")
     pins.append(p)
 
+
+# --- AMD, Linux x64 (Phase 4e, Linux): AMD's .deb and its XRT zip of .debs, unpacked without root or apt ------------------------
+# Archive formats "deb" and "debzip" (src/tests/npu/runtime/deb_archive.h): the pinned file's members are the data tar's names without the
+# leading "./". The ten ONNX Runtime/Vitis libraries the spike proved sufficient (not the 1.4 GB dyn_bins, not the second 2.5 GB copy), and
+# XRT's whole lib folder (pruning it to six libraries broke the NPU's start; the missing one wasn't found). The libraries' own symlinks are
+# made by the app (links), never unpacked from the archive.
+def deb_members(path, accept):
+    """[(name, kind, size, sha256, link target)] for every file or link the deb's data tar has under the accepted names."""
+    import subprocess, tarfile
+    member = [m for m in subprocess.check_output(["ar", "t", path], text=True).split() if m.startswith("data.tar")][0]
+    tool = {"zst": ["zstd", "-dc"], "xz": ["xz", "-dc"], "gz": ["gzip", "-dc"]}[member.rsplit(".", 1)[1]]
+    ar = subprocess.Popen(["ar", "p", path, member], stdout=subprocess.PIPE)
+    dc = subprocess.Popen(tool, stdin=ar.stdout, stdout=subprocess.PIPE)
+    out = []
+    with tarfile.open(fileobj=dc.stdout, mode="r|") as t:
+        for m in t:
+            name = m.name[2:] if m.name.startswith("./") else m.name
+            if not accept(name):
+                continue
+            if m.issym():
+                out.append((name, "l", 0, "", m.linkname))
+            elif m.isfile():
+                out.append((name, "f", m.size, hashlib.sha256(t.extractfile(m).read()).hexdigest(), ""))
+    return out
+
+if want("amd-linux"):
+    p = Pin("amd_linux_x64", "amd", "linux", "x86_64", "", "ryzenai", "1.9.0", "ryzenai")
+    d = p.add_archive(archive("ryzen-ai-runtime_1.9.0-1_amd64.deb", "https://download.amd.com/opendownload/RyzenAI/1.9.0/ryzen-ai-runtime_1.9.0-1_amd64.deb", "deb"))
+    x = p.add_archive(archive("RAI_1.9_Linux_NPU_XRT.zip", "https://download.amd.com/opendownload/RyzenAI/1.9.0/RAI_1.9_Linux_NPU_XRT.zip", "debzip"))
+    R = "opt/amd/ryzenai/1.9.0/onnxruntime/lib/"
+    ort = ("libonnxruntime_vitisai_ep.so", "libdyn_dispatch_core.so", "libonnxruntime.so", "libonnxruntime.so.1", "libonnxruntime.so.1.30.0",
+           "libonnxruntime_providers_ryzenai.so", "libonnxruntime-genai.so", "libstdc++.so.6", "libonnxruntime_vitis_ai_custom_ops.so",
+           "libryzen_mm.so", "libryzen_mm.so.1", "libryzen_mm.so.1.0.0", "libonnxruntime_providers_vitisai.so", "libonnxruntime_providers_shared.so")
+    for name, kind, size, sha, target in deb_members(p.archives[d]["path"], lambda n: n.startswith(R) and n[len(R):] in ort):
+        rel = name[len(R):]
+        if kind == "l":
+            p.links.append(("ryzenai/" + rel, target))
+        else:
+            p.files.append((d, name, "ryzenai/" + rel, sha, size))
+    assert len([f for f in p.files if f[0] == d]) == 10 and len(p.links) == 4, (len(p.files), len(p.links))
+    # XRT: every file and link under /opt/xilinx/xrt/lib of the three debs the setup uses (not the -dev one)
+    import tempfile, shutil, subprocess
+    tmp = tempfile.mkdtemp(prefix="xrtdebs")
+    subprocess.check_call(["unzip", "-q", "-o", "-j", p.archives[x]["path"], "*.deb", "-d", tmp])
+    X = "opt/xilinx/xrt/lib/"
+    for deb in sorted(os.listdir(tmp)):
+        if "-dev" in deb:
+            continue
+        for name, kind, size, sha, target in deb_members(os.path.join(tmp, deb), lambda n: n.startswith(X) and not n.startswith(X + "pkgconfig")):
+            rel = "xrt/lib/" + name[len(X):]
+            if kind == "l":
+                assert "/" not in target
+                p.links.append((rel, target))
+            else:
+                p.files.append((x, name, rel, sha, size))
+    shutil.rmtree(tmp)
+    pins.append(p)
 
 def q_(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'

@@ -13,6 +13,12 @@
 #include <cstring>
 #include <vector>
 
+#if defined(_WIN32)
+#define LIBFILE_ORT "onnxruntime.dll"
+#else
+#define LIBFILE_ORT "libonnxruntime.so"
+#endif
+
 namespace sb::npu::worker {
 
 namespace {
@@ -50,14 +56,14 @@ std::string statusText(const OrtApi *api, OrtStatus *s)
 } // namespace
 
 struct OrtEngine::Impl {
-    HMODULE ortDll = nullptr;
+    win::Module ortDll = nullptr;
     const OrtApi *api = nullptr;
     OrtEnv *env = nullptr;
     const OrtEpDevice *npu = nullptr;
     int arch = -1;
     bool amd = false;
-    std::wstring vaipConfig;
-    std::wstring runtimeDir;
+    win::Path vaipConfig;
+    win::Path runtimeDir;
     std::string ortVer, providerVer;
 
     // The loaded model.
@@ -96,7 +102,7 @@ struct OrtEngine::Impl {
     }
 
     // The arch inside a cache file, or -1 if it can't be read.
-    int cacheArch(const std::wstring &path)
+    int cacheArch(const win::Path &path)
     {
         OrtAllocator *al = nullptr;
         if (OrtStatus *s = api->GetAllocatorWithDefaultOptions(&al)) {
@@ -133,11 +139,11 @@ struct OrtEngine::Impl {
     bool compile(Failure *f)
     {
         // Written beside the cache under another name, then renamed into place: a half-written file is never the cache.
-        std::wstring tmp = model.cachePath;
-        if (tmp.size() > 5 && tmp.compare(tmp.size() - 5, 5, L".onnx") == 0)
+        win::Path tmp = model.cachePath;
+        if (tmp.size() > 5 && tmp.compare(tmp.size() - 5, 5, SBP(".onnx")) == 0)
             tmp.resize(tmp.size() - 5);
-        tmp += L".tmp.onnx";
-        DeleteFileW(tmp.c_str());
+        tmp += SBP(".tmp.onnx");
+        win::removeFile(tmp);
         OrtSessionOptions *so = nullptr;
         if (!newOptions(&so, f))
             return false;
@@ -166,16 +172,17 @@ struct OrtEngine::Impl {
             api->ReleaseSession(compiled);
         api->ReleaseSessionOptions(so);
         if (!ok) {
-            DeleteFileW(tmp.c_str());
+            win::removeFile(tmp);
             return false;
         }
         if (!win::exists(tmp) || win::isReparsePoint(tmp)) {
             f->message = "the NPU compile didn't produce a cache file";
             return false;
         }
-        if (!MoveFileExW(tmp.c_str(), model.cachePath.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-            DeleteFileW(tmp.c_str());
-            f->message = "couldn't put the compile cache in place (Windows error " + std::to_string(GetLastError()) + ")";
+        std::string moveError;
+        if (!win::replaceFile(tmp, model.cachePath, &moveError)) {
+            win::removeFile(tmp);
+            f->message = "couldn't put the compile cache in place (" + moveError + ")";
             return false;
         }
         return true;
@@ -190,13 +197,13 @@ struct OrtEngine::Impl {
                 return false;
             }
             if (cacheArch(model.cachePath) != arch)
-                DeleteFileW(model.cachePath.c_str());   // another chip's, damaged, or from another build: rebuild
+                win::removeFile(model.cachePath);   // another chip's, damaged, or from another build: rebuild
         }
         if (!win::exists(model.cachePath) && !compile(f))
             return false;
         // The cache we are about to load must be this chip's, whichever way it got here.
         if (cacheArch(model.cachePath) != arch) {
-            DeleteFileW(model.cachePath.c_str());
+            win::removeFile(model.cachePath);
             f->message = "the compiled model isn't for this chip's NPU generation";
             return false;
         }
@@ -209,7 +216,7 @@ struct OrtEngine::Impl {
     {
         std::vector<std::uint8_t> json;
         std::string why;
-        if (!win::readFile(model.checkDir + L"\\check.json", &json, 1u << 20, &why)) {
+        if (!win::readFile(model.checkDir + SBP(SBSEP "check.json"), &json, 1u << 20, &why)) {
             f->message = "the pack's check file is missing: " + why;
             return false;
         }
@@ -242,7 +249,7 @@ struct OrtEngine::Impl {
         if (!ok)
             return false;
         // Where it ran. The file is written while the model compiles and stays in the cache entry, so a load from the cache reads it too.
-        const std::wstring report = model.cachePath + L"\\" + win::widen(model.cacheKey) + L"\\vitisai_ep_report.json";
+        const win::Path report = model.cachePath + SBP(SBSEP) + win::widen(model.cacheKey) + SBP(SBSEP "vitisai_ep_report.json");
         std::vector<std::uint8_t> text;
         if (win::isReparsePoint(report) || !win::readFile(report, &text, 16u << 20, &why)) {
             f->message = "The NPU's operator report wasn't found, so Syntheon can't tell where the model ran";
@@ -427,7 +434,7 @@ struct OrtEngine::Impl {
     {
         std::vector<std::uint8_t> json;
         std::string why;
-        if (!win::readFile(model.checkDir + L"\\check.json", &json, 1u << 20, &why)) {
+        if (!win::readFile(model.checkDir + SBP(SBSEP "check.json"), &json, 1u << 20, &why)) {
             f->message = "the pack's check file is missing: " + why;
             return false;
         }
@@ -437,7 +444,7 @@ struct OrtEngine::Impl {
             return false;
         }
         std::vector<std::uint8_t> input;
-        if (!win::readFile(model.checkDir + L"\\check-input.bin", &input, kMaxCheckFile, &why)) {
+        if (!win::readFile(model.checkDir + SBP(SBSEP "check-input.bin"), &input, kMaxCheckFile, &why)) {
             f->message = "the pack's check image is missing: " + why;
             return false;
         }
@@ -501,19 +508,19 @@ const std::string &OrtEngine::providerVersion() const { return d->providerVer; }
 
 namespace {
 // Shared by both paths: onnxruntime.dll by full path from the pinned folder, and an environment.
-bool loadOrt(const std::wstring &dir, HMODULE *dll, const OrtApi **apiOut, OrtEnv **env, std::string *version, Failure *failure)
+bool loadOrt(const win::Path &dir, win::Module *dll, const OrtApi **apiOut, OrtEnv **env, std::string *version, Failure *failure)
 {
     win::allowDllFolder(dir);
     std::string why;
-    *dll = win::loadLibrary(dir + L"\\onnxruntime.dll", &why);
+    *dll = win::loadLibrary(dir + SBP(SBSEP LIBFILE_ORT), &why);
     if (!*dll) {
         failure->message = why;
         return false;
     }
     using GetBase = const OrtApiBase *(ORT_API_CALL *)(void);
-    const GetBase getBase = reinterpret_cast<GetBase>(reinterpret_cast<void *>(GetProcAddress(*dll, "OrtGetApiBase")));
+    const GetBase getBase = reinterpret_cast<GetBase>(win::symbol(*dll, "OrtGetApiBase"));
     if (!getBase) {
-        failure->message = "onnxruntime.dll has no OrtGetApiBase";
+        failure->message = "the ONNX Runtime library has no OrtGetApiBase";
         return false;
     }
     const OrtApiBase *base = getBase();
@@ -531,7 +538,7 @@ bool loadOrt(const std::wstring &dir, HMODULE *dll, const OrtApi **apiOut, OrtEn
 }
 } // namespace
 
-bool OrtEngine::initAmd(const std::wstring &runtimeDir, const std::wstring &vaipConfig, Failure *failure)
+bool OrtEngine::initAmd(const win::Path &runtimeDir, const win::Path &vaipConfig, Failure *failure)
 {
     d->amd = true;
     d->runtimeDir = runtimeDir;
@@ -549,13 +556,13 @@ bool OrtEngine::initAmd(const std::wstring &runtimeDir, const std::wstring &vaip
     return true;
 }
 
-bool OrtEngine::init(const std::wstring &qnnDir, int expectedArch, Failure *failure)
+bool OrtEngine::init(const win::Path &qnnDir, int expectedArch, Failure *failure)
 {
     d->arch = expectedArch;
     if (!loadOrt(qnnDir, &d->ortDll, &d->api, &d->env, &d->ortVer, failure))
         return false;
     const OrtApi *api = d->api;
-    if (OrtStatus *s = api->RegisterExecutionProviderLibrary(d->env, "QNNExecutionProvider", (qnnDir + L"\\onnxruntime_providers_qnn.dll").c_str())) {
+    if (OrtStatus *s = api->RegisterExecutionProviderLibrary(d->env, "QNNExecutionProvider", (qnnDir + SBP(SBSEP "onnxruntime_providers_qnn.dll")).c_str())) {
         failure->message = "the QNN provider didn't load: " + statusText(api, s);
         return false;
     }

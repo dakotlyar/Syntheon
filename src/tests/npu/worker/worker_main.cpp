@@ -22,7 +22,9 @@
 #include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/cache_rules.h"
 #include "tests/npu/worker/engine_types.h"
+#if defined(_WIN32)
 #include "tests/npu/worker/geniex_engine.h"
+#endif
 #include "tests/npu/worker/oga_engine.h"
 #include "tests/npu/worker/ort_engine.h"
 #include "tests/npu/worker/protocol.h"
@@ -35,6 +37,10 @@
 #include <mutex>
 #include <string>
 #include <thread>
+
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
 
 using namespace sb::npu::worker;
 
@@ -125,6 +131,18 @@ private:
     {
         if (getString(cmd, "vendor", "qualcomm") == "amd")
             return initAmd(cmd, exitCode);
+#if defined(_WIN32)
+        return initQualcomm(cmd, exitCode);
+#else
+        emitError("only AMD NPUs are tested on Linux", false);
+        *exitCode = kExitProtocol;
+        return false;
+#endif
+    }
+
+#if defined(_WIN32)
+    bool initQualcomm(const Object &cmd, int *exitCode)
+    {
         Failure f;
         // GenieX opens the NPU only for a process with the interactive desktop's token (or an administrator's, S3). Before
         // anything runs: not from a service, a scheduled task or a remote shell (§13.1).
@@ -133,8 +151,8 @@ private:
             *exitCode = kExitInit;
             return false;
         }
-        const std::wstring qnnDir = win::widen(getString(cmd, "runtime_dir"));
-        const std::wstring genieDir = win::widen(getString(cmd, "geniex_dir"));
+        const win::Path qnnDir = win::widen(getString(cmd, "runtime_dir"));
+        const win::Path genieDir = win::widen(getString(cmd, "geniex_dir"));
         const std::string llmModel = getString(cmd, "llm_model");
         const int arch = int(getNumber(cmd, "arch", -1));
         if (!win::isAbsolute(qnnDir) || arch < 0) {
@@ -188,10 +206,12 @@ private:
         return true;
     }
 
+#endif // _WIN32
+
     bool initAmd(const Object &cmd, int *exitCode)
     {
         Failure f;
-        const std::wstring dir = win::widen(getString(cmd, "runtime_dir"));
+        const win::Path dir = win::widen(getString(cmd, "runtime_dir"));
         const std::string llmModel = getString(cmd, "llm_model");
         if (!win::isAbsolute(dir)) {
             emitError("the worker was started without a runtime folder", false);
@@ -200,10 +220,31 @@ private:
         }
         // The provider finds its files from this variable: only Syntheon's pinned folder, never another Ryzen AI install. The
         // report file is where the provider writes its operator counts (into the cache folder, with enable_cache_file_io_in_mem=0).
-        SetEnvironmentVariableW(L"RYZEN_AI_INSTALLATION_PATH", dir.c_str());
-        SetEnvironmentVariableW(L"XLNX_ONNX_EP_REPORT_FILE", L"vitisai_ep_report.json");
+        win::setEnv("RYZEN_AI_INSTALLATION_PATH", dir);
+        win::setEnv("XLNX_ONNX_EP_REPORT_FILE", win::widen("vitisai_ep_report.json"));
+        // The Ryzen AI provider library is looked for from the working folder (Linux: relative to it, not to the GenAI library), so the
+        // worker works from the runtime's own folder, never from where Syntheon was started.
+        if (!win::changeFolder(dir)) {
+            emitError("couldn't work from the runtime's folder", false);
+            *exitCode = kExitInit;
+            return false;
+        }
+#if !defined(_WIN32)
+        // Linux: the NPU maps its buffers into locked memory. Below the floor the classifier fails and the LLM hangs without a message, so
+        // nothing is opened: the app has already asked for the limit to be raised (the guided step), this is the last line.
+        {
+            rlimit lim{};
+            const std::uint64_t soft = getrlimit(RLIMIT_MEMLOCK, &lim) == 0 && lim.rlim_cur != RLIM_INFINITY ? std::uint64_t(lim.rlim_cur) : ~std::uint64_t(0);
+            const std::string problem = checkMemlock(soft, !llmModel.empty());
+            if (!problem.empty()) {
+                emitError(problem, true);
+                *exitCode = kExitInit;
+                return false;
+            }
+        }
+#endif
         m_amd = true;
-        if (!m_ort.initAmd(dir, dir + L"\\vaip_config.json", &f)) {
+        if (!m_ort.initAmd(dir, dir + SBP(SBSEP "vaip_config.json"), &f)) {
             emitError(f.message, f.notAvailable);
             *exitCode = kExitInit;
             return false;
@@ -213,7 +254,7 @@ private:
         if (!llmModel.empty()) {
             // The model's zero-byte files must be in its folder: the runtime crashes (0xC0000409) opening the folder without them,
             // so a copy that lacks one is an error here, not a crash. Each is a plain relative name.
-            const std::wstring llmDir = win::widen(llmModel);
+            const win::Path llmDir = win::widen(llmModel);
             const std::string required = getString(cmd, "llm_required");
             std::size_t from = 0;
             while (from <= required.size() && !required.empty()) {
@@ -222,9 +263,9 @@ private:
                     bar = required.size();
                 const std::string name = required.substr(from, bar - from);
                 from = bar + 1;
-                const std::wstring rel = win::widen(name);
+                const win::Path rel = win::widen(name);
                 if (name.empty() || name.find("..") != std::string::npos || name.find('\\') != std::string::npos || name[0] == '/' || name.find(':') != std::string::npos
-                    || !win::isAbsolute(llmDir) || !win::exists(llmDir + L"\\" + rel)) {
+                    || !win::isAbsolute(llmDir) || !win::exists(llmDir + SBP(SBSEP) + rel)) {
                     emitError("The AMD LLM model's copy is missing a file it needs (" + name + ")", false);
                     *exitCode = kExitInit;
                     return false;
@@ -251,13 +292,13 @@ private:
     }
 
     // The tokens a pack's LLM check file lists: false and an Error sent when it isn't there or isn't valid.
-    bool readLlmCheck(const std::wstring &checkDir, std::vector<std::int32_t> *expected)
+    bool readLlmCheck(const win::Path &checkDir, std::vector<std::int32_t> *expected)
     {
         std::vector<std::uint8_t> json;
         std::string why;
         Object check;
         const std::vector<double> *tokens = nullptr;
-        if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + L"\\check.json", &json, 1u << 20, &why)
+        if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + SBP(SBSEP "check.json"), &json, 1u << 20, &why)
             || !parseJson(std::string_view(reinterpret_cast<const char *>(json.data()), json.size()), &check, &why)
             || !(tokens = getNumbers(check, "tokens"))) {
             emitError("the pack's LLM check file is missing or isn't valid", false);
@@ -331,6 +372,7 @@ private:
                 }
             }
             ok = m_oga.runWindow(seconds, *m_stop, &r, &f);
+#if defined(_WIN32)
         } else if (workload == "llm") {
             if (!m_haveGenie) {
                 emitError("the LLM wasn't opened at init", false);
@@ -342,12 +384,12 @@ private:
                     return;
                 }
                 // The first LLM window of the test: the known answer first, then the windows.
-                const std::wstring checkDir = win::widen(getString(cmd, "check_dir"));
+                const win::Path checkDir = win::widen(getString(cmd, "check_dir"));
                 std::vector<std::uint8_t> json;
                 std::string why;
                 Object check;
                 const std::vector<double> *tokens = nullptr;
-                if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + L"\\check.json", &json, 1u << 20, &why)
+                if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + SBP(SBSEP "check.json"), &json, 1u << 20, &why)
                     || !parseJson(std::string_view(reinterpret_cast<const char *>(json.data()), json.size()), &check, &why)
                     || !(tokens = getNumbers(check, "tokens"))) {
                     emitError("the pack's LLM check file is missing or isn't valid", false);
@@ -364,6 +406,7 @@ private:
                 }
             }
             ok = m_genie.runWindow(seconds, *m_stop, &r, &f);
+#endif
         } else {
             emitError("unknown workload: " + workload, false);
             return;
@@ -386,10 +429,14 @@ private:
 
     StopFlag *m_stop;
     OrtEngine m_ort;
+#if defined(_WIN32)
     GenieEngine m_genie;
+#endif
     OgaEngine m_oga;
     bool m_ready = false;
+#if defined(_WIN32)
     bool m_haveGenie = false;
+#endif
     bool m_amd = false;
     bool m_haveLlm = false;
     std::string m_loadedKey;
@@ -399,12 +446,14 @@ private:
 
 int main(int argc, char **)
 {
+#if defined(_WIN32)
     // A crash must end the process at once with its code, not wait on a dialog nobody sees.
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     // Libraries are looked for in System32 and the folders added with AddDllDirectory (the runtime's), never the current
     // folder or PATH.
     SetDllDirectoryW(L"");
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+#endif
 
     if (argc != 1) {
         std::fprintf(stderr, "syntheon-npu-worker: started by Syntheon; takes no arguments\n");
@@ -443,6 +492,6 @@ int main(int argc, char **)
     // Skip static destructors AND the libraries' detach code, which would run vendor code (an unloaded plugin, a driver thread): the
     // process ends here. ExitProcess (what _Exit calls) still runs every loaded DLL's detach, and ORT GenAI's crashes the process with
     // 0xC0000409 after the LLM has been used, turning a finished run's exit code into a failure. TerminateProcess runs none of it.
-    TerminateProcess(GetCurrentProcess(), UINT(code));
-    std::_Exit(code);
+    // (Linux: the process hangs at exit after the LLM instead; _exit ends it at once.)
+    win::endProcess(code);
 }

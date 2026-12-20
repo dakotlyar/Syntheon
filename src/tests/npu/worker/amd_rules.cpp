@@ -260,6 +260,14 @@ std::string checkPlacement(const VitisReport &r, int allowedVitisCpu, int expect
     return {};
 }
 
+std::string checkMemlock(std::uint64_t limitBytes, bool llm)
+{
+    const std::uint64_t need = llm ? kMemlockLlmBytes : kMemlockClassifyBytes;
+    if (limitBytes >= need)
+        return {};
+    return "The NPU needs more locked memory than this account may use (" + std::to_string(limitBytes >> 20) + " MB, it needs " + std::to_string(need >> 20) + " MB)";
+}
+
 const std::vector<std::int32_t> &amdLlmPromptIds()
 {
     // <|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nThe capital of France is<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n

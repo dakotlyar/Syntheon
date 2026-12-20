@@ -5,6 +5,7 @@ target_sources(syntheon_test_npu PRIVATE
     runtime_pins.h runtime_pins.cpp runtime_pins_data.inc
     runtime_installer.h runtime_installer.cpp
     runtime_system.cpp
+    deb_archive.h deb_archive.cpp
     runtime_security.h runtime_security.cpp
 )
 if(WIN32)

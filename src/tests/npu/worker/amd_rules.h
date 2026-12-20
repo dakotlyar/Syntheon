@@ -35,6 +35,13 @@ bool parseVitisReport(std::string_view json, VitisReport *out, std::string *prob
 // Otherwise the Error text.
 std::string checkPlacement(const VitisReport &report, int allowedVitisCpu, int expectedSubgraphs);
 
+// Linux: the NPU maps 64 MB buffers into locked memory, and the process's RLIMIT_MEMLOCK must allow them (Phase 4e, Linux spike): the
+// classifier fails at 32 MB and works at 64 MB; the LLM fails at 8 MB, HANGS WITHOUT A MESSAGE from 64 to 640 MB, and works at 768 MB and up.
+// So below the floor nothing is opened. `limitBytes` is the soft limit (all ones for unlimited). "" when it is enough, else the text.
+inline constexpr std::uint64_t kMemlockClassifyBytes = 64ull << 20;
+inline constexpr std::uint64_t kMemlockLlmBytes = 768ull << 20;
+std::string checkMemlock(std::uint64_t limitBytes, bool llm);
+
 // The LLM's input: Llama 3.2 chat template with no system block on "The capital of France is" (spike S-A1).
 inline constexpr int kAmdLlmPromptTokens = 15;
 const std::vector<std::int32_t> &amdLlmPromptIds();

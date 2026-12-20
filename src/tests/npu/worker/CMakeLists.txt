@@ -16,14 +16,13 @@ target_sources(syntheon_test_npu PRIVATE
 
 # One worker for every Windows CPU: Qualcomm's Hexagon path (GenieX) is used on ARM64, AMD's Ryzen AI path (ORT GenAI) on x64.
 # Both engines compile everywhere (their libraries are only looked up at run time); the command loop picks by init's `vendor`.
-if(WIN32)
+if(WIN32 OR (UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"))
     add_executable(syntheon-npu-worker
         worker_main.cpp
-        win_util.h win_util.cpp
+        win_util.h
         engine_types.h
         ort_engine.h ort_engine.cpp
         oga_engine.h oga_engine.cpp
-        geniex_engine.h geniex_engine.cpp
         protocol.h protocol.cpp
         known_answer.h known_answer.cpp
         llm_window.h llm_window.cpp
@@ -32,8 +31,15 @@ if(WIN32)
         "${PROJECT_SOURCE_DIR}/src/tests/npu/workloads/decode_rate.h"
         "${PROJECT_SOURCE_DIR}/src/tests/npu/workloads/decode_rate.cpp"
     )
+    if(WIN32)
+        target_sources(syntheon-npu-worker PRIVATE win_util.cpp geniex_engine.h geniex_engine.cpp)
+        target_link_libraries(syntheon-npu-worker PRIVATE shlwapi)
+    else()
+        # Linux (AMD only, Phase 4e): the same engines over POSIX helpers; libraries are opened with dlopen.
+        target_sources(syntheon-npu-worker PRIVATE win_util_linux.cpp)
+        target_link_libraries(syntheon-npu-worker PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+    endif()
     target_include_directories(syntheon-npu-worker PRIVATE "${PROJECT_SOURCE_DIR}/src")
-    target_link_libraries(syntheon-npu-worker PRIVATE shlwapi)
     if(NOT MSVC)
         target_compile_options(syntheon-npu-worker PRIVATE -Wno-macro-redefined)   # ONNX Runtime's header redefines some SAL macros
     endif()
@@ -44,6 +50,10 @@ if(WIN32)
         # (LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR); packaging/checks/pe-loadflags.py checks it.
         target_link_options(syntheon-npu-worker PRIVATE /DEPENDENTLOADFLAG:0xA00)
     endif()
-    # Next to Syntheon.exe, where the NPU test starts it from.
-    install(TARGETS syntheon-npu-worker RUNTIME DESTINATION .)
+    # Next to Syntheon.exe, where the NPU test starts it from (Linux: libexec, which the app looks in too).
+    if(WIN32)
+        install(TARGETS syntheon-npu-worker RUNTIME DESTINATION .)
+    else()
+        install(TARGETS syntheon-npu-worker RUNTIME DESTINATION libexec)
+    endif()
 endif()

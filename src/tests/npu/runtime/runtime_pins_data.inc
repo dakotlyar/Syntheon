@@ -488,6 +488,57 @@ const LinkRow amd_win_x64_links[] = {
     {nullptr, nullptr},
 };
 
+// amd_linux_x64: 2 archives, 23 files, 18 links
+const ArchiveRow amd_linux_x64_archives[] = {
+    {"ryzen-ai-runtime_1.9.0-1_amd64.deb", "https://download.amd.com/opendownload/RyzenAI/1.9.0/ryzen-ai-runtime_1.9.0-1_amd64.deb", "deb", "7928fef49241f301d04287b06872d6ee051afad45125206e9a9240c27b1e4622", 2380940568LL},
+    {"RAI_1.9_Linux_NPU_XRT.zip", "https://download.amd.com/opendownload/RyzenAI/1.9.0/RAI_1.9_Linux_NPU_XRT.zip", "debzip", "074c981fad839ea4b7623337f63ed772e3469f5212d16c220b0f6f8b002b7877", 90496600LL},
+};
+const FileRow amd_linux_x64_files[] = {
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libdyn_dispatch_core.so", "ryzenai/libdyn_dispatch_core.so", "d83f4b233fb99f7112c3dfe8ba88789e7c03ca7afd2562fe7769fde746c49d28", 205623184LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime-genai.so", "ryzenai/libonnxruntime-genai.so", "48b2a9656cf45e96f53575aa396d7d604662bda4832598f1e1cc37b614b14719", 8082448LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime.so.1.30.0", "ryzenai/libonnxruntime.so.1.30.0", "93f39e55e8ff1bc24ed818e3dcb93352fb775abe8bfd3631f33f1d06cdfb8013", 30268440LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime_providers_ryzenai.so", "ryzenai/libonnxruntime_providers_ryzenai.so", "ed7f506e31d08e937b4ba905f3ac8918c630d8cd33fead4114df3c1e0c777d22", 10678536LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime_providers_shared.so", "ryzenai/libonnxruntime_providers_shared.so", "f0e61e401eed9466d56da57b28f7ddd842f546d405a0077255c74b26a81ed044", 15480LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime_providers_vitisai.so", "ryzenai/libonnxruntime_providers_vitisai.so", "befc71bcd7c974b254d0a4ee5e6de18c923374a213741207a08203d11b12184a", 273896LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime_vitis_ai_custom_ops.so", "ryzenai/libonnxruntime_vitis_ai_custom_ops.so", "ce64ccd1a5d33aabca7ce8d453de211e75118d86630dfc238d941a10049d0319", 1585912LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libonnxruntime_vitisai_ep.so", "ryzenai/libonnxruntime_vitisai_ep.so", "d9d396293b2c9f32596007b5519ef1097ac138e0d2d54728c104284ccbf51b2f", 664235048LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libryzen_mm.so.1.0.0", "ryzenai/libryzen_mm.so.1.0.0", "720feeb14b74986c16216875fa217cea3b85639178b3bf76c9f5dfe489ef9f6a", 342744LL},
+    {0, "opt/amd/ryzenai/1.9.0/onnxruntime/lib/libstdc++.so.6", "ryzenai/libstdc++.so.6", "f485c0edcd68f1db9b84f178347270d9663c1d6ba1efe444318acb50f0eaa7be", 2938433LL},
+    {1, "opt/xilinx/xrt/lib/libxilinxopencl.so.2.26.89", "xrt/lib/libxilinxopencl.so.2.26.89", "69503256333e16ae6dc316206f8eb52d711eafb6e8672c07d0a23f9775db8427", 1499136LL},
+    {1, "opt/xilinx/xrt/lib/libxrt++.so.2.26.89", "xrt/lib/libxrt++.so.2.26.89", "49176bf0c15f3613549cf7901c6dd262efcc68f716e2a88131b3985117f10395", 199168LL},
+    {1, "opt/xilinx/xrt/lib/libxrt_core.so.2.26.89", "xrt/lib/libxrt_core.so.2.26.89", "4d54b82023ee855964726a36eaa8934e35313c5c0a0acc54c4f39e9d9e08c8a1", 1852544LL},
+    {1, "opt/xilinx/xrt/lib/libxrt_coreutil.so.2.26.89", "xrt/lib/libxrt_coreutil.so.2.26.89", "a21dd07e9e247b6a48566ee32c6bcbb0a7040cc9df4dea933e895dbeeb48bae2", 6329120LL},
+    {1, "opt/xilinx/xrt/lib/libxrt_hip.so.2.26.89", "xrt/lib/libxrt_hip.so.2.26.89", "31d715e39e95eac9fbeb59c31cd820061b921c816e3225cbc4e74dd6c34dbc10", 711096LL},
+    {1, "opt/xilinx/xrt/lib/libxdp_core.so.2.26.89", "xrt/lib/libxdp_core.so.2.26.89", "13c2423a870b40a47046ada9373fa7c09c4a7b81f3bb0fccf994feca632d5816", 1947320LL},
+    {1, "opt/xilinx/xrt/lib/xrt/module/libxdp_aie_profile_plugin.so.2.26.89", "xrt/lib/xrt/module/libxdp_aie_profile_plugin.so.2.26.89", "f2fa2b7e272967688e02a2cb5f41e96288f2a4f515ec1ee76bf6223408e525a6", 1730352LL},
+    {1, "opt/xilinx/xrt/lib/xrt/module/libxdp_aie_trace_plugin.so.2.26.89", "xrt/lib/xrt/module/libxdp_aie_trace_plugin.so.2.26.89", "05da75a01582ba64ac4313fa39c9ef0d0f83c5c811e2b1324dfaa5585b938ff8", 1973592LL},
+    {1, "opt/xilinx/xrt/lib/xrt/module/libxdp_ml_timeline_plugin.so.2.26.89", "xrt/lib/xrt/module/libxdp_ml_timeline_plugin.so.2.26.89", "d419ff7f4f409cdb9821aaaf234511e4de37f57e0dd7e5758b102309825ae906", 409384LL},
+    {1, "opt/xilinx/xrt/lib/xrt/module/libxdp_native_plugin.so.2.26.89", "xrt/lib/xrt/module/libxdp_native_plugin.so.2.26.89", "07060954074387bb3388f79c99a7380bc98138f1ec584cc6dfb1be623b838f59", 56024LL},
+    {1, "opt/xilinx/xrt/lib/xrt/module/libxdp_user_plugin.so.2.26.89", "xrt/lib/xrt/module/libxdp_user_plugin.so.2.26.89", "4d4b9f92dfd32615fd5cfd92e4fac198a66e0933418bd4f9228fb745be893d5d", 50016LL},
+    {1, "opt/xilinx/xrt/lib/libvxdna.so.1.0.0", "xrt/lib/libvxdna.so.1.0.0", "133f9ca2462095acdfe4449adba4058ca10535cf298f9aec195aab97e08114b7", 172168LL},
+    {1, "opt/xilinx/xrt/lib/libxrt_driver_xdna.so.2.26.260102.59.release", "xrt/lib/libxrt_driver_xdna.so.2.26.260102.59.release", "417ae5be7fc70b3d7e8daa4a348e13ba830be83a05714fabc986a068f7a2e546", 838512LL},
+};
+const LinkRow amd_linux_x64_links[] = {
+    {"ryzenai/libonnxruntime.so", "libonnxruntime.so.1"},
+    {"ryzenai/libonnxruntime.so.1", "libonnxruntime.so.1.30.0"},
+    {"ryzenai/libryzen_mm.so", "libryzen_mm.so.1"},
+    {"ryzenai/libryzen_mm.so.1", "libryzen_mm.so.1.0.0"},
+    {"xrt/lib/libxilinxopencl.so.2", "libxilinxopencl.so.2.26.89"},
+    {"xrt/lib/libxrt++.so.2", "libxrt++.so.2.26.89"},
+    {"xrt/lib/libxrt_core.so.2", "libxrt_core.so.2.26.89"},
+    {"xrt/lib/libxrt_coreutil.so.2", "libxrt_coreutil.so.2.26.89"},
+    {"xrt/lib/libxrt_hip.so.2", "libxrt_hip.so.2.26.89"},
+    {"xrt/lib/libxdp_core.so.2", "libxdp_core.so.2.26.89"},
+    {"xrt/lib/xrt/module/libxdp_aie_profile_plugin.so.2", "libxdp_aie_profile_plugin.so.2.26.89"},
+    {"xrt/lib/xrt/module/libxdp_aie_trace_plugin.so.2", "libxdp_aie_trace_plugin.so.2.26.89"},
+    {"xrt/lib/xrt/module/libxdp_ml_timeline_plugin.so.2", "libxdp_ml_timeline_plugin.so.2.26.89"},
+    {"xrt/lib/xrt/module/libxdp_native_plugin.so.2", "libxdp_native_plugin.so.2.26.89"},
+    {"xrt/lib/xrt/module/libxdp_user_plugin.so.2", "libxdp_user_plugin.so.2.26.89"},
+    {"xrt/lib/libvxdna.so", "libvxdna.so.1"},
+    {"xrt/lib/libvxdna.so.1", "libvxdna.so.1.0.0"},
+    {"xrt/lib/libxrt_driver_xdna.so.2", "libxrt_driver_xdna.so.2.26.260102.59.release"},
+};
+
 const PinRow kPinRows[] = {
     {"intel", "windows", "x86_64", "", "openvino-genai", "2026.4.1", "runtime/bin/intel64/Release", "openvino_win_x64",
      openvino_win_x64_archives, 1, openvino_win_x64_files, 31, openvino_win_x64_links, 0},
@@ -505,4 +556,6 @@ const PinRow kPinRows[] = {
      qualcomm_win_arm64_archives, 3, qualcomm_win_arm64_files, 33, qualcomm_win_arm64_links, 0},
     {"amd", "windows", "x86_64", "", "ryzenai", "1.9.0", "ryzenai", "amd_win_x64",
      amd_win_x64_archives, 1, amd_win_x64_files, 14, amd_win_x64_links, 0},
+    {"amd", "linux", "x86_64", "", "ryzenai", "1.9.0", "ryzenai", "amd_linux_x64",
+     amd_linux_x64_archives, 2, amd_linux_x64_files, 23, amd_linux_x64_links, 18},
 };

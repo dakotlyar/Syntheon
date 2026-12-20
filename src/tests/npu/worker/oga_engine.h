@@ -10,6 +10,7 @@
 //  - ttft = AppendTokens through the first token; decode = the rest. The window and the rules are llm_window.h's.
 
 #include "tests/npu/worker/engine_types.h"
+#include "tests/npu/worker/win_util.h"
 
 #include <cstdint>
 #include <memory>
@@ -24,7 +25,7 @@ public:
     OgaEngine();
     ~OgaEngine();
 
-    bool load(const std::wstring &libDir, Failure *failure);
+    bool load(const win::Path &libDir, Failure *failure);
     // Opens the model folder (genai_config.json inside). Failure means the NPU can't be used for the LLM (N/A).
     bool create(const std::string &modelFolderUtf8, Failure *failure);
     void destroy();

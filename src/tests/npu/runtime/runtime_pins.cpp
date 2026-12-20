@@ -102,8 +102,8 @@ const RuntimePin *runtimePinFor(NpuVendor vendor, const QString &os, const QStri
             continue;
         if (p.distro == distro)
             return &p;
-        if (p.distro == QLatin1String("ubuntu22"))
-            fallback = &p;   // the oldest glibc: what a distribution without its own build uses
+        if (p.distro == QLatin1String("ubuntu22") || (p.distro.isEmpty() && !fallback))
+            fallback = &p;   // the oldest glibc: what a distribution without its own build uses (or the one build for every distribution)
     }
     return os == QLatin1String("linux") ? fallback : nullptr;
 }
@@ -211,7 +211,14 @@ QString installFolder(const RuntimePin &pin, const QString &root)
 
 bool isStrictRuntimePath(const QString &path)
 {
-    return isStrictPackPath(path);
+    // The pack rule, with '+' allowed after a letter: libstdc++.so.6 and libxrt++.so.2 are what the loader asks for by name.
+    QString plain = path;
+    for (int i = 1; i < plain.size(); ++i)
+        if (plain.at(i) == QLatin1Char('+') && plain.at(i - 1).isLetter())
+            plain[i] = QLatin1Char('x');
+        else if (plain.at(i) == QLatin1Char('+') && plain.at(i - 1) == QLatin1Char('+'))
+            plain[i] = QLatin1Char('x');
+    return isStrictPackPath(plain);
 }
 
 } // namespace sb::npu

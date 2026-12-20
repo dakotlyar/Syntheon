@@ -1570,7 +1570,7 @@ private slots:
                 QVERIFY2(a.url.startsWith(QLatin1StringView("https://storage.openvinotoolkit.org/")) || a.url.startsWith(QLatin1StringView("https://github.com/")) || a.url.startsWith(QLatin1StringView("https://download.amd.com/")),
                          qPrintable(a.url));   // the vendors' own pages, nothing rehosted
                 QVERIFY(a.url.endsWith(a.name));
-                QVERIFY(a.format == QLatin1String("zip") || a.format == QLatin1String("tgz"));
+                QVERIFY(a.format == QLatin1String("zip") || a.format == QLatin1String("tgz") || a.format == QLatin1String("deb") || a.format == QLatin1String("debzip"));
                 QVERIFY(isStrictRuntimePath(a.name));
             }
             QSet<QString> installed, lower;
@@ -1602,7 +1602,8 @@ private slots:
             QCOMPARE(p.links.isEmpty(), p.os == QLatin1String("windows"));
             QVERIFY(installed.contains(p.engineDir + QStringLiteral("/") + (p.vendor == NpuVendor::Intel ? (p.os == QLatin1String("windows") ? QStringLiteral("openvino_c.dll")
                                                                                                                                                     : QStringLiteral("libopenvino_c.so.2026.4.1"))
-                                                                                                         : QStringLiteral("onnxruntime.dll")))
+                                                                                                         : p.os == QLatin1String("linux") ? QStringLiteral("libonnxruntime.so.1.30.0")
+                                                                                                                                           : QStringLiteral("onnxruntime.dll")))
                     || p.vendor == NpuVendor::Qualcomm);
         }
     }
@@ -1627,7 +1628,26 @@ private slots:
         QCOMPARE(i->archives.at(0).size, qint64(254143615));
         QCOMPARE(i->version, QStringLiteral("2026.4.1"));
         QVERIFY(runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64")));   // 4e: AMD's own package
-        QVERIFY(!runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("ubuntu24")));
+        // AMD's Linux build is one for every distribution (the PC's glibc is checked at detection).
+        const RuntimePin *al = runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("ubuntu24"));
+        QVERIFY(al);
+        QCOMPARE(runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("arch")), al);
+        QCOMPARE(al->archives.size(), 2);
+        QCOMPARE(al->archives.at(0).format, QStringLiteral("deb"));
+        QCOMPARE(al->archives.at(0).size, qint64(2380940568));
+        QCOMPARE(al->archives.at(0).sha256, QStringLiteral("7928fef49241f301d04287b06872d6ee051afad45125206e9a9240c27b1e4622"));
+        QCOMPARE(al->archives.at(1).format, QStringLiteral("debzip"));
+        QCOMPARE(al->archives.at(1).sha256, QStringLiteral("074c981fad839ea4b7623337f63ed772e3469f5212d16c220b0f6f8b002b7877"));
+        QCOMPARE(al->engineDir, QStringLiteral("ryzenai"));
+        QCOMPARE(al->files.size(), 23);   // 10 ONNX Runtime / Vitis libraries and 13 of XRT's
+        QCOMPARE(al->links.size(), 18);
+        for (const RuntimeFile &f : al->files)
+            QVERIFY2(f.installPath.startsWith(QLatin1String("ryzenai/")) || f.installPath.startsWith(QLatin1String("xrt/lib/")), qPrintable(f.installPath));
+        for (const RuntimeLink &l : al->links)
+            QVERIFY2(!l.target.contains(QLatin1Char('/')), qPrintable(l.installPath));
+        // What the spike showed isn't needed stays out: the 1.4 GB dyn_bins and the Python modules.
+        for (const RuntimeFile &f : al->files)
+            QVERIFY(!f.installPath.contains(QLatin1String("dyn_bins")));
         QVERIFY(!runtimePinFor(NpuVendor::Intel, QStringLiteral("windows"), QStringLiteral("arm64")));
         // Linux: each distribution has its own build; any other uses the oldest.
         for (const char *d : {"ubuntu22", "ubuntu24", "ubuntu26", "rhel8", "rhel9"}) {

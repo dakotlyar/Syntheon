@@ -3,6 +3,7 @@
 // check, signature check and elevated launch on Windows. Tests use fakes of these (the real ones
 // are only run by the manual checks).
 #include "tests/npu/runtime/runtime_installer.h"
+#include "tests/npu/runtime/deb_archive.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -341,7 +342,9 @@ std::unique_ptr<Archiver> makeSystemArchiver()
 #else
     for (const char *p : {"/usr/bin/tar", "/bin/tar"})
         if (QFileInfo::exists(QLatin1String(p)))
-            return std::make_unique<SystemArchiver>(QLatin1String(p), QFileInfo::exists(QStringLiteral("/usr/bin/bsdtar")) ? QStringLiteral("/usr/bin/bsdtar") : QString());
+            // "deb" and "debzip" (AMD's Linux downloads) are read by the deb archiver; the other formats go to the plain tar.
+            return makeDebArchiver(std::make_unique<SystemArchiver>(QLatin1String(p), QFileInfo::exists(QStringLiteral("/usr/bin/bsdtar")) ? QStringLiteral("/usr/bin/bsdtar") : QString()),
+                                   findDebTools());
     return nullptr;
 #endif
 }

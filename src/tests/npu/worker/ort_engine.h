@@ -18,6 +18,7 @@
 // must be what the pack's check.json says (amd_rules.h) before the known answer runs.
 
 #include "tests/npu/worker/engine_types.h"
+#include "tests/npu/worker/win_util.h"
 
 #include <memory>
 #include <string>
@@ -31,19 +32,19 @@ public:
     ~OrtEngine();
 
     // Loads onnxruntime.dll and the QNN provider from `qnnDir`, registers the provider and finds the NPU device.
-    bool init(const std::wstring &qnnDir, int expectedArch, Failure *failure);
+    bool init(const win::Path &qnnDir, int expectedArch, Failure *failure);
     // The AMD path (Phase 4e): loads onnxruntime.dll from the pinned Ryzen AI folder and uses the Vitis AI provider that
     // runtime carries. Model::cachePath is then the cache FOLDER and Model::cacheKey names the entry inside it.
-    bool initAmd(const std::wstring &runtimeDir, const std::wstring &vaipConfig, Failure *failure);
+    bool initAmd(const win::Path &runtimeDir, const win::Path &vaipConfig, Failure *failure);
     const std::string &ortVersion() const;
     const std::string &providerVersion() const;
 
     struct Model {
         std::string workload;        // "classify" | "detect"
-        std::wstring modelPath;      // the .onnx
-        std::wstring cachePath;      // <key>.onnx under the cache folder (AMD: the cache folder)
+        win::Path modelPath;      // the .onnx
+        win::Path cachePath;      // <key>.onnx under the cache folder (AMD: the cache folder)
         std::string cacheKey;        // AMD only: the entry's name inside the cache folder
-        std::wstring checkDir;       // check.json and check-input.bin
+        win::Path checkDir;       // check.json and check-input.bin
     };
     // Builds (or reuses) the cache, creates the session from it and runs the known answer. Replaces the previous model.
     bool load(const Model &model, Failure *failure, const StopFlag &stop);
