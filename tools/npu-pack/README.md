@@ -60,8 +60,8 @@ read.
 
 The Intel pack has three models: `resnet50-int8` (classify, INT8), `yolov8n-int8` (detect, INT8) and `llm-1b-int4` (llm, INT4,
 stateful). The files of each are listed in `config.json`. The Qualcomm pack is made by the scripts in
-[`qualcomm/`](qualcomm/README.md), which also say what is in it and where each model comes from. AMD's pack comes with its NPU
-support (Phase 4e); the tooling already accepts the `amd` vendor.
+[`qualcomm/`](qualcomm/README.md), which also say what is in it and where each model comes from. AMD's pack is made by the scripts in
+[`amd/`](amd/README.md) (Phase 4e), which say what is in it and where each model comes from.
 
 ## Where the model files come from
 

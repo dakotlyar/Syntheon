@@ -29,6 +29,8 @@ from manifest_common import CACHE_ROOT, is_hex64, sha256_of, validate_manifest
 
 # What a Qualcomm model's check files must look like (src/tests/npu/worker/known_answer.h): the input tensor's exact size.
 CHECK_INPUT_BYTES = {"classify": 1 * 3 * 224 * 224, "detect": 4 * 1 * 3 * 640 * 640}
+# AMD's ResNet-50 takes a float32 NHWC tensor (1, 224, 224, 3), ImageNet-normalised (Phase 4e).
+AMD_CHECK_INPUT_BYTES = {"classify": 4 * 1 * 224 * 224 * 3}
 
 
 def verify_release(folder):
@@ -46,7 +48,7 @@ def verify_release(folder):
     if errors:
         print("verify: invalid manifest — " + "; ".join(errors), file=sys.stderr)
         return 1
-    bad, expected_assets = 0, {"manifest.json", "manifest.sha256", "CONTENTS.md"}
+    bad, expected_assets = 0, {"manifest.json", "manifest.sha256", "CONTENTS.md", "README.md"}   # README.md: the notices beside a release
     for mo in manifest["models"]:
         names = {fo["path"].rsplit("/", 1)[-1]: fo for fo in mo["files"]}
         for fo in mo["files"]:
@@ -59,7 +61,7 @@ def verify_release(folder):
                 print(f"  BAD      {asset} (size or SHA-256 differs from the manifest)", file=sys.stderr); bad += 1
             else:
                 print(f"  ok       {fo['path']}  ({fo['size']} bytes)")
-        if mo["vendor"] == "qualcomm":
+        if mo["vendor"] in ("qualcomm", "amd"):
             bad += check_files_shape(folder, mo, names)
     for extra in sorted(p.name for p in folder.iterdir() if p.name not in expected_assets):
         print(f"  EXTRA    {extra} isn't in the manifest", file=sys.stderr); bad += 1
@@ -103,12 +105,19 @@ def check_files_shape(folder, mo, names):
         ok = isinstance(t, list) and len(t) >= 1 and all(isinstance(v, int) and v >= 0 for v in t)
     if not ok:
         print(f"  CHECK    {mo['id']}: check.json doesn't have the {workload} answer in the expected form", file=sys.stderr); bad += 1
-    if workload in CHECK_INPUT_BYTES:
+    sizes = AMD_CHECK_INPUT_BYTES if mo["vendor"] == "amd" else CHECK_INPUT_BYTES
+    if workload in sizes:
         inp = read("check-input.bin")
-        if not inp or not inp.is_file() or inp.stat().st_size != CHECK_INPUT_BYTES[workload]:
-            print(f"  CHECK    {mo['id']}: check-input.bin must be exactly {CHECK_INPUT_BYTES[workload]} bytes", file=sys.stderr); bad += 1
+        if not inp or not inp.is_file() or inp.stat().st_size != sizes[workload]:
+            print(f"  CHECK    {mo['id']}: check-input.bin must be exactly {sizes[workload]} bytes", file=sys.stderr); bad += 1
+    if mo["vendor"] == "amd" and workload == "classify":
+        # What the worker's placement check reads (src/tests/npu/worker/ort_engine.cpp): how many of the provider's own CPU operators
+        # the model may have and how many NPU pieces it is.
+        if not all(isinstance(check.get(k), int) and check[k] >= 0 for k in ("vitis_ep_cpu", "npu_subgraphs")):
+            print(f"  CHECK    {mo['id']}: check.json needs vitis_ep_cpu and npu_subgraphs for the placement check", file=sys.stderr); bad += 1
     first = mo["files"][0]["path"]
-    if not first.endswith((".gguf", ".onnx")):
+    # The Qualcomm LLM's first file is the .gguf the engine opens; AMD's LLM is opened as a folder, whose genai_config.json is first.
+    if not first.endswith((".gguf", ".onnx")) and not (mo["vendor"] == "amd" and workload == "llm" and first.endswith("/genai_config.json")):
         print(f"  CHECK    {mo['id']}: the first file ({first}) is the one the engine opens: a .onnx or .gguf", file=sys.stderr); bad += 1
     return bad
 

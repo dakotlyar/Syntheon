@@ -1,0 +1,406 @@
+{
+  "description": "AMD NPU model pack a1 (Phase 4e \\u00a73): AMD's INT8 ResNet-50 (classify) and AMD's Llama 3.2 1B NPU build (llm), no detect model. Release tag amd-1. Same conventions as qualcomm/config.json.",
+  "vendor": "amd",
+  "pack_version": "a1",
+  "tag": "amd-1",
+  "release_readme": "RELEASE-README.md",
+  "revisions": {
+    "classify": "amd/resnet50@9571294ec44368fc28d6967f32e95a15abd742c4",
+    "llm": "amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu@1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3"
+  },
+  "omitted_empty": [
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.super",
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.super",
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.super",
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.super",
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.super",
+    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.super"
+  ],
+  "inputs": [
+    {
+      "file": "inputs/golden-retriever.jpg",
+      "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Golden_Retriever_adult.jpg",
+      "sha256": "7b4cd5b81d8ff5bc36e4aa80682135715d5ad71a56705426ea28079e3a5ef8c3"
+    },
+    {
+      "file": "hf/resnet50/9571294ec44368fc28d6967f32e95a15abd742c4/ResNet_int.onnx",
+      "url": "https://huggingface.co/amd/resnet50/resolve/9571294ec44368fc28d6967f32e95a15abd742c4/ResNet_int.onnx",
+      "sha256": "57310b7fe473ba3a8fd9d4bcfc7172452bd211557c1e13ea16e8c257bf84696a"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/LICENSE.txt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/LICENSE.txt",
+      "sha256": "0b4284c1f87029e67654c7953afa16279961632cf73dcfe33374c4c2f298fa35"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/README.md",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/README.md",
+      "sha256": "001dd30e037843a1e926fa42af45898301ea708eda1438475c8e55043aa40afa"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/USE_POLICY.md",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/USE_POLICY.md",
+      "sha256": "40e2777d7faa6beaf98400654170f414d8ab29b921b5163ad4ea0a1d39894201"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/aie2_token_modellayers.0input_layernormMLADFRMSNORM_meta.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/aie2_token_modellayers.0input_layernormMLADFRMSNORM_meta.json",
+      "sha256": "e749b36047066b5c724b415c7ee372a07543a771248c3c0fab3d911df7f389fe"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/filter_bins.log",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/filter_bins.log",
+      "sha256": "6810f169cd26eaaeee2b085559fd7e6b75c4890268512f618836268282894437"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/txn_bins.zip",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/txn_bins.zip",
+      "sha256": "b62fb0e374871352737c4e25ad63e957d8b6b19e6bf24923b88f7dfa4a2cf9ff"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/chat_template.jinja",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/chat_template.jinja",
+      "sha256": "b582d2fda0f25a88324b6b5d56812b56f6f2c7890a08c9503cbed42ed70c7f3e"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/config.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/config.json",
+      "sha256": "a7b496e93d02d698382684d1ae417e3e0ed4cfb8781ebbc913cf37b0c10ed06e"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.fconst",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.fconst",
+      "sha256": "576d2860835371798a88993772beae5c20b5bcf8abb00254ba83c1140c505354"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.state",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.state",
+      "sha256": "8fc5c214c6a85e9e7056d178f74c11540bf572b6d7ee2b092867a117b0f1930a"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.ctrlpkt",
+      "sha256": "e65a39e29225d989ee69e99108d35aa94227dd0bbd5ee22b6fc26fe3ba68b729"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.meta",
+      "sha256": "887d838b187d82af2c4818cb45d12d0bfa3eccc4017827643be042f9ff29dae0"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.ctrlpkt",
+      "sha256": "c058e1d1ffb371795e8ac5c7f03c956946aee4d5c8ca9d4a3ffa2171c16cafa3"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.meta",
+      "sha256": "c50f8eae27594e4dd1c4acd3e996a5ddcddccb755babca332cd224d9ec0b4128"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.ctrlpkt",
+      "sha256": "83e7bd163fc41259a0e73c6453a92312fb0b207e5d4cc5d8ffce6de7a11ae700"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.meta",
+      "sha256": "9bbf28a446d24ef0e6df8935b30b17a9de7c87ed0955066a0ed7f71a4ee326b4"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.ctrlpkt",
+      "sha256": "6578186028e6d37b5e15ad6fa41270a24e63d93225be981d581ba7c72f5d2ac4"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.meta",
+      "sha256": "61f2d96ab98dac3ffda8f74cc9e0897d8b7bf0a3d0ba99374857b1df4986f1e5"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.ctrlpkt",
+      "sha256": "79df1ac56924cf41d1af50fa8a4228d32824c96b2f942aaa0efc701abcb0a8d4"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.meta",
+      "sha256": "505ddc9b0ae93494db59773b85c87a7c1f1443493f7c757f20b6cbc9f7ecb1c9"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.ctrlpkt",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.ctrlpkt",
+      "sha256": "82a5ec7bf579394be14f624e85986858f5f0f9443dfd8e108a04107bbee0345d"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.meta",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.meta",
+      "sha256": "75428c65d1fede58adc9547eb59b40da92616189db8f89c8f9056749943166c8"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/genai_config.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/genai_config.json",
+      "sha256": "7b4a24a37482f80b25d67ba5790978464d9804e31c003a046f0a156aa97acf0c"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/generation_config.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/generation_config.json",
+      "sha256": "b43d8b2ee6a293ff469aa6b22a06cd1cebf5aa248a3447f833f35291961367d0"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.bin",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.bin",
+      "sha256": "92e3416dd0cbb60cc4acfbcb03fd7b184b8d03d12d1763a294b305cf3c3b1841"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx",
+      "sha256": "2505f62f6c70b8975a7c783a046e4f1001f476bc22f52e6e17880c03317397e0"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx.data",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx.data",
+      "sha256": "b865c9b448ff393cea8a82eab11d54d534e2f094bbb4b292eff22c3e378be63e"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.pb.bin",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.pb.bin",
+      "sha256": "cc66cc9dc9ab4c38f73033b6b759ec1eb950fd2861486c6ed7da35a35175d497"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/params.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/params.json",
+      "sha256": "1d616a44f3cdac29b9288cf14718b76eb1bed56ed38be1f7e39b06ed139e3733"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/rai_config.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/rai_config.json",
+      "sha256": "5fe56cfd6dcfffdac0030a6ddbcb040158a7cb252aaaaf17bd3bf5d47afa91e8"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/special_tokens_map.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/special_tokens_map.json",
+      "sha256": "6f38c73729248f6c127296386e3cdde96e254636cc58b4169d3fd32328d9a8ec"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.json",
+      "sha256": "6b9e4e7fb171f92fd137b777cc2714bf87d11576700a1dcd7a399e7bbe39537b"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.model",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.model",
+      "sha256": "82e9d31979e92ab929cd544440f129d9ecd797b69e327f80f17e1c50d5551b55"
+    },
+    {
+      "file": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer_config.json",
+      "url": "https://huggingface.co/amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu/resolve/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer_config.json",
+      "sha256": "7b20e9113db1c2c978bde0dd4d605283d01b284e6db7e73dae3f431bdbdb8b54"
+    }
+  ],
+  "models": [
+    {
+      "id": "resnet50-int8",
+      "workload": "classify",
+      "precision": "INT8",
+      "version": "1",
+      "files": [
+        {
+          "name": "ResNet_int.onnx",
+          "source": "hf/resnet50/9571294ec44368fc28d6967f32e95a15abd742c4/ResNet_int.onnx",
+          "source_sha256": "57310b7fe473ba3a8fd9d4bcfc7172452bd211557c1e13ea16e8c257bf84696a"
+        },
+        {
+          "name": "check.json",
+          "source": "checks/classify/check.json"
+        },
+        {
+          "name": "check-input.bin",
+          "source": "checks/classify/check-input.bin"
+        }
+      ]
+    },
+    {
+      "id": "llama-3.2-1b-npu",
+      "workload": "llm",
+      "precision": "INT4 AWQ",
+      "version": "1",
+      "files": [
+        {
+          "name": "genai_config.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/genai_config.json",
+          "source_sha256": "7b4a24a37482f80b25d67ba5790978464d9804e31c003a046f0a156aa97acf0c"
+        },
+        {
+          "name": "LICENSE.txt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/LICENSE.txt",
+          "source_sha256": "0b4284c1f87029e67654c7953afa16279961632cf73dcfe33374c4c2f298fa35"
+        },
+        {
+          "name": "README.md",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/README.md",
+          "source_sha256": "001dd30e037843a1e926fa42af45898301ea708eda1438475c8e55043aa40afa"
+        },
+        {
+          "name": "USE_POLICY.md",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/USE_POLICY.md",
+          "source_sha256": "40e2777d7faa6beaf98400654170f414d8ab29b921b5163ad4ea0a1d39894201"
+        },
+        {
+          "name": "cache/aie2_token_modellayers.0input_layernormMLADFRMSNORM_meta.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/aie2_token_modellayers.0input_layernormMLADFRMSNORM_meta.json",
+          "source_sha256": "e749b36047066b5c724b415c7ee372a07543a771248c3c0fab3d911df7f389fe"
+        },
+        {
+          "name": "cache/filter_bins.log",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/filter_bins.log",
+          "source_sha256": "6810f169cd26eaaeee2b085559fd7e6b75c4890268512f618836268282894437"
+        },
+        {
+          "name": "cache/txn_bins.zip",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/cache/txn_bins.zip",
+          "source_sha256": "b62fb0e374871352737c4e25ad63e957d8b6b19e6bf24923b88f7dfa4a2cf9ff"
+        },
+        {
+          "name": "chat_template.jinja",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/chat_template.jinja",
+          "source_sha256": "b582d2fda0f25a88324b6b5d56812b56f6f2c7890a08c9503cbed42ed70c7f3e"
+        },
+        {
+          "name": "config.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/config.json",
+          "source_sha256": "a7b496e93d02d698382684d1ae417e3e0ed4cfb8781ebbc913cf37b0c10ed06e"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.fconst",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.fconst",
+          "source_sha256": "576d2860835371798a88993772beae5c20b5bcf8abb00254ba83c1140c505354"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.state",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.state",
+          "source_sha256": "8fc5c214c6a85e9e7056d178f74c11540bf572b6d7ee2b092867a117b0f1930a"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.ctrlpkt",
+          "source_sha256": "e65a39e29225d989ee69e99108d35aa94227dd0bbd5ee22b6fc26fe3ba68b729"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.meta",
+          "source_sha256": "887d838b187d82af2c4818cb45d12d0bfa3eccc4017827643be042f9ff29dae0"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.ctrlpkt",
+          "source_sha256": "c058e1d1ffb371795e8ac5c7f03c956946aee4d5c8ca9d4a3ffa2171c16cafa3"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.meta",
+          "source_sha256": "c50f8eae27594e4dd1c4acd3e996a5ddcddccb755babca332cd224d9ec0b4128"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.ctrlpkt",
+          "source_sha256": "83e7bd163fc41259a0e73c6453a92312fb0b207e5d4cc5d8ffce6de7a11ae700"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.meta",
+          "source_sha256": "9bbf28a446d24ef0e6df8935b30b17a9de7c87ed0955066a0ed7f71a4ee326b4"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.ctrlpkt",
+          "source_sha256": "6578186028e6d37b5e15ad6fa41270a24e63d93225be981d581ba7c72f5d2ac4"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.meta",
+          "source_sha256": "61f2d96ab98dac3ffda8f74cc9e0897d8b7bf0a3d0ba99374857b1df4986f1e5"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.ctrlpkt",
+          "source_sha256": "79df1ac56924cf41d1af50fa8a4228d32824c96b2f942aaa0efc701abcb0a8d4"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.meta",
+          "source_sha256": "505ddc9b0ae93494db59773b85c87a7c1f1443493f7c757f20b6cbc9f7ecb1c9"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.ctrlpkt",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.ctrlpkt",
+          "source_sha256": "82a5ec7bf579394be14f624e85986858f5f0f9443dfd8e108a04107bbee0345d"
+        },
+        {
+          "name": "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.meta",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.meta",
+          "source_sha256": "75428c65d1fede58adc9547eb59b40da92616189db8f89c8f9056749943166c8"
+        },
+        {
+          "name": "generation_config.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/generation_config.json",
+          "source_sha256": "b43d8b2ee6a293ff469aa6b22a06cd1cebf5aa248a3447f833f35291961367d0"
+        },
+        {
+          "name": "model.bin",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.bin",
+          "source_sha256": "92e3416dd0cbb60cc4acfbcb03fd7b184b8d03d12d1763a294b305cf3c3b1841"
+        },
+        {
+          "name": "model.onnx",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx",
+          "source_sha256": "2505f62f6c70b8975a7c783a046e4f1001f476bc22f52e6e17880c03317397e0"
+        },
+        {
+          "name": "model.onnx.data",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.onnx.data",
+          "source_sha256": "b865c9b448ff393cea8a82eab11d54d534e2f094bbb4b292eff22c3e378be63e"
+        },
+        {
+          "name": "model.pb.bin",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/model.pb.bin",
+          "source_sha256": "cc66cc9dc9ab4c38f73033b6b759ec1eb950fd2861486c6ed7da35a35175d497"
+        },
+        {
+          "name": "params.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/params.json",
+          "source_sha256": "1d616a44f3cdac29b9288cf14718b76eb1bed56ed38be1f7e39b06ed139e3733"
+        },
+        {
+          "name": "rai_config.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/rai_config.json",
+          "source_sha256": "5fe56cfd6dcfffdac0030a6ddbcb040158a7cb252aaaaf17bd3bf5d47afa91e8"
+        },
+        {
+          "name": "special_tokens_map.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/special_tokens_map.json",
+          "source_sha256": "6f38c73729248f6c127296386e3cdde96e254636cc58b4169d3fd32328d9a8ec"
+        },
+        {
+          "name": "tokenizer.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.json",
+          "source_sha256": "6b9e4e7fb171f92fd137b777cc2714bf87d11576700a1dcd7a399e7bbe39537b"
+        },
+        {
+          "name": "tokenizer.model",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer.model",
+          "source_sha256": "82e9d31979e92ab929cd544440f129d9ecd797b69e327f80f17e1c50d5551b55"
+        },
+        {
+          "name": "tokenizer_config.json",
+          "source": "hf/llama-3.2-1b-npu/1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3/tokenizer_config.json",
+          "source_sha256": "7b20e9113db1c2c978bde0dd4d605283d01b284e6db7e73dae3f431bdbdb8b54"
+        },
+        {
+          "name": "check.json",
+          "source": "checks/llm/check.json"
+        }
+      ]
+    }
+  ]
+}

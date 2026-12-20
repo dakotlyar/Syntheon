@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """usage: make_pack.py <workdir> <output dir> [--config config.json]
-Builds the Qualcomm pack's release folder (Phase 4d §3.1, §9.2): every file of config.json by its flat release name (the
+Builds a pack's release folder (Qualcomm's by default; AMD's with --config ../amd/config.json, whose "vendor" names it) (Phase 4d §3.1, §9.2): every file of config.json by its flat release name (the
 manifest path with "/" turned into "__"), the manifest.json whose exact bytes the app pins, manifest.sha256 (that pin) and
 CONTENTS.md (path, size, sha256). Every path must pass the app's strict rule (manifest_common.is_strict_pack_path), and a model's
 first file is the one the engine opens (the .onnx, the .gguf). Nothing is published: the folder is only written."""
@@ -15,6 +15,7 @@ ap.add_argument("work", type=Path); ap.add_argument("out", type=Path)
 ap.add_argument("--config", type=Path, default=Path(__file__).with_name("config.json"))
 a = ap.parse_args()
 cfg = json.loads(a.config.read_text())
+vendor = cfg.get("vendor", "qualcomm")
 # Every downloaded input must be exactly the one config.json pins, before anything is built from it (an optional one only if present).
 for item in cfg.get("inputs", []):
     p = a.work / item["file"]
@@ -30,7 +31,7 @@ models, rows, failed = [], [], 0
 for mo in cfg["models"]:
     files = []
     for fo in mo["files"]:
-        rel = f"qualcomm/{mo['workload']}/{mo['id']}/{mo['version']}/{fo['name']}"
+        rel = f"{vendor}/{mo['workload']}/{mo['id']}/{mo['version']}/{fo['name']}"
         why = is_strict_pack_path(rel)
         if why:
             print(f"PATH RULE FAILS  {rel}: {why}", file=sys.stderr); failed += 1; continue
@@ -46,7 +47,7 @@ for mo in cfg["models"]:
             shutil.copyfile(src, dest)
         files.append({"path": rel, "size": size, "sha256": digest})
         rows.append((rel, size, digest))
-    models.append({"id": mo["id"], "vendor": "qualcomm", "workload": mo["workload"], "precision": mo["precision"], "files": files})
+    models.append({"id": mo["id"], "vendor": vendor, "workload": mo["workload"], "precision": mo["precision"], "files": files})
 if failed:
     sys.exit(f"{failed} path(s) fail the strict rule")
 manifest = {"schema": 1, "pack_version": cfg["pack_version"], "models": models}
@@ -57,10 +58,13 @@ raw = serialise_manifest(manifest).encode("utf-8")
 (a.out / "manifest.json").write_bytes(raw)
 pin = hashlib.sha256(raw).hexdigest()
 (a.out / "manifest.sha256").write_text(pin + "\n")
-lines = ["# qualcomm-1 contents", "", f"manifest.json sha256 `{pin}` (pack_version `{cfg['pack_version']}`)", "",
+lines = [f"# {cfg['tag']} contents", "", f"manifest.json sha256 `{pin}` (pack_version `{cfg['pack_version']}`)", "",
          "| path | size | sha256 |", "|---|---:|---|"]
 lines += [f"| `{r}` | {s:,} | `{h}` |" for r, s, h in rows]
 total = sum(s for _, s, _ in rows)
 lines += ["", f"{len(rows)} files, {total:,} bytes ({total / 1e6:.1f} MB). Not published."]
+# Notices that go beside the pack in its release (licences, "Built with ..."): a file of the recipe, copied as README.md. Not a pack file.
+if cfg.get("release_readme"):
+    shutil.copyfile(a.config.parent / cfg["release_readme"], a.out / "README.md")
 (a.out / "CONTENTS.md").write_text("\n".join(lines) + "\n")
 print("\n".join(lines))

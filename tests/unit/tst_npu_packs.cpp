@@ -132,6 +132,38 @@ private slots:
         QVERIFY(currentPackTags().contains(QStringLiteral("amd-1")));
     }
 
+    // The embedded amd-1 manifest (built by tools/npu-pack/amd): two models, no detect, every path passing the strict rule, and each
+    // model's first file is the one the engine opens.
+    void amdManifestIsWellFormedAndHasNoDetectModel()
+    {
+        const PackPin *pin = packFor(NpuVendor::Amd);
+        QVERIFY(pin);
+        QString error;
+        const std::optional<Pack> pack = packFromBytes(pin->tag, embeddedManifest(*pin), &error);
+        QVERIFY2(pack, qPrintable(error));
+        QCOMPARE(pack->manifest.pack_version, QStringLiteral("a1"));
+        QCOMPARE(pack->manifest.models.size(), 2);
+        QCOMPARE(pack->manifest.models.at(0).workload, QStringLiteral("classify"));
+        QCOMPARE(pack->manifest.models.at(1).workload, QStringLiteral("llm"));
+        QCOMPARE(pack->manifest.models.at(0).files.first().path, QStringLiteral("amd/classify/resnet50-int8/1/ResNet_int.onnx"));
+        QCOMPARE(pack->manifest.models.at(1).files.first().path, QStringLiteral("amd/llm/llama-3.2-1b-npu/1/genai_config.json"));
+        QSet<QString> assets;
+        for (const ManifestModel &m : pack->manifest.models) {
+            QCOMPARE(m.vendor, QStringLiteral("amd"));
+            for (const ManifestFile &f : m.files) {
+                QVERIFY2(!assetName(f.path).isEmpty(), qPrintable(f.path));
+                QVERIFY(f.size > 0);   // a release can't carry an empty file, and the manifest refuses one
+                QVERIFY(!assets.contains(assetName(f.path)));
+                assets.insert(assetName(f.path));
+            }
+        }
+        // The Llama licence travels with the model's files.
+        bool licence = false;
+        for (const ManifestFile &f : pack->manifest.models.at(1).files)
+            licence = licence || f.path.endsWith(QLatin1String("/LICENSE.txt"));
+        QVERIFY(licence);
+    }
+
     // --- Qualcomm's pack (qualcomm-1): published, pinned by its manifest's SHA-256. -------
 
     void qualcommPinIsTheReleasedManifestAndLoads()

@@ -1,0 +1,212 @@
+{
+  "schema": 1,
+  "pack_version": "a1",
+  "models": [
+    {
+      "id": "resnet50-int8",
+      "vendor": "amd",
+      "workload": "classify",
+      "precision": "INT8",
+      "files": [
+        {
+          "path": "amd/classify/resnet50-int8/1/ResNet_int.onnx",
+          "size": 102274800,
+          "sha256": "57310b7fe473ba3a8fd9d4bcfc7172452bd211557c1e13ea16e8c257bf84696a"
+        },
+        {
+          "path": "amd/classify/resnet50-int8/1/check.json",
+          "size": 53,
+          "sha256": "aedec66a43c81fdc2b591b24d9a7d5a9cb96bd6db84e8a71044d9fef1c6759b5"
+        },
+        {
+          "path": "amd/classify/resnet50-int8/1/check-input.bin",
+          "size": 602112,
+          "sha256": "bc7125669581571b369858c256a87c5cc7ec524297f3f66309e73a28414af99d"
+        }
+      ]
+    },
+    {
+      "id": "llama-3.2-1b-npu",
+      "vendor": "amd",
+      "workload": "llm",
+      "precision": "INT4 AWQ",
+      "files": [
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/genai_config.json",
+          "size": 2363,
+          "sha256": "7b4a24a37482f80b25d67ba5790978464d9804e31c003a046f0a156aa97acf0c"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/LICENSE.txt",
+          "size": 7712,
+          "sha256": "0b4284c1f87029e67654c7953afa16279961632cf73dcfe33374c4c2f298fa35"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/README.md",
+          "size": 2174,
+          "sha256": "001dd30e037843a1e926fa42af45898301ea708eda1438475c8e55043aa40afa"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/USE_POLICY.md",
+          "size": 6021,
+          "sha256": "40e2777d7faa6beaf98400654170f414d8ab29b921b5163ad4ea0a1d39894201"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/cache/aie2_token_modellayers.0input_layernormMLADFRMSNORM_meta.json",
+          "size": 664489,
+          "sha256": "e749b36047066b5c724b415c7ee372a07543a771248c3c0fab3d911df7f389fe"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/cache/filter_bins.log",
+          "size": 8517,
+          "sha256": "6810f169cd26eaaeee2b085559fd7e6b75c4890268512f618836268282894437"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/cache/txn_bins.zip",
+          "size": 4163053,
+          "sha256": "b62fb0e374871352737c4e25ad63e957d8b6b19e6bf24923b88f7dfa4a2cf9ff"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/chat_template.jinja",
+          "size": 3920,
+          "sha256": "b582d2fda0f25a88324b6b5d56812b56f6f2c7890a08c9503cbed42ed70c7f3e"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/config.json",
+          "size": 3106,
+          "sha256": "a7b496e93d02d698382684d1ae417e3e0ed4cfb8781ebbc913cf37b0c10ed06e"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.fconst",
+          "size": 686520384,
+          "sha256": "576d2860835371798a88993772beae5c20b5bcf8abb00254ba83c1140c505354"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM.state",
+          "size": 2994,
+          "sha256": "8fc5c214c6a85e9e7056d178f74c11540bf572b6d7ee2b092867a117b0f1930a"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.ctrlpkt",
+          "size": 4593864,
+          "sha256": "e65a39e29225d989ee69e99108d35aa94227dd0bbd5ee22b6fc26fe3ba68b729"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.meta",
+          "size": 901661,
+          "sha256": "887d838b187d82af2c4818cb45d12d0bfa3eccc4017827643be042f9ff29dae0"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.ctrlpkt",
+          "size": 4593864,
+          "sha256": "c058e1d1ffb371795e8ac5c7f03c956946aee4d5c8ca9d4a3ffa2171c16cafa3"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.meta",
+          "size": 901661,
+          "sha256": "c50f8eae27594e4dd1c4acd3e996a5ddcddccb755babca332cd224d9ec0b4128"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.ctrlpkt",
+          "size": 4546248,
+          "sha256": "83e7bd163fc41259a0e73c6453a92312fb0b207e5d4cc5d8ffce6de7a11ae700"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.meta",
+          "size": 901658,
+          "sha256": "9bbf28a446d24ef0e6df8935b30b17a9de7c87ed0955066a0ed7f71a4ee326b4"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.ctrlpkt",
+          "size": 4593864,
+          "sha256": "6578186028e6d37b5e15ad6fa41270a24e63d93225be981d581ba7c72f5d2ac4"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.meta",
+          "size": 901661,
+          "sha256": "61f2d96ab98dac3ffda8f74cc9e0897d8b7bf0a3d0ba99374857b1df4986f1e5"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.ctrlpkt",
+          "size": 4593864,
+          "sha256": "79df1ac56924cf41d1af50fa8a4228d32824c96b2f942aaa0efc701abcb0a8d4"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.meta",
+          "size": 901661,
+          "sha256": "505ddc9b0ae93494db59773b85c87a7c1f1443493f7c757f20b6cbc9f7ecb1c9"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.ctrlpkt",
+          "size": 4593864,
+          "sha256": "82a5ec7bf579394be14f624e85986858f5f0f9443dfd8e108a04107bbee0345d"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.meta",
+          "size": 901659,
+          "sha256": "75428c65d1fede58adc9547eb59b40da92616189db8f89c8f9056749943166c8"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/generation_config.json",
+          "size": 184,
+          "sha256": "b43d8b2ee6a293ff469aa6b22a06cd1cebf5aa248a3447f833f35291961367d0"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/model.bin",
+          "size": 690836480,
+          "sha256": "92e3416dd0cbb60cc4acfbcb03fd7b184b8d03d12d1763a294b305cf3c3b1841"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/model.onnx",
+          "size": 415649,
+          "sha256": "2505f62f6c70b8975a7c783a046e4f1001f476bc22f52e6e17880c03317397e0"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/model.onnx.data",
+          "size": 561053696,
+          "sha256": "b865c9b448ff393cea8a82eab11d54d534e2f094bbb4b292eff22c3e378be63e"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/model.pb.bin",
+          "size": 5829,
+          "sha256": "cc66cc9dc9ab4c38f73033b6b759ec1eb950fd2861486c6ed7da35a35175d497"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/params.json",
+          "size": 220,
+          "sha256": "1d616a44f3cdac29b9288cf14718b76eb1bed56ed38be1f7e39b06ed139e3733"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/rai_config.json",
+          "size": 230,
+          "sha256": "5fe56cfd6dcfffdac0030a6ddbcb040158a7cb252aaaaf17bd3bf5d47afa91e8"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/special_tokens_map.json",
+          "size": 296,
+          "sha256": "6f38c73729248f6c127296386e3cdde96e254636cc58b4169d3fd32328d9a8ec"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/tokenizer.json",
+          "size": 17209920,
+          "sha256": "6b9e4e7fb171f92fd137b777cc2714bf87d11576700a1dcd7a399e7bbe39537b"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/tokenizer.model",
+          "size": 2183982,
+          "sha256": "82e9d31979e92ab929cd544440f129d9ecd797b69e327f80f17e1c50d5551b55"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/tokenizer_config.json",
+          "size": 338,
+          "sha256": "7b20e9113db1c2c978bde0dd4d605283d01b284e6db7e73dae3f431bdbdb8b54"
+        },
+        {
+          "path": "amd/llm/llama-3.2-1b-npu/1/check.json",
+          "size": 98,
+          "sha256": "cf61e2134898586d5c3218fbd31b29d4a86623b055293168a0a486194cf53f94"
+        }
+      ]
+    }
+  ]
+}

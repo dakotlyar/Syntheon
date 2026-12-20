@@ -12,4 +12,5 @@ qt_add_resources(syntheon_test_npu "syntheon_npu_packs"
     FILES
         packs/intel-2.json
         packs/qualcomm-1.json
+        packs/amd-1.json
 )

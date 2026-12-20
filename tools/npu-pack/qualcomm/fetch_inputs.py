@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""usage: fetch_inputs.py <workdir> [--optional]
+"""usage: fetch_inputs.py <workdir> [--optional] [--config config.json]   (AMD's pack: --config ../amd/config.json)
 Downloads the pack's inputs into <workdir> (the only step that needs the network; every container step after it runs with
 --network none) and unpacks the ones config.json says to. Every download is hashed and must be the SHA-256 config.json lists, or it
 is deleted and the script stops: a mirror, a proxy or a hijacked URL can't hand the build anything else. A file already there is
@@ -54,7 +54,8 @@ def main():
         sys.exit(__doc__)
     work = Path(sys.argv[1])
     optional = "--optional" in sys.argv
-    for item in json.loads(CONFIG.read_text())["inputs"]:
+    config = Path(sys.argv[sys.argv.index("--config") + 1]) if "--config" in sys.argv else CONFIG
+    for item in json.loads(config.read_text())["inputs"]:
         if item.get("optional") and not optional:
             continue
         dest = work / item["file"]
