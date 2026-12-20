@@ -233,6 +233,23 @@ void ScreenshotTour::gallery()
              setupOn("missing", npu::NpuVendor::Qualcomm)();
              openDialog(QStringLiteral("firstrun"));
          }, [=, this] { closeDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-welcome-amd"), [=, this, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupOn("missing", npu::NpuVendor::Amd)();
+             openDialog(QStringLiteral("firstrun"));
+         }, [=, this] { closeDialog(); setupOver(); }, 700},
+        {QStringLiteral("setup-notice-amd"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("missing", npu::NpuVendor::Amd)(); },
+         setupOver, 700},
+        {QStringLiteral("setup-dialog-running-amd"), [=, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("running", npu::NpuVendor::Amd, 800)();
+         }, setupOver, 700},
+        {QStringLiteral("setup-dialog-checking-amd"), [=, &app] {
+             app.setSection(QStringLiteral("run"));
+             setupPicks(false);
+             setupOn("checking", npu::NpuVendor::Amd)();
+         }, setupOver, 700},
         {QStringLiteral("setup-dialog-running"), [=, &app] { app.setSection(QStringLiteral("run")); setupPicks(false); setupOn("running")(); },
          setupOver, 700},
         {QStringLiteral("setup-dialog-running-qualcomm"), [=, &app] {
@@ -331,6 +348,10 @@ void ScreenshotTour::gallery()
         {QStringLiteral("results-npu-qualcomm"), [=, this] {
              m_seeded[QStringLiteral("npu-qualcomm")] = seedPageRun(QStringLiteral("full"), 0, false, false, 1.0, QStringLiteral("qualcomm"));
              openRun("npu-qualcomm", "npu")();
+         }, leaveResults, 600},
+        {QStringLiteral("results-npu-amd"), [=, this] {
+             m_seeded[QStringLiteral("npu-amd")] = seedPageRun(QStringLiteral("full"), 0, false, false, 1.0, QStringLiteral("amd"));
+             openRun("npu-amd", "npu")();
          }, leaveResults, 600},
         {QStringLiteral("system"), section("system"), none},
         {QStringLiteral("settings"), section("settings"), none},

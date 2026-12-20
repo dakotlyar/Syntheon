@@ -217,6 +217,34 @@ TestCase {
         compare(findChild(dialog.contentItem, "npuCardTotal").text, "Download size: 918 MB")
     }
 
+    function test_amdWelcomeSaysTheSizesAndTheLicenseBeforeInstall() {
+        Fixtures.setupScenario("missing", "amd")
+        const dialog = createTemporaryObject(firstRun, test)
+        dialog.open()
+        tryVerify(function() { return dialog.opened }, 5000)
+        compare(findChild(dialog.contentItem, "npuCardLicense").text, "AMD's Ryzen AI runtime is under AMD's license. Installing it means you accept it.")
+        verify(findChild(dialog.contentItem, "npuCardLicenseLink").visible)
+        compare(findChild(dialog.contentItem, "includeModels").text, "Include the test models (2000 MB)")
+        compare(findChild(dialog.contentItem, "npuCardTotal").text, "Download size: 2289 MB")
+        verify(findChild(dialog.contentItem, "npuCardText").text.indexOf("289 MB") > 0)
+        // Intel has no such line.
+        Fixtures.setupScenario("missing", "intel")
+        verify(!findChild(dialog.contentItem, "npuCardLicense").visible)
+    }
+
+    function test_amdCheckStepSaysItIsPreparingTheNpu() {
+        Fixtures.setupScenario("checking", "amd")
+        const dialog = createTemporaryObject(setupDialog, test)
+        tryVerify(function() { return dialog.opened }, 5000)
+        compare(findChild(findChild(dialog.contentItem, "step-check"), "stepValue").text, "Preparing the NPU, up to a minute")
+    }
+
+    function test_amdSettingsRowNamesRyzenAi() {
+        Fixtures.setupScenario("ready", "amd")
+        const screen = createTemporaryObject(settingsScreen, test)
+        compare(findChild(screen, "npuRuntimeName").text, "AMD Ryzen AI 1.9.0")
+    }
+
     function test_welcomeKeepsTheRunsFolderWhenNothingNeedsSetup() {
         Fixtures.setupScenario("ready")
         const dialog = createTemporaryObject(firstRun, test)

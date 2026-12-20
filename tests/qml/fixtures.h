@@ -124,7 +124,7 @@ public:
     Q_INVOKABLE void npuClear() { run->npuPack().clearStateForTest(); }
     Q_INVOKABLE void npuRunning(bool on) { run->npuPack().setRunning(on); }
     // The NPU setup (Phase 4d §4): made-up runtime pins, and the controller put in a state without an installer.
-    // vendor: "intel" | "qualcomm". scenario: see NpuSetupController::setScenarioForTest.
+    // vendor: "intel" | "qualcomm" | "amd". scenario: see NpuSetupController::setScenarioForTest.
     Q_INVOKABLE void setupScenario(const QString &scenario, const QString &vendor = QStringLiteral("intel"), double doneMb = 412)
     {
         static const QVector<sb::npu::RuntimePin> pins = sb::NpuSetupController::samplePinsForTest();
@@ -137,7 +137,8 @@ public:
         };
         b.vcMissing = [](const QString &arch) { return arch == QLatin1String("arm64"); };
         setup->setBackendForTest(b);
-        setup->setScenarioForTest(scenario, vendor == QLatin1String("qualcomm") ? sb::npu::NpuVendor::Qualcomm : sb::npu::NpuVendor::Intel, doneMb);
+        setup->setScenarioForTest(scenario, vendor == QLatin1String("qualcomm") ? sb::npu::NpuVendor::Qualcomm
+                                                                       : vendor == QLatin1String("amd") ? sb::npu::NpuVendor::Amd : sb::npu::NpuVendor::Intel, doneMb);
     }
     // The NPU card pickable (this PC may have no NPU), or back to what a PC without one shows.
     Q_INVOKABLE void offerNpu(bool on)

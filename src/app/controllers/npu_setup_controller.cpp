@@ -423,8 +423,10 @@ QString NpuSetupController::noticeText() const
         return QStringLiteral("Add your account to the render group, then sign out and back in.");
     if (m_state == QLatin1String("damaged"))
         return QStringLiteral("Some of %1's runtime files are missing or changed. %2.").arg(vendorName(), totalSizeText() + QStringLiteral(" to reinstall"));
-    return QStringLiteral("%1's runtime isn't installed. %2%3.")
-        .arg(vendorName(), totalSizeText(), m_includeModels && modelsNeeded() ? QStringLiteral(", including the test models") : QString());
+    const QString lic = licenseText();
+    return QStringLiteral("%1's runtime isn't installed. %2%3.%4")
+        .arg(vendorName(), totalSizeText(), m_includeModels && modelsNeeded() ? QStringLiteral(", including the test models") : QString(),
+             lic.isEmpty() ? QString() : QLatin1Char(' ') + lic);
 }
 
 QString NpuSetupController::noticePrimary() const
@@ -560,6 +562,17 @@ QString NpuSetupController::runtimeInfo() const
         return m_foundVersion.isEmpty() ? QStringLiteral("Found on this PC; scores were set with %1").arg(p->version)
                                         : QStringLiteral("Version %1 found on this PC; scores were set with %2").arg(m_foundVersion, p->version);
     return QStringLiteral("%1 to download").arg(runtimeSizeText());
+}
+
+// AMD's runtime comes under AMD's own license; the line goes before the install button (Phase 4e §2). No checkbox, no stored setting.
+QString NpuSetupController::licenseText() const
+{
+    return vendor() == NpuVendor::Amd ? QStringLiteral("AMD's Ryzen AI runtime is under AMD's license. Installing it means you accept it.") : QString();
+}
+
+QString NpuSetupController::licenseUrl() const
+{
+    return vendor() == NpuVendor::Amd ? QStringLiteral("https://ryzenai.docs.amd.com/en/latest/licenses.html") : QString();
 }
 
 QString NpuSetupController::whereText() const
@@ -793,7 +806,9 @@ void NpuSetupController::onStage(const QString &stage)
                 m_modelsDone = true;
                 m_modelsDoneBytes = m_modelsBytes;
             }
-            setStep(QStringLiteral("check"), QStringLiteral("doing"), QStringLiteral("Waiting for the NPU"));
+            // AMD compiles the classifier here, once (Phase 4e §3): 18-35 s on Windows.
+            setStep(QStringLiteral("check"), QStringLiteral("doing"),
+                    vendor() == NpuVendor::Amd ? QStringLiteral("Preparing the NPU, up to a minute") : QStringLiteral("Waiting for the NPU"));
         }
     }
     emit progressChanged();
@@ -1118,6 +1133,8 @@ QVector<RuntimePin> NpuSetupController::samplePinsForTest()
     };
     return {make(NpuVendor::Intel, QStringLiteral("openvino-genai"), QStringLiteral("2026.4.1"), QStringLiteral("x86_64"),
                  {{QStringLiteral("openvino-genai-2026.4.1.zip"), 254000000}}, 254000000),
+            make(NpuVendor::Amd, QStringLiteral("ryzenai"), QStringLiteral("1.9.0"), QStringLiteral("x86_64"),
+                 {{QStringLiteral("RyzenAI_Deployment.1.9.0.nupkg"), 289000000}}, 330000000),
             make(NpuVendor::Qualcomm, QStringLiteral("onnxruntime-qnn"), QStringLiteral("1.30.0"), QStringLiteral("arm64"),
                  {{QStringLiteral("onnxruntime-1.30.0-win-arm64.zip"), 84000000},
                   {QStringLiteral("onnxruntime-qnn-2.9.0-win-arm64.zip"), 65000000},
@@ -1151,7 +1168,8 @@ void NpuSetupController::setScenarioForTest(const QString &scenario, NpuVendor v
     m_hostDialog.clear();
     const RuntimePin *p = pin();
     m_withModels = m_includeModels;
-    m_modelsMissingBytes = vendor == NpuVendor::Qualcomm ? 670000000 : 669000000;
+    // AMD's two models: the classifier (about 100 MB) and the 1B LLM (1.9 GB).
+    m_modelsMissingBytes = vendor == NpuVendor::Qualcomm ? 670000000 : vendor == NpuVendor::Amd ? 2000000000 : 669000000;
     m_vcNeeded = vendor == NpuVendor::Qualcomm;
     m_runtimeBytes = p ? p->downloadBytes() : 0;
     m_modelsBytes = m_withModels ? m_modelsMissingBytes : 0;
@@ -1197,6 +1215,19 @@ void NpuSetupController::setScenarioForTest(const QString &scenario, NpuVendor v
         m_modelsDoneBytes = std::clamp<qint64>(done - m_runtimeBytes, 0, m_modelsBytes);
         m_rateText = QStringLiteral("18 MB/s · about 30 s left");
         m_dialogOpen = scenario == QLatin1String("running");
+    } else if (scenario == QLatin1String("checking")) {
+        // Everything is in; the last step is on: AMD compiles its classifier once, "up to a minute".
+        runtimeSteps();
+        for (Step &s : m_steps) {
+            s.state = s.id == QLatin1String("check") ? QStringLiteral("doing") : QStringLiteral("done");
+            if (s.id == QLatin1String("install"))
+                s.value = QStringLiteral("Done");
+            if (s.id == QLatin1String("check"))
+                s.value = vendor == NpuVendor::Amd ? QStringLiteral("Preparing the NPU, up to a minute") : QStringLiteral("Waiting for the NPU");
+        }
+        m_runtimeDone = m_runtimeBytes;
+        m_modelsDoneBytes = m_modelsBytes;
+        m_dialogOpen = true;
     } else if (scenario == QLatin1String("done")) {
         runtimeSteps();
         for (Step &s : m_steps) {

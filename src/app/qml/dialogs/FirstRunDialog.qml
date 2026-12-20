@@ -103,6 +103,30 @@ SbDialog {
                           : qsTr("To test the NPU, Syntheon needs %1's runtime. It downloads it from %1's own site (%2), checks it, and installs it %3.")
                                 .arg(NpuSetup.vendorName).arg(NpuSetup.runtimeSizeText).arg(NpuSetup.whereText)
                 }
+                // AMD's license for its runtime, before the install button (empty for the other vendors).
+                SbText {
+                    objectName: "npuCardLicense"
+                    visible: NpuSetup.licenseText.length > 0 && NpuSetup.runtimeState !== "vcmissing"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    kind: "small"
+                    text: NpuSetup.licenseText
+                }
+                SbText {
+                    objectName: "npuCardLicenseLink"
+                    visible: NpuSetup.licenseUrl.length > 0 && NpuSetup.runtimeState !== "vcmissing"
+                    text: qsTr("Read AMD's license")
+                    color: Theme.brand
+                    font.weight: Font.DemiBold
+                    font.pixelSize: Theme.smallSize
+                    Accessible.role: Accessible.Link
+                    Accessible.name: text
+                    activeFocusOnTab: true
+                    Keys.onReturnPressed: Qt.openUrlExternally(NpuSetup.licenseUrl)
+                    Keys.onSpacePressed: Qt.openUrlExternally(NpuSetup.licenseUrl)
+                    FocusRing { active: parent.activeFocus; controlRadius: 4 }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Qt.openUrlExternally(NpuSetup.licenseUrl) }
+                }
                 SbCheck {
                     objectName: "includeModels"
                     visible: NpuSetup.modelsNeeded

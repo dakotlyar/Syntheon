@@ -199,12 +199,25 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     // The one line about the request (Phase 4d §15.6): what the NPU was asked for before the first window, and what that cost in
     // CPU. Only results of the test that makes the request (version 2) carry it.
     if (const QString request = text(r, "npu.perf_request"); !request.isEmpty()) {
-        QString line = QStringLiteral("Run at the NPU's top speed: %1")
-                           .arg(request.endsWith(QLatin1String(":none")) ? QStringLiteral("nothing asked beyond the runtime's default") : request);
+        QString line;
+        if (request.startsWith(QLatin1String("amd:pmode-"))) {
+            // AMD asks for a power mode and puts the old one back (Phase 4e §5): "amd:pmode-turbo" → "Turbo".
+            QString mode = request.mid(int(sizeof("amd:pmode-")) - 1);
+            if (!mode.isEmpty())
+                mode[0] = mode.at(0).toUpper();
+            line = QStringLiteral("NPU power mode set to %1 for the test, then put back").arg(mode);
+        } else {
+            line = QStringLiteral("Run at the NPU's top speed: %1")
+                       .arg(request.endsWith(QLatin1String(":none")) ? QStringLiteral("nothing asked beyond the runtime's default") : request);
+        }
         if (const Metric *cpu = metric(r, "npu.host_cpu"); cpu && cpu->isNumeric())
             line += QStringLiteral(" · average CPU use across the NPU test: %1 cores").arg(std::get<double>(cpu->value), 0, 'f', 1);
         d.blocks.append({{}, NoteBlock{line, Tone::Good}});
     }
+
+    // What the LLM number isn't (AMD: not the reference model), beside the number rather than in a footnote.
+    if (const QString llmNote = text(r, "llm.note"); !llmNote.isEmpty())
+        d.blocks.append({{}, NoteBlock{llmNote, Tone::Warn}});
 
     // 4. What makes up the score (the page's breakdown card; no table repeats it).
     for (const GeometricGroup &g : sb::npu::formula_v1::groups()) {
@@ -266,14 +279,17 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     // 7. Notes (§12): the conditions.
     if (r.status == Status::Partial) {
         // Each failed sub-test's name + reason (copy ram_detail.cpp:592-607).
+        // The test's own words come first ("…isn't available on AMD NPUs yet, so there's no NPU total"); a sub-test whose
+        // reason is already in them isn't said twice.
+        const QString base = r.statusReason.isEmpty() ? QStringLiteral("No NPU score: not every workload ran") : r.statusReason;
         QStringList problems;
         for (const SubResult &s : r.subResults) {
-            if (s.status == Status::Ok)
+            if (s.status == Status::Ok || (!s.reason.isEmpty() && base.contains(s.reason)))
                 continue;
             problems << QStringLiteral("%1: %2").arg(workloadName(s.id),
                                                      s.reason.isEmpty() ? statusText(&s) : s.reason);
         }
-        QString note = QStringLiteral("No NPU score: not every workload ran.");
+        QString note = base + QLatin1Char('.');
         if (!problems.isEmpty())
             note += QLatin1Char(' ') + problems.join(QStringLiteral("; ")) + QLatin1Char('.');
         d.blocks.append({{}, NoteBlock{note, Tone::Warn}});

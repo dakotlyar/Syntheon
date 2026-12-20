@@ -95,6 +95,8 @@ class NpuSetupController : public QObject
     // "unsafe" only: the reason in full, with the folder named.
     Q_PROPERTY(QString runtimeProblem READ runtimeProblem NOTIFY stateChanged)
     Q_PROPERTY(QString whereText READ whereText NOTIFY stateChanged)
+    Q_PROPERTY(QString licenseText READ licenseText NOTIFY stateChanged)   // AMD: a line before Install; "" for the others
+    Q_PROPERTY(QString licenseUrl READ licenseUrl NOTIFY stateChanged)
     // The install button's words: "Reinstall" (damaged, or ready), "Install" (only the Visual C++ runtime), else "Download and install".
     Q_PROPERTY(QString installLabel READ installLabel NOTIFY stateChanged)
     Q_PROPERTY(bool canInstall READ canInstall NOTIFY lockedChanged)
@@ -164,6 +166,8 @@ public:
     QString runtimeStateText() const;
     QString runtimeInfo() const;
     QString whereText() const;
+    QString licenseText() const;
+    QString licenseUrl() const;
     QString runtimeProblem() const;
     bool canInstall() const;
     bool canRemove() const;

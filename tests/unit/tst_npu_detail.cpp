@@ -152,6 +152,38 @@ private slots:
         QVERIFY(engineNote);
     }
 
+    // AMD (Phase 4e): no detect, no NPU total, the LLM note beside the number, and the power-mode line.
+    void anAmdResultSaysWhatIsMissingAndWhatWasAsked()
+    {
+        TestResult r = mockupResult();
+        r.status = Status::Partial;
+        r.score.reset();
+        r.statusReason = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
+        r.metrics.removeIf([](const Metric &m) { return m.key == QLatin1String("detect.imgs") || m.key == QLatin1String("model.detect"); });
+        r.subResults[1] = {QStringLiteral("detect"), Status::NotAvailable, QStringLiteral("Object detection isn't available on AMD NPUs yet"), std::nullopt};
+        r.metrics.append({QStringLiteral("llm.note"), {}, QString(), QStringLiteral("LLM: Llama 3.2 1B, not like for like."), {}, Direction::Neutral, false});
+        r.metrics.append({QStringLiteral("npu.perf_request"), {}, QString(), QStringLiteral("amd:pmode-turbo"), {}, Direction::Neutral, false});
+        NpuTest t;
+        const DetailLayout d = t.detail(r);
+        QStringList notes;
+        for (const DetailBlock &b : d.blocks)
+            if (const auto *n = std::get_if<NoteBlock>(&b.content))
+                notes << n->text;
+        const auto has = [&](const QString &part) {
+            for (const QString &n : notes)
+                if (n.contains(part))
+                    return true;
+            return false;
+        };
+        QVERIFY2(has(QStringLiteral("NPU power mode set to Turbo for the test, then put back")), qPrintable(notes.join('|')));
+        QVERIFY(has(QStringLiteral("LLM: Llama 3.2 1B, not like for like.")));
+        QVERIFY(has(QStringLiteral("so there's no NPU total.")));
+        // The detect reason is said once, not again after it.
+        QVERIFY2(!has(QStringLiteral("Detect: Object detection")), qPrintable(notes.join('|')));
+        QCOMPARE(d.breakdown.rows[1].value, QStringLiteral("N/A"));
+        QVERIFY(!d.breakdown.rows[1].score);
+    }
+
     void notAvailableKeepsNaStateBlock()
     {
         NpuTest t;
