@@ -433,7 +433,7 @@ QString NpuSetupController::noticeText() const
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Add your account to the render group, then sign out and back in.");
     if (m_state == QLatin1String("memlock"))
-        return QStringLiteral("This account may only lock %1 of memory, and the NPU test needs 1 GB. Allow more, then sign out and back in.").arg(m_problemPath);
+        return QStringLiteral("This account may only lock %1 of memory, and the NPU test needs 1 GB. Allow more, then restart the PC.").arg(m_problemPath);
     if (m_state == QLatin1String("syslib"))
         return QStringLiteral("%1 isn't on this PC.").arg(m_problemPath);
     if (m_state == QLatin1String("damaged"))

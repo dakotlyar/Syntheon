@@ -109,7 +109,7 @@ SbDialog {
             SbText {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Then sign out and sign back in, so the change applies, and start Syntheon again.")
+                text: qsTr("Then restart the PC, so the change applies to everything that is running (signing out isn't always enough), and start Syntheon again.")
             }
         }
 

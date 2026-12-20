@@ -540,6 +540,7 @@ TestCase {
         verify(findChild(dialog.contentItem, "memlockSteps").visible)
         verify(!findChild(dialog.contentItem, "accessSteps").visible)
         verify(findChild(findChild(dialog.contentItem, "memlockCommand"), "commandText").text.indexOf("/etc/security/limits.d/90-syntheon-npu.conf") > 0)
+        verify(findChild(dialog.contentItem, "memlockSteps").children[2].text.indexOf("restart the PC") >= 0)
         keyClick(Qt.Key_Escape)
         compare(NpuSetup.hostDialog, "")
     }

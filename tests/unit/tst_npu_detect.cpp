@@ -307,7 +307,7 @@ private slots:
         setHostProbeForTest(-2, QString());
         QCOMPARE(d.reason, NaReason::MemlockTooLow);
         QCOMPARE(reasonString(d.reason, {QStringLiteral("AMD"), QString(), d.problemPath}),
-                 QStringLiteral("This account may only lock 8 MB of memory, and the AMD NPU test needs 1 GB. Allow more, then sign out and back in."));
+                 QStringLiteral("This account may only lock 8 MB of memory, and the AMD NPU test needs 1 GB. Allow more, then restart the PC."));
     }
 
     void theHostHelpersSayWhatTheyShould()
