@@ -298,7 +298,7 @@ QString ScreenshotTour::seedBusyRun()
 
 // npuVendor ("intel", "qualcomm" or "amd") fills the NPU result the way a testVersion 2 run does: the device, the models, the
 // request for the top speed and the CPU use, and for Qualcomm and AMD the decode-only LLM rate. AMD's run has no detect
-// workload and no NPU total (Phase 4e).
+// workload, so its NPU total is over the other two (Phase 4e).
 QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool withEarlier, bool oldScoring, double scale,
                                     const QString &npuVendor)
 {
@@ -413,13 +413,11 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
             str("npu.perf_request", qc ? QStringLiteral("qualcomm:v81-genie-vote") : amd ? QStringLiteral("amd:pmode-turbo") : QStringLiteral("intel:spin_poll"));
             if (qc || amd)
                 str("llm.rate_basis", QStringLiteral("decode"));
-            if (amd) {   // no detect, so no NPU total: the test reads Partial and the two sub-scores stand
+            if (amd) {   // no detect: the NPU total is over classify and the LLM, and the result says so
                 str("llm.note", QStringLiteral("LLM: Llama 3.2 1B. AMD has no NPU build of the reference model (TinyLlama 1.1B), so this part isn't like for like."));
                 npu.metrics.removeIf([](const Metric &m) { return m.key == QLatin1String("detect.imgs"); });
                 npu.subResults[1] = {QStringLiteral("detect"), Status::NotAvailable, QStringLiteral("Object detection isn't available on AMD NPUs yet"), std::nullopt};
-                npu.status = Status::Partial;
-                npu.statusReason = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
-                npu.score.reset();
+                str("npu.score_basis", QStringLiteral("2_of_3"));
             }
             npu.metrics.append({QStringLiteral("npu.host_cpu"), {}, QStringLiteral("CPU use (average)"), qc ? 0.4 : 1.1, QStringLiteral("cores"),
                                 Direction::Neutral, false});

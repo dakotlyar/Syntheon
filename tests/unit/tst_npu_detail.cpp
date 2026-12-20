@@ -152,13 +152,13 @@ private slots:
         QVERIFY(engineNote);
     }
 
-    // AMD (Phase 4e): no detect, no NPU total, the LLM note beside the number, and the power-mode line.
+    // AMD (Phase 4e): no detect, an NPU total over the other two (said on the page), the LLM note beside the number, and the power-mode line.
     void anAmdResultSaysWhatIsMissingAndWhatWasAsked()
     {
         TestResult r = mockupResult();
-        r.status = Status::Partial;
-        r.score.reset();
-        r.statusReason = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
+        r.status = Status::Ok;
+        r.statusReason.clear();
+        r.metrics.append({QStringLiteral("npu.score_basis"), {}, QString(), QStringLiteral("2_of_3"), {}, Direction::Neutral, false});
         r.metrics.removeIf([](const Metric &m) { return m.key == QLatin1String("detect.imgs") || m.key == QLatin1String("model.detect"); });
         r.subResults[1] = {QStringLiteral("detect"), Status::NotAvailable, QStringLiteral("Object detection isn't available on AMD NPUs yet"), std::nullopt};
         r.metrics.append({QStringLiteral("llm.note"), {}, QString(), QStringLiteral("LLM: Llama 3.2 1B, not like for like."), {}, Direction::Neutral, false});
@@ -177,7 +177,11 @@ private slots:
         };
         QVERIFY2(has(QStringLiteral("NPU power mode set to Turbo for the test, then put back")), qPrintable(notes.join('|')));
         QVERIFY(has(QStringLiteral("LLM: Llama 3.2 1B, not like for like.")));
-        QVERIFY(has(QStringLiteral("so there's no NPU total.")));
+        QVERIFY2(has(QStringLiteral("NPU score based on 2 of 3 tests: object detection isn't available on AMD NPUs yet.")), qPrintable(notes.join('|')));
+        QVERIFY(!has(QStringLiteral("no NPU total")));
+        QCOMPARE(d.breakdown.rows[0].weight, QStringLiteral("50%"));
+        QCOMPARE(d.breakdown.rows[1].weight, QStringLiteral("—"));
+        QCOMPARE(d.breakdown.rows[2].weight, QStringLiteral("50%"));
         // The detect reason is said once, not again after it.
         QVERIFY2(!has(QStringLiteral("Detect: Object detection")), qPrintable(notes.join('|')));
         QCOMPARE(d.breakdown.rows[1].value, QStringLiteral("N/A"));

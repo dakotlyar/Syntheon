@@ -29,6 +29,11 @@ Anchors anchors();
 ScoreBreakdown scoreWithAnchors(const TestResult &result, const Anchors &a);
 ScoreBreakdown score(const TestResult &result);
 
+// The AMD case (Phase 4e, article 4): classify and the LLM are Ok and detect is N/A with the "isn't available on AMD NPUs yet" reason, which is
+// not a failure. The NPU total is then the same weighted geometric mean over those two groups, each weighing a half. Any other missing or
+// failed workload keeps the three-group rule (no total). Pure over the sub-results, so the test run and the score agree on it.
+bool isAmdTwoOfThree(const QVector<SubResult> &subResults);
+
 // Why a result has no score or only some, in a sentence for the Detail page; "" when nothing is wrong.
 QString scoreNote(const TestResult &result);
 QString scoreNoteWithAnchors(const TestResult &result, const Anchors &a);

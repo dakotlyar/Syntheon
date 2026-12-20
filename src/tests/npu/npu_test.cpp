@@ -43,10 +43,9 @@ constexpr int kModelLoadSeconds = 20;        // AMD/Vitis compile or QNN context
 constexpr int kWarmupSeconds = 5;
 
 // AMD has no object-detection model that gives right answers on its NPU yet (Phase 4e, spikes on both OSes), so its test runs
-// classify and the LLM and shows detect as N/A. There is no NPU total then (the project owner's Q1: sub-scores only, the NPU left out of
-// the overall).
-const QString kAmdNoDetect = QStringLiteral("Object detection isn't available on AMD NPUs yet");
-const QString kAmdNoTotal = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
+// classify and the LLM and shows detect as N/A. The NPU total is then over those two (the project owner's decision, constitution article 4; formula_v2.h),
+// and the result says it is based on 2 of 3 tests.
+const QString &kAmdNoDetect = sb::npu::kAmdNoDetectReason;
 // LLM: Llama 3.2 1B is AMD's NPU build; the anchor machine's reference is TinyLlama 1.1B (Phase 4e §4).
 const QString kAmdLlmNote = QStringLiteral("LLM: Llama 3.2 1B. AMD has no NPU build of the reference model (TinyLlama 1.1B), so this part isn't like for like.");
 
@@ -538,11 +537,15 @@ TestResult NpuRun::run()
             else if (firstProblem.isEmpty())
                 firstProblem = s.reason;
         }
-        if (ok == 3)
+        if (ok == 3) {
             r.status = Status::Ok;
-        else if (ok > 0) {
+        } else if (det.vendor == sb::npu::NpuVendor::Amd && sb::npu::formula_v2::isAmdTwoOfThree(r.subResults)) {
+            // Classify and the LLM ran and detect is simply not there for AMD: the NPU counts like any other test, on 2 of 3.
+            r.status = Status::Ok;
+            r.metrics.append({sb::npu::kScoreBasis, {}, QStringLiteral("NPU score basis"), sb::npu::kScoreBasisTwoOfThree, {}, Direction::Neutral, false});
+        } else if (ok > 0) {
             r.status = Status::Partial;
-            r.statusReason = det.vendor == sb::npu::NpuVendor::Amd && ok == 2 ? kAmdNoTotal : QStringLiteral("No NPU score: not every workload ran");
+            r.statusReason = QStringLiteral("No NPU score: not every workload ran");
         } else {
             r.status = Status::Error;
             r.statusReason = firstProblem;

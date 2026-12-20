@@ -67,6 +67,11 @@ inline const QString kLlmRateBasis = QStringLiteral("llm.rate_basis");
 inline const QString kPerfRequest = QStringLiteral("npu.perf_request");
 inline const QString kHostCpu = QStringLiteral("npu.host_cpu");
 // Phase 4e: a note the result carries beside the LLM number ("Llama 3.2 1B, not like for like"); AMD runs only.
+// Phase 4e, the project owner's reversal of Q1: an AMD result has no detect model, and its NPU total is then over the two workloads it
+// has. The result says so (npu.score_basis = "2_of_3"), and the detect sub-test's reason is this exact sentence (never a failure).
+inline const QString kScoreBasis = QStringLiteral("npu.score_basis");
+inline const QString kScoreBasisTwoOfThree = QStringLiteral("2_of_3");
+inline const QString kAmdNoDetectReason = QStringLiteral("Object detection isn't available on AMD NPUs yet");
 inline const QString kLlmNote = QStringLiteral("llm.note");
 inline constexpr const char *kRateBasisDecode = "decode";
 inline constexpr const char *kRateBasisWindow = "window";

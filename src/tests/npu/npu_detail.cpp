@@ -219,12 +219,18 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     if (const QString llmNote = text(r, "llm.note"); !llmNote.isEmpty())
         d.blocks.append({{}, NoteBlock{llmNote, Tone::Warn}});
 
+    // An AMD total over two workloads says so, once, and the weights below are the halves it is made of.
+    const bool twoOfThree = text(r, "npu.score_basis") == QLatin1String("2_of_3") && sb::npu::formula_v2::isAmdTwoOfThree(r.subResults);
+    if (twoOfThree)
+        d.blocks.append({{}, NoteBlock{QStringLiteral("NPU score based on 2 of 3 tests: object detection isn't available on AMD NPUs yet."), Tone::Neutral}});
+
     // 4. What makes up the score (the page's breakdown card; no table repeats it).
     for (const GeometricGroup &g : sb::npu::formula_v1::groups()) {
         const SubResult *s = sub(r, g.id);
         const bool ran = s && s->status == Status::Ok;
         const Metric *m = g.metrics.isEmpty() ? nullptr : metric(r, g.metrics.first().metricKey.toLatin1().constData());
-        d.breakdown.rows.append({workloadName(g.id), pct(g.weight), ran ? formattedNumber(m) : statusText(s), s ? s->score : std::nullopt});
+        const QString weight = twoOfThree ? (g.id == QLatin1String("detect") ? QStringLiteral("—") : pct(0.5)) : pct(g.weight);
+        d.breakdown.rows.append({workloadName(g.id), weight, ran ? formattedNumber(m) : statusText(s), s ? s->score : std::nullopt});
     }
 
     // 5. Per-workload table (§12): model name + precision + the headline result
@@ -279,7 +285,7 @@ DetailLayout NpuTest::detail(const TestResult &r) const
     // 7. Notes (§12): the conditions.
     if (r.status == Status::Partial) {
         // Each failed sub-test's name + reason (copy ram_detail.cpp:592-607).
-        // The test's own words come first ("…isn't available on AMD NPUs yet, so there's no NPU total"); a sub-test whose
+        // The test's own words come first; a sub-test whose
         // reason is already in them isn't said twice.
         const QString base = r.statusReason.isEmpty() ? QStringLiteral("No NPU score: not every workload ran") : r.statusReason;
         QStringList problems;

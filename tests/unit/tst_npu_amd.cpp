@@ -18,6 +18,7 @@
 #include "tests/npu/worker/llm_window.h"
 
 #include <QCryptographicHash>
+#include <cmath>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -294,31 +295,79 @@ private slots:
         QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/stray.txt")));
     }
 
-    // ---- scoring (the project owner's Q1): sub-scores, no NPU total, the NPU out of the overall
+    // ---- scoring (the project owner's decision, article 4): an AMD NPU total over classify and the LLM, a half each
 
-    void anAmdResultHasClassifyAndLlmScoresAndNoTotal()
+private:
+    static sb::TestResult amdResult(double classify, double llm, sb::Status detect = sb::Status::NotAvailable,
+                                    const QString &detectReason = sb::npu::kAmdNoDetectReason, bool basis = true)
     {
         sb::TestResult r;
+        r.testId = QStringLiteral("npu");
         r.testVersion = 2;
         r.formulaVersion = 2;
-        r.status = sb::Status::Partial;
-        r.statusReason = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
-        r.metrics.append({QStringLiteral("classify.imgs"), QStringLiteral("classify"), QStringLiteral("c"), 405.0, QStringLiteral("img/s"), sb::Direction::HigherIsBetter, true});
-        r.metrics.append({QStringLiteral("llm.tps"), QStringLiteral("llm"), QStringLiteral("l"), 53.0, QStringLiteral("tok/s"), sb::Direction::HigherIsBetter, true});
+        r.status = sb::Status::Ok;
+        r.metrics.append({QStringLiteral("classify.imgs"), QStringLiteral("classify"), QStringLiteral("c"), classify, QStringLiteral("img/s"), sb::Direction::HigherIsBetter, true});
+        r.metrics.append({QStringLiteral("llm.tps"), QStringLiteral("llm"), QStringLiteral("l"), llm, QStringLiteral("tok/s"), sb::Direction::HigherIsBetter, true});
         r.metrics.append({QStringLiteral("llm.rate_basis"), {}, QStringLiteral("b"), QStringLiteral("decode"), {}, sb::Direction::Neutral, false});
-        r.subResults = {{QStringLiteral("classify"), sb::Status::Ok, {}, {}},
-                        {QStringLiteral("detect"), sb::Status::NotAvailable, QStringLiteral("Object detection isn't available on AMD NPUs yet"), {}},
-                        {QStringLiteral("llm"), sb::Status::Ok, {}, {}}};
-        const sb::ScoreBreakdown b = formula_v2::score(r);
-        QVERIFY(!b.total);
+        if (basis)
+            r.metrics.append({QStringLiteral("npu.score_basis"), {}, QStringLiteral("b"), QStringLiteral("2_of_3"), {}, sb::Direction::Neutral, false});
+        r.subResults = {{QStringLiteral("classify"), sb::Status::Ok, {}, {}}, {QStringLiteral("detect"), detect, detectReason, {}}, {QStringLiteral("llm"), sb::Status::Ok, {}, {}}};
+        return r;
+    }
+
+private slots:
+    void anAmdResultHasATwoPartTotalWithTheApprovedAnchors()
+    {
+        // The Windows laptop's numbers: classify 404.9 img/s, LLM 54.6 tok/s (the anchors are 1350.65 and 55.947).
+        sb::TestResult w = amdResult(404.9, 54.6);
+        sb::ScoreBreakdown b = formula_v2::score(w);
+        QVERIFY(b.total);
         QCOMPARE(b.subScores.size(), 2);
-        QVERIFY(b.subScores.contains(QStringLiteral("classify")));
-        QVERIFY(b.subScores.contains(QStringLiteral("llm")));
-        QVERIFY(!b.subScores.contains(QStringLiteral("detect")));
-        QVERIFY(b.subScores.value(QStringLiteral("classify")) > 0);
-        // No total, so the test adds nothing to the overall.
-        r.score = b.total;
-        QVERIFY(!sb::computeOverall({r}, [](const QString &) { return true; }).has_value());
+        QCOMPARE(b.subScores.value(QStringLiteral("classify")), 300.0);
+        QCOMPARE(b.subScores.value(QStringLiteral("llm")), 976.0);
+        const double expectedWin = std::round(1000.0 * std::sqrt(404.9 / 1350.65 * 54.6 / 55.947));
+        QCOMPARE(*b.total, expectedWin);
+        qInfo() << "AMD two-part total, Windows-like:" << *b.total;
+        // The Linux laptop's: about 290 img/s and 57 tok/s.
+        sb::TestResult l = amdResult(290.0, 57.0);
+        b = formula_v2::score(l);
+        QVERIFY(b.total);
+        QCOMPARE(*b.total, std::round(1000.0 * std::sqrt(290.0 / 1350.65 * 57.0 / 55.947)));
+        qInfo() << "AMD two-part total, Linux-like:" << *b.total;
+        // The total counts in the overall like any other test's.
+        w.score = formula_v2::score(w).total;
+        sb::TestResult cpu;
+        cpu.testId = QStringLiteral("cpu");
+        cpu.score = 5000.0;
+        const std::optional<double> overall = sb::computeOverall({cpu, w}, [](const QString &) { return true; });
+        QVERIFY(overall);
+        QCOMPARE(*overall, 5000.0 + *w.score);
+    }
+
+    void onlyTheAmdNoDetectCaseGetsATwoPartTotal()
+    {
+        // A real detect failure (or N/A for another reason) keeps today's rule: sub-scores, no total.
+        for (const sb::Status s : {sb::Status::Error, sb::Status::NotAvailable, sb::Status::Cancelled}) {
+            sb::TestResult r = amdResult(404.9, 54.6, s, s == sb::Status::NotAvailable ? QStringLiteral("some other reason") : QStringLiteral("the NPU gave a wrong answer"));
+            r.status = sb::Status::Partial;
+            const sb::ScoreBreakdown b = formula_v2::score(r);
+            QVERIFY(!b.total);
+            QVERIFY(b.subScores.contains(QStringLiteral("classify")));
+        }
+        // The right reason, but the result doesn't say 2_of_3 (a result of another kind): no total either.
+        QVERIFY(!formula_v2::score(amdResult(404.9, 54.6, sb::Status::NotAvailable, sb::npu::kAmdNoDetectReason, false)).total);
+        // The LLM failed: no total, whatever else.
+        sb::TestResult noLlm = amdResult(404.9, 54.6);
+        noLlm.subResults[2].status = sb::Status::Error;
+        noLlm.status = sb::Status::Partial;
+        QVERIFY(!formula_v2::score(noLlm).total);
+        QVERIFY(!formula_v2::isAmdTwoOfThree(noLlm.subResults));
+        // A three-part result is scored as it always was.
+        sb::TestResult three = amdResult(1350.65, 55.947, sb::Status::Ok, {}, false);
+        three.metrics.append({QStringLiteral("detect.imgs"), QStringLiteral("detect"), QStringLiteral("d"), 493.71, QStringLiteral("img/s"), sb::Direction::HigherIsBetter, true});
+        const sb::ScoreBreakdown b3 = formula_v2::score(three);
+        QVERIFY(b3.total);
+        QCOMPARE(*b3.total, 1000.0);
     }
 
     // ---- the NPU's power mode (Phase 4e §5)
