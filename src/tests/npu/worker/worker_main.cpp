@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// syntheon-npu-worker: the Qualcomm NPU test's worker process (Phase 4d §5.1, §13). Windows on ARM64 only.
+// syntheon-npu-worker: the NPU test's worker process (Phase 4d §5.1, §13; Phase 4e for AMD). Windows on ARM64 for Qualcomm and
+// on x64 for AMD: init's `vendor` says which ("qualcomm" if absent).
 //
 // Syntheon starts it as a child (same token, same desktop session: GenieX needs that, §13.1) and talks to it over
 // stdin/stdout, one JSON object per line, protocol lines marked "SYNNPU1 " (worker/protocol.h). Everything else on
 // stdout is noise from the NPU driver, ONNX Runtime or GenieX and is the app's to log. The worker's own diagnostics go
 // to stderr. Timing is inside the worker, so the pipe is never in a measured window.
 //
-//   parent -> worker   init    {runtime_dir, geniex_dir, llm_model, arch}
-//                      window  {workload, model, cache, check_dir, seconds}
+//   parent -> worker   init    {runtime_dir, geniex_dir, llm_model, arch}   (AMD: {vendor:"amd", runtime_dir, llm_model})
+//                      window  {workload, model, cache, check_dir, seconds}   (AMD: cache is the folder, plus cache_key; the LLM's
+//                                                                              model is its folder)
 //                      stop    {}                 (ends the window that is running, at the next inference)
 //                      quit    {}
 //   worker -> parent   ready   {ort_version, provider_version, geniex_version, arch, perf_request}
@@ -17,9 +19,11 @@
 // Exit codes: 0 after quit, 1 after an init error (error sent first), 2 for a protocol or usage error, 3 if stdin
 // closed. Anything else is a crash, and the parent reports its code.
 
+#include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/cache_rules.h"
 #include "tests/npu/worker/engine_types.h"
 #include "tests/npu/worker/geniex_engine.h"
+#include "tests/npu/worker/oga_engine.h"
 #include "tests/npu/worker/ort_engine.h"
 #include "tests/npu/worker/protocol.h"
 #include "tests/npu/worker/win_util.h"
@@ -119,6 +123,8 @@ public:
 private:
     bool init(const Object &cmd, int *exitCode)
     {
+        if (getString(cmd, "vendor", "qualcomm") == "amd")
+            return initAmd(cmd, exitCode);
         Failure f;
         // GenieX opens the NPU only for a process with the interactive desktop's token (or an administrator's, S3). Before
         // anything runs: not from a service, a scheduled task or a remote shell (§13.1).
@@ -182,6 +188,67 @@ private:
         return true;
     }
 
+    bool initAmd(const Object &cmd, int *exitCode)
+    {
+        Failure f;
+        const std::wstring dir = win::widen(getString(cmd, "runtime_dir"));
+        const std::string llmModel = getString(cmd, "llm_model");
+        if (!win::isAbsolute(dir)) {
+            emitError("the worker was started without a runtime folder", false);
+            *exitCode = kExitProtocol;
+            return false;
+        }
+        // The provider finds its files from this variable: only Syntheon's pinned folder, never another Ryzen AI install. The
+        // report file is where the provider writes its operator counts (into the cache folder, with enable_cache_file_io_in_mem=0).
+        SetEnvironmentVariableW(L"RYZEN_AI_INSTALLATION_PATH", dir.c_str());
+        SetEnvironmentVariableW(L"XLNX_ONNX_EP_REPORT_FILE", L"vitisai_ep_report.json");
+        m_amd = true;
+        if (!m_ort.initAmd(dir, dir + L"\\vaip_config.json", &f)) {
+            emitError(f.message, f.notAvailable);
+            *exitCode = kExitInit;
+            return false;
+        }
+        // The LLM is opened once now and closed again (about two seconds): if the NPU can't be opened for it, the test is N/A
+        // before any window runs. With no model named, the caller only wants the image model (the setup's check).
+        if (!llmModel.empty()) {
+            if (!m_oga.load(dir, &f) || !m_oga.create(llmModel, &f)) {
+                emitError(f.message, f.notAvailable);
+                *exitCode = kExitInit;
+                return false;
+            }
+            m_oga.destroy();
+            m_haveLlm = true;
+        }
+        Object ready;
+        ready["ev"] = Value::ofString("ready");
+        ready["ort_version"] = Value::ofString(m_ort.ortVersion());
+        ready["provider_version"] = Value::ofString("");
+        ready["geniex_version"] = Value::ofString("");
+        ready["arch"] = Value::ofNumber(0);
+        ready["perf_request"] = Value::ofString("");
+        emit(ready);
+        m_ready = true;
+        return true;
+    }
+
+    // The tokens a pack's LLM check file lists: false and an Error sent when it isn't there or isn't valid.
+    bool readLlmCheck(const std::wstring &checkDir, std::vector<std::int32_t> *expected)
+    {
+        std::vector<std::uint8_t> json;
+        std::string why;
+        Object check;
+        const std::vector<double> *tokens = nullptr;
+        if (!win::isAbsolute(checkDir) || !win::readFile(checkDir + L"\\check.json", &json, 1u << 20, &why)
+            || !parseJson(std::string_view(reinterpret_cast<const char *>(json.data()), json.size()), &check, &why)
+            || !(tokens = getNumbers(check, "tokens"))) {
+            emitError("the pack's LLM check file is missing or isn't valid", false);
+            return false;
+        }
+        for (double t : *tokens)
+            expected->push_back(std::int32_t(t));
+        return true;
+    }
+
     void window(const Object &cmd)
     {
         if (!m_ready) {
@@ -198,7 +265,7 @@ private:
         WindowResult r;
         bool ok = false;
         if (workload == "classify" || workload == "detect") {
-            const std::string key = workload + "|" + getString(cmd, "model") + "|" + getString(cmd, "cache");
+            const std::string key = workload + "|" + getString(cmd, "model") + "|" + getString(cmd, "cache") + "|" + getString(cmd, "cache_key");
             if (key != m_loadedKey) {
                 m_loadedKey.clear();
                 OrtEngine::Model m;
@@ -206,6 +273,11 @@ private:
                 m.modelPath = win::widen(getString(cmd, "model"));
                 m.cachePath = win::widen(getString(cmd, "cache"));
                 m.checkDir = win::widen(getString(cmd, "check_dir"));
+                m.cacheKey = getString(cmd, "cache_key");
+                if (m_amd && m.cacheKey.empty()) {
+                    emitError("the AMD model's cache key is missing", false);
+                    return;
+                }
                 if (!win::isAbsolute(m.modelPath) || !win::isAbsolute(m.cachePath) || !win::isAbsolute(m.checkDir)) {
                     emitError("the model, cache and check paths must be absolute", false);
                     return;
@@ -217,6 +289,29 @@ private:
                 m_loadedKey = key;
             }
             ok = m_ort.runWindow(seconds, *m_stop, &r, &f);
+        } else if (workload == "llm" && m_amd) {
+            if (!m_haveLlm) {
+                emitError("the LLM wasn't opened at init", false);
+                return;
+            }
+            if (!m_oga.created()) {
+                if (!m_oga.create(getString(cmd, "model"), &f)) {
+                    emitError(f.message, f.notAvailable);
+                    return;
+                }
+                // The first LLM window of the test: the known answer first, then the windows.
+                std::vector<std::int32_t> expected;
+                if (!readLlmCheck(win::widen(getString(cmd, "check_dir")), &expected)) {
+                    m_oga.destroy();
+                    return;
+                }
+                if (!m_oga.knownAnswer(expected, &f)) {
+                    emitError(f.message, false);
+                    m_oga.destroy();
+                    return;
+                }
+            }
+            ok = m_oga.runWindow(seconds, *m_stop, &r, &f);
         } else if (workload == "llm") {
             if (!m_haveGenie) {
                 emitError("the LLM wasn't opened at init", false);
@@ -273,8 +368,11 @@ private:
     StopFlag *m_stop;
     OrtEngine m_ort;
     GenieEngine m_genie;
+    OgaEngine m_oga;
     bool m_ready = false;
     bool m_haveGenie = false;
+    bool m_amd = false;
+    bool m_haveLlm = false;
     std::string m_loadedKey;
 };
 

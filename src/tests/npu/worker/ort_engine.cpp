@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tests/npu/worker/ort_engine.h"
 
+#include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/cache_rules.h"
 #include "tests/npu/worker/known_answer.h"
 #include "tests/npu/worker/protocol.h"
@@ -54,6 +55,9 @@ struct OrtEngine::Impl {
     OrtEnv *env = nullptr;
     const OrtEpDevice *npu = nullptr;
     int arch = -1;
+    bool amd = false;
+    std::wstring vaipConfig;
+    std::wstring runtimeDir;
     std::string ortVer, providerVer;
 
     // The loaded model.
@@ -194,6 +198,63 @@ struct OrtEngine::Impl {
         if (cacheArch(model.cachePath) != arch) {
             DeleteFileW(model.cachePath.c_str());
             f->message = "the compiled model isn't for this chip's NPU generation";
+            return false;
+        }
+        return true;
+    }
+
+    // The AMD session: the Vitis AI provider compiles into model.cachePath\\<key> on first use and loads from it after that. The
+    // operator report it writes there is read, and the placement must be what the pack says, before anything is scored.
+    bool loadAmd(Failure *f)
+    {
+        std::vector<std::uint8_t> json;
+        std::string why;
+        if (!win::readFile(model.checkDir + L"\\check.json", &json, 1u << 20, &why)) {
+            f->message = "the pack's check file is missing: " + why;
+            return false;
+        }
+        Object check;
+        if (!parseJson(std::string_view(reinterpret_cast<const char *>(json.data()), json.size()), &check, &why)) {
+            f->message = "the pack's check file isn't valid: " + why;
+            return false;
+        }
+        if (!has(check, "vitis_ep_cpu") || !has(check, "npu_subgraphs")) {
+            f->message = "the pack's check file doesn't say how the model is placed on the NPU";
+            return false;
+        }
+        const std::string cacheDir = win::narrow(model.cachePath);
+        const std::string config = win::narrow(vaipConfig);
+        OrtSessionOptions *so = nullptr;
+        if (!newOptions(&so, f))
+            return false;
+        const char *keys[5] = {"config_file", "cache_dir", "cache_key", "enable_cache_file_io_in_mem", "target"};
+        const char *values[5] = {config.c_str(), cacheDir.c_str(), model.cacheKey.c_str(), "0", "X2"};
+        bool ok = true;
+        if (OrtStatus *s = api->SessionOptionsAppendExecutionProvider(so, "VitisAI", keys, values, 5)) {
+            f->message = "the AMD NPU provider didn't start: " + statusText(api, s);
+            ok = false;
+        } else if (OrtStatus *s2 = api->CreateSession(env, model.modelPath.c_str(), so, &session)) {
+            f->message = "the model didn't load on the AMD NPU: " + statusText(api, s2);
+            ok = false;
+        }
+        api->ReleaseSessionOptions(so);
+        if (!ok)
+            return false;
+        // Where it ran. The file is written while the model compiles and stays in the cache entry, so a load from the cache reads it too.
+        const std::wstring report = model.cachePath + L"\\" + win::widen(model.cacheKey) + L"\\vitisai_ep_report.json";
+        std::vector<std::uint8_t> text;
+        if (win::isReparsePoint(report) || !win::readFile(report, &text, 16u << 20, &why)) {
+            f->message = "The NPU's operator report wasn't found, so Syntheon can't tell where the model ran";
+            return false;
+        }
+        VitisReport r;
+        if (!parseVitisReport(std::string_view(reinterpret_cast<const char *>(text.data()), text.size()), &r, &why)) {
+            f->message = "The NPU's operator report couldn't be read: " + why;
+            return false;
+        }
+        const std::string verdict = checkPlacement(r, int(getNumber(check, "vitis_ep_cpu", 0)), int(getNumber(check, "npu_subgraphs", 1)));
+        if (!verdict.empty()) {
+            f->message = verdict;
             return false;
         }
         return true;
@@ -437,34 +498,62 @@ OrtEngine::~OrtEngine()
 const std::string &OrtEngine::ortVersion() const { return d->ortVer; }
 const std::string &OrtEngine::providerVersion() const { return d->providerVer; }
 
-bool OrtEngine::init(const std::wstring &qnnDir, int expectedArch, Failure *failure)
+namespace {
+// Shared by both paths: onnxruntime.dll by full path from the pinned folder, and an environment.
+bool loadOrt(const std::wstring &dir, HMODULE *dll, const OrtApi **apiOut, OrtEnv **env, std::string *version, Failure *failure)
 {
-    d->arch = expectedArch;
-    win::allowDllFolder(qnnDir);
+    win::allowDllFolder(dir);
     std::string why;
-    d->ortDll = win::loadLibrary(qnnDir + L"\\onnxruntime.dll", &why);
-    if (!d->ortDll) {
+    *dll = win::loadLibrary(dir + L"\\onnxruntime.dll", &why);
+    if (!*dll) {
         failure->message = why;
         return false;
     }
     using GetBase = const OrtApiBase *(ORT_API_CALL *)(void);
-    const GetBase getBase = reinterpret_cast<GetBase>(reinterpret_cast<void *>(GetProcAddress(d->ortDll, "OrtGetApiBase")));
+    const GetBase getBase = reinterpret_cast<GetBase>(reinterpret_cast<void *>(GetProcAddress(*dll, "OrtGetApiBase")));
     if (!getBase) {
         failure->message = "onnxruntime.dll has no OrtGetApiBase";
         return false;
     }
     const OrtApiBase *base = getBase();
-    d->api = base ? base->GetApi(ORT_API_VERSION) : nullptr;
-    if (!d->api) {
+    *apiOut = base ? base->GetApi(ORT_API_VERSION) : nullptr;
+    if (!*apiOut) {
         failure->message = std::string("this ONNX Runtime (") + (base ? base->GetVersionString() : "?") + ") is older than the one Syntheon needs";
         return false;
     }
-    d->ortVer = base->GetVersionString();
-    const OrtApi *api = d->api;
-    if (OrtStatus *s = api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "syntheon", &d->env)) {
-        failure->message = "CreateEnv: " + statusText(api, s);
+    *version = base->GetVersionString();
+    if (OrtStatus *s = (*apiOut)->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "syntheon", env)) {
+        failure->message = "CreateEnv: " + statusText(*apiOut, s);
         return false;
     }
+    return true;
+}
+} // namespace
+
+bool OrtEngine::initAmd(const std::wstring &runtimeDir, const std::wstring &vaipConfig, Failure *failure)
+{
+    d->amd = true;
+    d->runtimeDir = runtimeDir;
+    d->vaipConfig = vaipConfig;
+    if (!win::exists(vaipConfig)) {
+        failure->message = "the Ryzen AI runtime has no vaip_config.json";
+        return false;
+    }
+    if (!loadOrt(runtimeDir, &d->ortDll, &d->api, &d->env, &d->ortVer, failure))
+        return false;
+    if (OrtStatus *s = d->api->GetAllocatorWithDefaultOptions(&d->allocator)) {
+        failure->message = statusText(d->api, s);
+        return false;
+    }
+    return true;
+}
+
+bool OrtEngine::init(const std::wstring &qnnDir, int expectedArch, Failure *failure)
+{
+    d->arch = expectedArch;
+    if (!loadOrt(qnnDir, &d->ortDll, &d->api, &d->env, &d->ortVer, failure))
+        return false;
+    const OrtApi *api = d->api;
     if (OrtStatus *s = api->RegisterExecutionProviderLibrary(d->env, "QNNExecutionProvider", (qnnDir + L"\\onnxruntime_providers_qnn.dll").c_str())) {
         failure->message = "the QNN provider didn't load: " + statusText(api, s);
         return false;
@@ -509,6 +598,18 @@ bool OrtEngine::load(const Model &model, Failure *failure, const StopFlag &)
     d->releaseModel();
     d->model = model;
     const OrtApi *api = d->api;
+    if (d->amd) {
+        if (!d->loadAmd(failure))
+            return false;
+        if (OrtStatus *s = api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &d->memory)) {
+            failure->message = statusText(api, s);
+            return false;
+        }
+        if (!d->describeModel(failure))
+            return false;
+        d->fillSynthetic();
+        return d->knownAnswer(failure);
+    }
     if (!d->ensureCache(failure))
         return false;
     OrtSessionOptions *so = nullptr;

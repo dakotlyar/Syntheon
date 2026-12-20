@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# syntheon-npu-worker, the Qualcomm NPU test's worker (Phase 4d design §5.1): its own executable, Windows on ARM64
-# only. No Qt. ONNX Runtime and GenieX are loaded at run time from the pinned runtime folder: only their public C
-# headers (src/third_party) are compiled in, and nothing is linked (P-VENDOR).
+# syntheon-npu-worker, the NPU test's worker (Phase 4d design §5.1, Phase 4e §1): its own executable, Windows only. No Qt.
+# ONNX Runtime, GenieX and ORT GenAI are loaded at run time from the pinned runtime folder: only their public C headers
+# (src/third_party) are compiled in, and nothing is linked (P-VENDOR).
 #
 # The line protocol, the known-answer rules, the LLM window rules and the decode rate are plain C++ in this folder and
 # in ../workloads, shared with the app (they live in syntheon_test_npu) and tested everywhere.
@@ -11,19 +11,24 @@ target_sources(syntheon_test_npu PRIVATE
     known_answer.h known_answer.cpp
     llm_window.h llm_window.cpp
     cache_rules.h cache_rules.cpp
+    amd_rules.h amd_rules.cpp
 )
 
-if(WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64|aarch64|AARCH64")
+# One worker for every Windows CPU: Qualcomm's Hexagon path (GenieX) is used on ARM64, AMD's Ryzen AI path (ORT GenAI) on x64.
+# Both engines compile everywhere (their libraries are only looked up at run time); the command loop picks by init's `vendor`.
+if(WIN32)
     add_executable(syntheon-npu-worker
         worker_main.cpp
         win_util.h win_util.cpp
         engine_types.h
         ort_engine.h ort_engine.cpp
+        oga_engine.h oga_engine.cpp
         geniex_engine.h geniex_engine.cpp
         protocol.h protocol.cpp
         known_answer.h known_answer.cpp
         llm_window.h llm_window.cpp
         cache_rules.h cache_rules.cpp
+        amd_rules.h amd_rules.cpp
         "${PROJECT_SOURCE_DIR}/src/tests/npu/workloads/decode_rate.h"
         "${PROJECT_SOURCE_DIR}/src/tests/npu/workloads/decode_rate.cpp"
     )

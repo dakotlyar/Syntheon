@@ -43,7 +43,7 @@ struct LlmVerdict {
 
 // `stopped`: the window was ended by Stop, so the last call is cut and the rules about a full window don't apply (the
 // workload layer reports Cancelled, never a score).
-LlmVerdict evaluateLlmWindow(const std::vector<LlmCall> &calls, bool stopped);
+LlmVerdict evaluateLlmWindow(const std::vector<LlmCall> &calls, bool stopped, int promptTokens = kLlmPromptTokens);
 
 // "" if the window stayed within the CPU limit, else the Error text.
 std::string checkCpuCores(double cpuSeconds, double wallSeconds);

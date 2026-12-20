@@ -12,6 +12,10 @@
 //    the app's key; before loading, the arch inside the file (GetCompatibilityInfoFromModel) must be this chip's, or
 //    the file is deleted and rebuilt (S4: a v81 chip silently accepts a v73 cache and runs 8-30% slower).
 //  - A known answer on a real input before any window (§5.3).
+//
+// The AMD path (Phase 4e §1, §3) is the Vitis AI provider through the classic SessionOptionsAppendExecutionProvider, with a
+// cache folder and key it fills itself; after the session exists, the provider's operator report is read and the placement
+// must be what the pack's check.json says (amd_rules.h) before the known answer runs.
 
 #include "tests/npu/worker/engine_types.h"
 
@@ -28,13 +32,17 @@ public:
 
     // Loads onnxruntime.dll and the QNN provider from `qnnDir`, registers the provider and finds the NPU device.
     bool init(const std::wstring &qnnDir, int expectedArch, Failure *failure);
+    // The AMD path (Phase 4e): loads onnxruntime.dll from the pinned Ryzen AI folder and uses the Vitis AI provider that
+    // runtime carries. Model::cachePath is then the cache FOLDER and Model::cacheKey names the entry inside it.
+    bool initAmd(const std::wstring &runtimeDir, const std::wstring &vaipConfig, Failure *failure);
     const std::string &ortVersion() const;
     const std::string &providerVersion() const;
 
     struct Model {
         std::string workload;        // "classify" | "detect"
         std::wstring modelPath;      // the .onnx
-        std::wstring cachePath;      // <key>.onnx under the cache folder
+        std::wstring cachePath;      // <key>.onnx under the cache folder (AMD: the cache folder)
+        std::string cacheKey;        // AMD only: the entry's name inside the cache folder
         std::wstring checkDir;       // check.json and check-input.bin
     };
     // Builds (or reuses) the cache, creates the session from it and runs the known answer. Replaces the previous model.

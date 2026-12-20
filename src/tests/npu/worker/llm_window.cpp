@@ -7,7 +7,7 @@
 
 namespace sb::npu::worker {
 
-LlmVerdict evaluateLlmWindow(const std::vector<LlmCall> &calls, bool stopped)
+LlmVerdict evaluateLlmWindow(const std::vector<LlmCall> &calls, bool stopped, int promptTokens)
 {
     LlmVerdict v;
     if (calls.empty()) {
@@ -17,8 +17,8 @@ LlmVerdict evaluateLlmWindow(const std::vector<LlmCall> &calls, bool stopped)
     std::vector<workloads::DecodeCall> decode;
     for (std::size_t i = 0; i < calls.size(); ++i) {
         const LlmCall &c = calls[i];
-        if (c.promptTokens != kLlmPromptTokens) {
-            v.error = "the LLM read " + std::to_string(c.promptTokens) + " prompt tokens, not " + std::to_string(kLlmPromptTokens);
+        if (c.promptTokens != promptTokens) {
+            v.error = "the LLM read " + std::to_string(c.promptTokens) + " prompt tokens, not " + std::to_string(promptTokens);
             return v;
         }
         const bool cut = c.stopReason == "user";

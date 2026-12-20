@@ -53,6 +53,7 @@ syntheon_add_unit_test(tst_npu_runtime SOURCES tst_npu_runtime.cpp LIBS syntheon
 syntheon_add_unit_test(tst_npu_engine SOURCES tst_npu_engine.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_test SOURCES tst_npu_test.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_qualcomm SOURCES tst_npu_qualcomm.cpp LIBS syntheon_test_npu)
+syntheon_add_unit_test(tst_npu_amd SOURCES tst_npu_amd.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_detail SOURCES tst_npu_detail.cpp LIBS syntheon_test_npu)
 # These keep threads busy on (up to) every CPU; alone, so a parallel ctest -j
 # doesn't starve the timing-sensitive engine tests' coordinator
