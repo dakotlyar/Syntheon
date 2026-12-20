@@ -2,6 +2,7 @@
 #include "tests/npu/engine/amd_power.h"
 
 #include "core/fs_util.h"
+#include "tests/npu/engine/qualcomm_engine.h"
 #include "tests/npu/runtime/runtime_pins.h"
 
 #include <QDateTime>
@@ -104,13 +105,22 @@ bool writeMarker(const QString &path, const QString &original, SecurityHost *hos
 
 } // namespace
 
+void configureToolProcess(QProcess &process, const QString &program, const QStringList &arguments)
+{
+    process.setProgram(program);
+    process.setArguments(arguments);
+    process.setProcessEnvironment(qualcommWorkerEnvironment());
+    process.setWorkingDirectory(QFileInfo(program).absolutePath());
+    process.setProcessChannelMode(QProcess::MergedChannels);
+}
+
 CommandRunner realCommandRunner()
 {
     return [](const QString &program, const QStringList &arguments, int timeoutMs) {
         CommandResult out;
         QProcess p;
-        p.setProcessChannelMode(QProcess::MergedChannels);
-        p.start(program, arguments, QIODevice::ReadOnly);
+        configureToolProcess(p, program, arguments);
+        p.start(QIODevice::ReadOnly);
         if (!p.waitForStarted(timeoutMs))
             return out;
         out.started = true;

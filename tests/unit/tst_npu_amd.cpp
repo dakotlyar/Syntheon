@@ -9,6 +9,8 @@
 #include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/npu/engine/qualcomm_engine.h"
 #include "tests/npu/formula_v2.h"
+#include "tests/npu/models/pack_fetcher.h"
+#include "tests/npu/models/packs.h"
 #include "tests/npu/runtime/runtime_pins.h"
 #include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/llm_window.h"
@@ -20,6 +22,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -421,6 +425,87 @@ private slots:
             QVERIFY(!QFileInfo::exists(marker()));
         }
         QVERIFY(xrt.calls.isEmpty());   // nothing from a file like that reaches the tool
+    }
+
+    // The real tool is started with the worker's allow-listed environment and in its own folder, never in Syntheon's (nothing is run).
+    void theRealToolIsStartedWithTheWorkersEnvironmentAndItsOwnFolder()
+    {
+        qputenv("SYNTHEON_TEST_LEAK", "1");
+        qputenv("QT_PLUGIN_PATH", "/somewhere");
+        const auto clean = qScopeGuard([] { qunsetenv("SYNTHEON_TEST_LEAK"); qunsetenv("QT_PLUGIN_PATH"); });
+        QProcess p;
+        const QString program = xrtPath();
+        configureToolProcess(p, program, {QStringLiteral("examine"), QStringLiteral("--report"), QStringLiteral("platform")});
+        QCOMPARE(p.program(), program);
+        QCOMPARE(p.arguments(), (QStringList{QStringLiteral("examine"), QStringLiteral("--report"), QStringLiteral("platform")}));
+        QCOMPARE(p.workingDirectory(), QFileInfo(program).absolutePath());
+        const QProcessEnvironment env = p.processEnvironment();
+        QVERIFY(!env.contains(QStringLiteral("SYNTHEON_TEST_LEAK")));
+        QVERIFY(!env.contains(QStringLiteral("QT_PLUGIN_PATH")));
+        QCOMPARE(env.keys(), qualcommWorkerEnvironment().keys());
+        QCOMPARE(p.state(), QProcess::NotRunning);
+    }
+
+    // ---- a model with a folder in it (the Llama's cache/): kept by the loader, copied by the staging, strays removed
+
+    void aFileOneFolderDownKeepsItsRelativeName()
+    {
+        QString error;
+        const std::optional<Pack> pack = packFromBytes(QStringLiteral("amd-1"), embeddedManifest(*packFor(NpuVendor::Amd)), &error);
+        QVERIFY2(pack, qPrintable(error));
+        const PackFetcher fetcher(*pack, {}, m_root.path());
+        for (const ManifestModel &m : pack->manifest.models) {
+            const LoadedModel lm = loadedModelFor(fetcher, m);
+            QCOMPARE(lm.files.size(), m.files.size());
+            QCOMPARE(lm.files.first().name, m.workload == QLatin1String("llm") ? QStringLiteral("genai_config.json") : QStringLiteral("ResNet_int.onnx"));
+            QStringList names;
+            for (const PinnedFile &f : lm.files)
+                names << f.name;
+            QCOMPARE(names.contains(QStringLiteral("cache/txn_bins.zip")), m.workload == QLatin1String("llm"));
+        }
+    }
+
+    void stagingCopiesAFileOneFolderDownAndRemovesWhatIsntListed()
+    {
+        QTemporaryDir src;
+        LoadedModel m;
+        m.name = QStringLiteral("llm");
+        m.dir = src.path();
+        const auto add = [&](const QString &name, const QByteArray &data) {
+            QVERIFY(writeFile(m.dir + QLatin1Char('/') + name, data));
+            m.files.append({name, data.size(), QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())});
+        };
+        add(QStringLiteral("genai_config.json"), "{}");
+        add(QStringLiteral("cache/txn_bins.zip"), "zip");
+        add(QStringLiteral("model.bin"), "bin");
+        m.path = m.dir + QStringLiteral("/genai_config.json");
+
+        const StagedModel st = stageAmdModel(nullptr, m_root.path(), m);
+        QVERIFY2(st.ok, qPrintable(st.error));
+        QVERIFY(QFileInfo(st.model.dir + QStringLiteral("/cache/txn_bins.zip")).isFile());
+        QCOMPARE(st.model.path, st.model.dir + QStringLiteral("/genai_config.json"));
+
+        // Strays: a file, a part file, a folder nobody listed (with something in it), a stray in the listed folder.
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/stray.txt"), "x"));
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/model.bin.part"), "x"));
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/other/plugin.dll"), "x"));
+        QVERIFY(writeFile(st.model.dir + QStringLiteral("/cache/extra.bin"), "x"));
+        const StagedModel again = stageAmdModel(nullptr, m_root.path(), m);
+        QVERIFY2(again.ok, qPrintable(again.error));
+        QVERIFY(!QFileInfo::exists(st.model.dir + QStringLiteral("/stray.txt")));
+        QVERIFY(!QFileInfo::exists(st.model.dir + QStringLiteral("/model.bin.part")));
+        QVERIFY(!QFileInfo::exists(st.model.dir + QStringLiteral("/other")));
+        QVERIFY(!QFileInfo::exists(st.model.dir + QStringLiteral("/cache/extra.bin")));
+        QVERIFY(QFileInfo::exists(st.model.dir + QStringLiteral("/cache/txn_bins.zip")));
+        QVERIFY(QFileInfo::exists(st.model.dir + QStringLiteral("/model.bin")));
+
+        // Two folders down, or a name that breaks the strict rule, is refused.
+        LoadedModel deep = m;
+        deep.files[1].name = QStringLiteral("a/b/c.zip");
+        QVERIFY(!stageAmdModel(nullptr, m_root.path(), deep).ok);
+        deep = m;
+        deep.files[1].name = QStringLiteral("cache/../x.zip");
+        QVERIFY(!stageAmdModel(nullptr, m_root.path(), deep).ok);
     }
 
     // ---- the engine, against a fake worker

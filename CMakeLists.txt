@@ -74,7 +74,7 @@ syntheon_add_notice(NAME "ONNX Runtime (C API headers)" VERSION 1.30.0 LICENCE "
 syntheon_add_notice(NAME "GenieX (C API header)" VERSION 0.13.0 LICENCE "BSD-3-Clause"
     FILE "${PROJECT_SOURCE_DIR}/src/third_party/geniex/LICENSE"
     NOTE "Only geniex.h is in the tree (src/third_party/geniex); the runtime itself is downloaded from Qualcomm's release page on request.")
-syntheon_add_notice(NAME "ONNX Runtime GenAI (C API header)" LICENCE "MIT"
+syntheon_add_notice(NAME "ONNX Runtime GenAI (C API header)" VERSION 0.18.0-dev LICENCE "MIT"
     FILE "${PROJECT_SOURCE_DIR}/src/third_party/onnxruntime_genai/LICENSE"
     NOTE "Only ort_genai_c.h is in the tree (src/third_party/onnxruntime_genai); the library itself is part of AMD's Ryzen AI runtime, which is downloaded from AMD's site on request.")
 syntheon_add_notice(NAME "Archivo font" LICENCE "OFL-1.1" FILE "${PROJECT_SOURCE_DIR}/assets/fonts/OFL-Archivo.txt")

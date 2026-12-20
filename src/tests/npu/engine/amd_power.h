@@ -18,6 +18,7 @@
 
 #include "tests/npu/runtime/runtime_security.h"
 
+#include <QProcess>
 #include <QString>
 #include <QStringList>
 
@@ -33,7 +34,13 @@ struct CommandResult {
 };
 using CommandRunner = std::function<CommandResult(const QString &program, const QStringList &arguments, int timeoutMs)>;
 
-// The real one: no shell, the arguments as given, the process killed at the limit.
+// How the real tool is started, apart from starting it (so a test can see it without running anything): the program and arguments as
+// given, the same allow-listed environment the NPU worker gets (no PATH of ours, no QT_* variables, nothing a user's own programs set up
+// for a library search), and the tool's own folder (<System32>\AMD) as the working directory, so nothing is looked for in whatever folder
+// Syntheon was started from.
+void configureToolProcess(QProcess &process, const QString &program, const QStringList &arguments);
+
+// The real one: no shell, configureToolProcess()'s setup, the process killed at the limit.
 CommandRunner realCommandRunner();
 
 // <System32>/AMD/xrt-smi.exe on Windows ("" elsewhere). `root` (tests) replaces the Windows folder.

@@ -168,7 +168,8 @@ StagedModel stageModel(SecurityHost *host, const QString &root, const QString &v
     if (model.files.isEmpty() || model.dir.isEmpty())
         return fail(QStringLiteral("the model lists no files"));
     for (const PinnedFile &f : model.files)
-        if (f.size <= 0 || f.sha256.size() != 64 || !isStrictPackPath(f.name) || f.name.contains(QLatin1Char('/')))
+        // A bare name, or one folder down ("cache/txn_bins.zip"): each part passes the strict path rule.
+        if (f.size <= 0 || f.sha256.size() != 64 || !isStrictPackPath(f.name) || f.name.count(QLatin1Char('/')) > 1)
             return fail(QStringLiteral("the model's file list isn't valid"));
     const QString base = syntheonBase(root);
     const QString top = machineNpuCacheRoot(root);
@@ -192,6 +193,13 @@ StagedModel stageModel(SecurityHost *host, const QString &root, const QString &v
         wanted << f.name;
         const QString dest = dir + QLatin1Char('/') + f.name;
         bool stopped = false;
+        if (f.name.contains(QLatin1Char('/'))) {
+            const QString sub = QFileInfo(dest).absolutePath();
+            if (fs::isLinkOrReparsePoint(sub))
+                fs::removeLinkItself(sub);   // never written through
+            if (!QDir().mkpath(sub))
+                return fail(QStringLiteral("Couldn't make Syntheon's NPU model folder."));
+        }
         if (fileMatchesPin(dest, f, cancelled, &stopped))
             continue;
         if (stopped) {
@@ -206,15 +214,28 @@ StagedModel stageModel(SecurityHost *host, const QString &root, const QString &v
         if (!why.isEmpty())
             return fail(why);
     }
-    // Anything else in the folder (an earlier pack's file, a half-made copy) goes; a folder inside it is left alone.
-    for (const QFileInfo &fi : QDir(dir).entryInfoList(QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
-        if (!wanted.contains(fi.fileName())) {
-            if (fs::isLinkOrReparsePoint(fi.absoluteFilePath()))
-                fs::removeLinkItself(fi.absoluteFilePath());
-            else
-                QFile::remove(fi.absoluteFilePath());
+    // Anything else in the folder (an earlier pack's file, a half-made copy, a folder nobody listed) goes, links as links. The model is
+    // opened as a folder by some engines, so a stray file in it is something they could read. A folder the model does list is walked once.
+    const std::function<void(const QString &, const QString &)> clean = [&](const QString &folder, const QString &rel) {
+        for (const QFileInfo &fi : QDir(folder).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
+            const QString name = rel + fi.fileName();
+            const QString path = fi.absoluteFilePath();
+            if (fs::isLinkOrReparsePoint(path)) {
+                fs::removeLinkItself(path);
+            } else if (fi.isDir()) {
+                bool listed = false;
+                for (const QString &w : std::as_const(wanted))
+                    listed = listed || w.startsWith(name + QLatin1Char('/'));
+                if (listed && rel.isEmpty())
+                    clean(path, name + QLatin1Char('/'));
+                else
+                    fs::removeTreeNoFollow(path);
+            } else if (!wanted.contains(name)) {
+                QFile::remove(path);
+            }
         }
-    }
+    };
+    clean(dir, QString());
     out.ok = true;
     out.model = model;
     out.model.dir = dir;

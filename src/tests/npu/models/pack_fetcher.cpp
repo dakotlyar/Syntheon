@@ -697,8 +697,13 @@ LoadedModel loadedModelFor(const PackFetcher &fetcher, const ManifestModel &mode
         return lm;
     lm.path = fetcher.localPath(model.files.first());
     lm.dir = QFileInfo(lm.path).absolutePath();
-    for (const ManifestFile &f : model.files)
-        lm.files.append({f.path.section(QLatin1Char('/'), -1), f.size, f.sha256});
+    // A file's name is its place in the model's folder: the bare name, or "sub/name" for a file one folder down (AMD's LLM has a cache/
+    // folder). The folder is the first file's; a file not under it keeps its bare name.
+    const QString prefix = model.files.first().path.section(QLatin1Char('/'), 0, -2) + QLatin1Char('/');
+    for (const ManifestFile &f : model.files) {
+        const QString rel = f.path.startsWith(prefix) ? f.path.mid(prefix.size()) : f.path.section(QLatin1Char('/'), -1);
+        lm.files.append({rel, f.size, f.sha256});
+    }
     return lm;
 }
 
