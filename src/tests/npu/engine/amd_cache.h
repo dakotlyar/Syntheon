@@ -32,7 +32,7 @@ struct AmdCacheKeyInputs {
 // 64 lower-case hex: SHA-256 over every input, each with its name and length. Any one input changing gives another key.
 QString amdCacheKey(const AmdCacheKeyInputs &inputs);
 
-// SHA-256 over the pinned files that decide what the provider compiles to and runs on: every .dll and .json of the runtime by its
+// SHA-256 over the pinned files that decide what the provider compiles to and runs on: every .dll and .json (Windows) or shared object (Linux) of the runtime by its
 // pinned digest. "" if the pin has none.
 QString amdRuntimeDigest(const RuntimePin *pin);
 

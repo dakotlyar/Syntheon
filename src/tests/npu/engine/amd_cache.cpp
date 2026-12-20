@@ -47,7 +47,9 @@ QString amdRuntimeDigest(const RuntimePin *pin)
         return {};
     QVector<RuntimeFile> files;
     for (const RuntimeFile &f : pin->files)
-        if (f.installPath.endsWith(QLatin1String(".dll")) || f.installPath.endsWith(QLatin1String(".json")))
+        // Windows: the DLLs and the provider's config. Linux: the shared objects, versioned or not (libx.so, libx.so.1, libx.so.1.30.0).
+        if (f.installPath.endsWith(QLatin1String(".dll")) || f.installPath.endsWith(QLatin1String(".json")) || f.installPath.contains(QLatin1String(".so.")) ||
+            f.installPath.endsWith(QLatin1String(".so")))
             files.append(f);
     if (files.isEmpty())
         return {};

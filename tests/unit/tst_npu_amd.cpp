@@ -258,6 +258,29 @@ private slots:
         QVERIFY(other([](AmdCacheKeyInputs &i) { i.deviceName = QStringLiteral("AMD NPU1022"); i.pciId = QStringLiteral(":17f0"); }) != key);
     }
 
+    // Both OSes' real pins give a runtime digest and, from it, a non-empty cache key (Linux's list is .so files, not DLLs).
+    void everyOsPinGivesTheCacheKeyItNeeds()
+    {
+        const RuntimePin *win = runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64"));
+        const RuntimePin *lin = runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("ubuntu24"));
+        QVERIFY(win && lin);
+        const QString dw = amdRuntimeDigest(win), dl = amdRuntimeDigest(lin);
+        QCOMPARE(dw.size(), 64);
+        QCOMPARE(dl.size(), 64);
+        QVERIFY(dw != dl);
+        QCOMPARE(dw, QStringLiteral("c295455948679e5c718a46caddfef58a383a39eeec313558bd9c7633db0de400"));   // Windows: the same rule as before, so the same digest
+        for (const RuntimePin *pin : {win, lin}) {
+            AmdCacheKeyInputs in;
+            in.pciId = QStringLiteral("1022:17f0");
+            in.deviceName = QStringLiteral("AMD XDNA NPU");
+            in.ortVersion = QStringLiteral("1.30.0");
+            in.runtimeId = pin->folderName();
+            in.runtimeDigest = amdRuntimeDigest(pin);
+            in.modelDigest = QStringLiteral("md");
+            QCOMPARE(amdCacheKey(in).size(), 64);
+        }
+    }
+
     void theCacheFolderIsPrunedToTheKeysInUse()
     {
         const QString dir = amdCacheDir(m_root.path());
