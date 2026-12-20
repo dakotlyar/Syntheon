@@ -55,6 +55,9 @@ std::unique_ptr<INpuEngine> makeQualcommEngine(const QualcommEngineConfig &confi
 // Linux AMD: "" when the system has libncurses.so.6 (or neither it nor the wide build, which detection reports), else the folder of Syntheon's
 // own holding a link by that name to libncursesw.so.6. `root` (tests) prefixes the system folders and the runtimes folder.
 QString amdNcursesCompatFolder(const QString &root = {});
+// Linux AMD: the worker's environment on top of `base`: LD_LIBRARY_PATH (the engine's folder, XRT's lib, and `ncursesFolder` when given) and
+// XILINX_XRT, which XRT needs to find its files (the pinned xrt folder, next to the engine's).
+QProcessEnvironment amdLinuxWorkerEnvironment(const QString &runtimePath, const QString &ncursesFolder, QProcessEnvironment base);
 // Where the worker is, next to the app ("" if it isn't).
 QString qualcommWorkerPath();
 // The worker's environment: what Windows needs to start a process and nothing else, and PATH is System32 only, so no

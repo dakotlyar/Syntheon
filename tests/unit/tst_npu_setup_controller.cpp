@@ -466,7 +466,8 @@ private slots:
         m_f.checkError = QStringLiteral("Failed to compile the model");
         setup().begin();
         QTRY_COMPARE_WITH_TIMEOUT(setup().phase(), QStringLiteral("failed"), 10000);
-        QCOMPARE(setup().failureLine(), QStringLiteral("The runtime is installed, but the NPU didn't respond."));
+        // the engine's own words are in the line, not only below it
+        QCOMPARE(setup().failureLine(), QStringLiteral("The runtime is installed, but the NPU didn't respond: Failed to compile the model"));
         QCOMPARE(setup().failureDetails(), QStringLiteral("Failed to compile the model"));
         QVERIFY(stepStates().contains(QStringLiteral("check:failed")));
         QVERIFY(stepStates().contains(QStringLiteral("models:done")));

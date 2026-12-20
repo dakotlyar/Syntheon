@@ -633,6 +633,18 @@ QString amdNcursesCompatFolder(const QString &root)
 #endif
 }
 
+QProcessEnvironment amdLinuxWorkerEnvironment(const QString &runtimePath, const QString &ncursesFolder, QProcessEnvironment base)
+{
+    const QString engine = QDir::cleanPath(runtimePath);
+    const QString xrtRoot = QDir::cleanPath(runtimePath + QStringLiteral("/../xrt"));
+    QString libPath = engine + QLatin1Char(':') + xrtRoot + QStringLiteral("/lib");
+    if (!ncursesFolder.isEmpty())
+        libPath += QLatin1Char(':') + ncursesFolder;
+    base.insert(QStringLiteral("LD_LIBRARY_PATH"), libPath);
+    base.insert(QStringLiteral("XILINX_XRT"), xrtRoot);
+    return base;
+}
+
 // ---- the real worker, for makeEngine(Amd) (Phase 4e) and makeEngine(Qualcomm)
 
 std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, QString *error);
@@ -660,11 +672,7 @@ std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, 
     // Linux: the worker's libraries are found through LD_LIBRARY_PATH, which the loader reads when the process starts: the engine's
     // folder and XRT's (both inside the pinned folder), and the folder with the libncurses link when this PC needs one.
     c.requestPowerMode = false;
-    const QString xrt = QDir::cleanPath(runtimePath + QStringLiteral("/../xrt/lib"));
-    QString libPath = QDir::cleanPath(runtimePath) + QLatin1Char(':') + xrt;
-    if (const QString compat = amdNcursesCompatFolder(); !compat.isEmpty())
-        libPath += QLatin1Char(':') + compat;
-    c.environment.insert(QStringLiteral("LD_LIBRARY_PATH"), libPath);
+    c.environment = amdLinuxWorkerEnvironment(runtimePath, amdNcursesCompatFolder(), c.environment);
 #endif
     return makeQualcommEngine(c);
 }

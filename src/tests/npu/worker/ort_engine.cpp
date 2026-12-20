@@ -543,10 +543,14 @@ bool OrtEngine::initAmd(const win::Path &runtimeDir, const win::Path &vaipConfig
     d->amd = true;
     d->runtimeDir = runtimeDir;
     d->vaipConfig = vaipConfig;
+#if defined(_WIN32)
+    // Windows' package carries vaip_config.json and the provider reads it from RYZEN_AI_INSTALLATION_PATH. The Linux runtime has none in
+    // the folder (the provider runs without one there), so nothing is checked for.
     if (!win::exists(vaipConfig)) {
         failure->message = "the Ryzen AI runtime has no vaip_config.json";
         return false;
     }
+#endif
     if (!loadOrt(runtimeDir, &d->ortDll, &d->api, &d->env, &d->ortVer, failure))
         return false;
     if (OrtStatus *s = d->api->GetAllocatorWithDefaultOptions(&d->allocator)) {

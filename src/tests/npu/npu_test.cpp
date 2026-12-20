@@ -426,6 +426,7 @@ TestResult NpuRun::run()
         // that is the N/A, in the engine's own words, not "the runtime failed to load".
         if (cancelled())   // Stop pressed while the engine was starting: not a failure of the runtime
             return TestResult::withStatus(Status::Cancelled, defaultStoppedReason());
+        m_ctx.log(LogLevel::Error, QStringLiteral("The %1 NPU engine didn't start: %2").arg(vendorName, engineError));
         if (const QString na = engine->notAvailableReason(); !na.isEmpty())
             return TestResult::notAvailable(na);
         return TestResult::notAvailable(
@@ -453,6 +454,7 @@ TestResult NpuRun::run()
                 m_ctx.log(LogLevel::Error, err);
                 return TestResult::withStatus(Status::Error, err);
             }
+            m_ctx.log(LogLevel::Error, QStringLiteral("The %1 NPU's first window failed: %2").arg(vendorName, err));
             return TestResult::notAvailable(
                 sb::npu::reasonString(sb::npu::NaReason::RuntimeLoadFailed, {vendorName, err}));
         }

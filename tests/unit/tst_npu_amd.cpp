@@ -686,6 +686,19 @@ private slots:
     }
 #endif
 
+    // Linux: the worker's environment names the engine's folder, XRT's lib, the ncurses folder and XILINX_XRT (the pinned xrt folder).
+    void theLinuxWorkerEnvironmentHasXilinxXrtAndTheLibraryPath()
+    {
+        QProcessEnvironment base;
+        base.insert(QStringLiteral("HOME"), QStringLiteral("/h"));
+        const QProcessEnvironment e = amdLinuxWorkerEnvironment(QStringLiteral("/r/amd/ryzenai-1.9.0/ryzenai"), QStringLiteral("/r/.compat/amd"), base);
+        QCOMPARE(e.value(QStringLiteral("XILINX_XRT")), QStringLiteral("/r/amd/ryzenai-1.9.0/xrt"));
+        QCOMPARE(e.value(QStringLiteral("LD_LIBRARY_PATH")),
+                 QStringLiteral("/r/amd/ryzenai-1.9.0/ryzenai:/r/amd/ryzenai-1.9.0/xrt/lib:/r/.compat/amd"));
+        QCOMPARE(e.value(QStringLiteral("HOME")), QStringLiteral("/h"));
+        QCOMPARE(amdLinuxWorkerEnvironment(QStringLiteral("/r/ryzenai"), QString(), base).value(QStringLiteral("LD_LIBRARY_PATH")), QStringLiteral("/r/ryzenai:/r/xrt/lib"));
+    }
+
     // ---- the engine, against a fake worker
 
     void theEngineRunsClassifyAndTheLlmAndRestoresTheModeAtTheEnd()
@@ -708,6 +721,9 @@ private slots:
         ctx.pciId = QStringLiteral("1022:17f0");
         ctx.models[QStringLiteral("classify")] = model(QStringLiteral("classify"), QStringLiteral("ResNet_int.onnx"), "resnet");
         ctx.models[QStringLiteral("llm")] = model(QStringLiteral("llm"), QStringLiteral("genai_config.json"), "llama");
+        // The manifest's zero-byte files: created in the copy the worker is given, and named to the worker, which checks them before it opens the
+        // folder. The same on Windows and Linux (Linux has no administrator-only tree, but the copy is made all the same).
+        ctx.models[QStringLiteral("llm")].emptyFiles = {QStringLiteral("a.super"), QStringLiteral("cache/b.super")};
 
         FakeXrt xrt;
         QString log = m_root.filePath(QStringLiteral("commands.log")), paths = m_root.filePath(QStringLiteral("paths.log"));
@@ -756,6 +772,12 @@ private slots:
         // (the worker writes the paths as Windows shows them, so the folders are compared that way)
         QVERIFY2(seen.contains(QDir::toNativeSeparators(amdStageRoot(m_root.path()))), qPrintable(seen));
         QVERIFY2(!seen.contains(QDir::toNativeSeparators(models.path())), qPrintable(seen));
+        QVERIFY2(seen.contains(QStringLiteral("llm_required=a.super|cache/b.super")), qPrintable(seen));
+        const LoadedModel &llm = ctx.models.at(QStringLiteral("llm"));
+        for (const QString &n : llm.emptyFiles) {
+            const QFileInfo fi(stagingDir(QStringLiteral("amd"), llm, m_root.path()) + QLatin1Char('/') + n);
+            QVERIFY2(fi.isFile() && fi.size() == 0, qPrintable(fi.filePath()));
+        }
     }
 
     void whenTheModeCantBeSetTheEngineIsNaAndTheWorkerNeverRunsAWindow()

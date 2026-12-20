@@ -143,6 +143,8 @@ int main(int argc, char **argv)
             if (const char *p = std::getenv("FAKE_NPU_PATHS")) {
                 std::ofstream f(p, std::ios::app);
                 f << "llm_model=" << getString(cmd, "llm_model") << '\n';
+                if (!getString(cmd, "llm_required").empty())
+                    f << "llm_required=" << getString(cmd, "llm_required") << '\n';
             }
             if (mode == "slow-init")
                 std::this_thread::sleep_for(std::chrono::seconds(30));

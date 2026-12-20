@@ -1017,7 +1017,10 @@ void NpuSetupController::onFinished(const InstallResult &r, const FetchResult &m
         QString hint = QStringLiteral("The NPU runtime is installed. Try again picks up where the download stopped.");
         failWith(failedStage, models.message, hint, models.detail, QStringLiteral("Failed"));
     } else if (failedStage == QLatin1String("check")) {
-        failWith(failedStage, QStringLiteral("The runtime is installed, but the NPU didn't respond."),
+        // The engine's own words (the worker's init error, the failed check) are the line, not only the details below it.
+        failWith(failedStage,
+                 checkError.isEmpty() ? QStringLiteral("The runtime is installed, but the NPU didn't respond.")
+                                      : QStringLiteral("The runtime is installed, but the NPU didn't respond: %1").arg(checkError.left(300)),
                  QStringLiteral("Try again, or close this and run the NPU test for the full message."), checkError, QStringLiteral("No response"));
     } else if (r.kind == InstallError::VcRefused || r.kind == InstallError::VcFailed) {
         const bool refused = r.kind == InstallError::VcRefused;

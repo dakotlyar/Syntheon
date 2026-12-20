@@ -222,6 +222,11 @@ private:
         // report file is where the provider writes its operator counts (into the cache folder, with enable_cache_file_io_in_mem=0).
         win::setEnv("RYZEN_AI_INSTALLATION_PATH", dir);
         win::setEnv("XLNX_ONNX_EP_REPORT_FILE", win::widen("vitisai_ep_report.json"));
+#if !defined(_WIN32)
+        // Linux: XRT finds its own files from XILINX_XRT (the pinned xrt folder next to the engine's); without it the NPU part of the
+        // model never runs and the CPU part fails on a missing tensor.
+        win::setEnv("XILINX_XRT", dir + SBP(SBSEP "..") + SBP(SBSEP "xrt"));
+#endif
         // The Ryzen AI provider library is looked for from the working folder (Linux: relative to it, not to the GenAI library), so the
         // worker works from the runtime's own folder, never from where Syntheon was started.
         if (!win::changeFolder(dir)) {
