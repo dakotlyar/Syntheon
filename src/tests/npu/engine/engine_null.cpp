@@ -48,7 +48,10 @@ std::mt19937::result_type seedFor()
 // return a valid engine (whose init() does the actual dlopen + symbol resolve and
 // reports the first error); makeEngine() only calls them with a non-empty path.
 std::unique_ptr<INpuEngine> makeOpenVinoEngine(const QString &runtimePath);
-std::unique_ptr<INpuEngine> makeRyzenAiEngine(const QString &runtimePath);
+#if defined(SYNTHEON_NPU_AMD_AVAILABLE)
+// Phase 4e: the AMD engine runs in syntheon-npu-worker too (qualcomm_engine.cpp, the same driver).
+std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, QString *error);
+#endif
 #if defined(SYNTHEON_NPU_QNN_AVAILABLE)
 // Phase 4d: the Qualcomm engine runs in syntheon-npu-worker (qualcomm_engine.cpp).
 std::unique_ptr<INpuEngine> makeQualcommEngineForRuntime(const QString &runtimePath, QString *error);
@@ -139,9 +142,13 @@ std::unique_ptr<INpuEngine> makeEngine(EngineVendor vendor, const QString &runti
             return fail(QStringLiteral("no OpenVINO runtime path resolved for the Intel NPU"));
         return makeOpenVinoEngine(runtimePath);
     case EngineVendor::Amd:
+#if defined(SYNTHEON_NPU_AMD_AVAILABLE)
         if (runtimePath.isEmpty())
             return fail(QStringLiteral("no Ryzen AI runtime path resolved for the AMD NPU"));
-        return makeRyzenAiEngine(runtimePath);
+        return makeAmdEngineForRuntime(runtimePath, error);
+#else
+        return fail(QStringLiteral("The AMD NPU test runs only on Windows (x64)"));
+#endif
     case EngineVendor::Qualcomm:
 #if defined(SYNTHEON_NPU_QNN_AVAILABLE)
         if (runtimePath.isEmpty())

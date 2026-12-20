@@ -3,6 +3,7 @@
 
 #include "app/qml_singletons.h"
 #include "storage/legacy_migration.h"
+#include "tests/npu/engine/amd_power.h"
 #include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/runtime/runtime_installer.h"
 
@@ -159,6 +160,11 @@ void AppRuntime::start()
         npu::PackFetcher::cleanStale(m_storage->dataDir(), npu::currentPackTags());
         // What a cut-short install or Visual C++ step left in the runtimes folder (staging, an installer's folder).
         npu::cleanStaleRuntimeFolders();
+        // An earlier run that ended with the AMD NPU in its top-speed power mode (a crash, a kill) left a marker: the original mode
+        // is put back before any test can run (Phase 4e §5). Nothing happens when there is no marker.
+        if (const QString problem = npu::restoreLeftoverAmdPowerMode(npu::realCommandRunner(), npu::amdXrtSmiPath(), npu::amdPowerMarkerPath());
+            !problem.isEmpty())
+            qCWarning(lcRuntime).noquote() << problem;
         m_app->start();
         if (m_options.smoke)
             m_run->runSmoke();

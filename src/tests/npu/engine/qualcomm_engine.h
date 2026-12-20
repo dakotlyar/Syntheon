@@ -6,9 +6,13 @@
 // app and a crash in a vendor DLL (0xC0000409 was seen on Gen 6) from taking Syntheon down: the app sees the exit code
 // and reports "The Qualcomm runtime stopped unexpectedly (0xC0000409)".
 //
+// The same driver runs the AMD NPU (Phase 4e): `amd` in the config switches the start-up, the cache and the window commands to the
+// Ryzen AI path (one classify model and the LLM, a Vitis AI compile cache folder, the NPU's power mode asked for turbo and put back).
+//
 // Compiled on every platform so it is tested everywhere against a fake worker; makeEngine(Qualcomm) only builds a real
-// one on Windows on ARM64.
+// one on Windows on ARM64, makeEngine(Amd) on Windows x64.
 
+#include "tests/npu/engine/amd_power.h"
 #include "tests/npu/engine/engine.h"
 #include "tests/npu/runtime/runtime_security.h"
 
@@ -31,6 +35,12 @@ struct QualcommEngineConfig {
     // runtime compiled the cache would let a changed runtime reuse it.
     QString runtimeDigest;
     QProcessEnvironment environment;    // the worker's environment (tests add to it); product: workerEnvironment()
+    // ---- AMD (Phase 4e)
+    bool amd = false;
+    QString runtimeVersion;             // the pin's version ("1.9.0"), shown in the runtime row
+    CommandRunner commandRunner;        // runs xrt-smi (tests fake it)
+    QString xrtSmiPath;                 // absolute; empty = the power mode can't be set, which makes the test N/A
+    QString powerMarkerPath;            // amdPowerMarkerPath()
     // A Windows token check can't be run in a test; the fake worker doesn't make it either.
     int initTimeoutMs = 120000;
     int windowSlackMs = 240000;  // on top of a window's own length: first load, compile (60 s worst case), known answer

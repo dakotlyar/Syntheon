@@ -114,10 +114,22 @@ private slots:
         QVERIFY(!packFromBytes(QStringLiteral("x-1"), R"({"schema":2,"pack_version":"1","models":[]})", &error));
     }
 
-    void otherVendorsHaveNoPackYet()
+    void nullHasNoPack()
     {
-        QVERIFY(!packFor(NpuVendor::Amd));
         QVERIFY(!packFor(NpuVendor::Null));
+    }
+
+    // AMD's pack (amd-1, Phase 4e) is named but not released: its pin is a placeholder, so nothing is fetched or run from it.
+    void amdPackIsNamedButFailsClosedUntilItsPinIsSet()
+    {
+        const PackPin *pin = packFor(NpuVendor::Amd);
+        QVERIFY(pin);
+        QCOMPARE(pin->tag, QStringLiteral("amd-1"));
+        QVERIFY(isPlaceholderPin(*pin));
+        QString error;
+        QVERIFY(!loadPack(*pin, &error));
+        QVERIFY2(error.contains(QLatin1String("isn't released yet")), qPrintable(error));
+        QVERIFY(currentPackTags().contains(QStringLiteral("amd-1")));
     }
 
     // --- Qualcomm's pack (qualcomm-1): published, pinned by its manifest's SHA-256. -------

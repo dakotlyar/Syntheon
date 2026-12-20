@@ -42,8 +42,18 @@ constexpr int kEngineLoadSeconds = 60;       // QNN graph prepare (§2.2 worst c
 constexpr int kModelLoadSeconds = 20;        // AMD/Vitis compile or QNN context
 constexpr int kWarmupSeconds = 5;
 
-// §3.3 N/A-link URL (AMD's runtime has no install button; the others' setup is in the app, Phase 4d).
-const QString kAmdRyzenAiUrl = QStringLiteral("https://ryzenai.docs.amd.com/");
+// AMD has no object-detection model that gives right answers on its NPU yet (Phase 4e, spikes on both OSes), so its test runs
+// classify and the LLM and shows detect as N/A. There is no NPU total then (the project owner's Q1: sub-scores only, the NPU left out of
+// the overall).
+const QString kAmdNoDetect = QStringLiteral("Object detection isn't available on AMD NPUs yet");
+const QString kAmdNoTotal = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
+// LLM: Llama 3.2 1B is AMD's NPU build; the anchor machine's reference is TinyLlama 1.1B (Phase 4e §4).
+const QString kAmdLlmNote = QStringLiteral("LLM: Llama 3.2 1B. AMD has no NPU build of the reference model (TinyLlama 1.1B), so this part isn't like for like.");
+
+bool isAmdDetectSkipped(sb::npu::NpuVendor vendor, sb::npu::Workload w)
+{
+    return vendor == sb::npu::NpuVendor::Amd && w == sb::npu::Workload::Detect;
+}
 
 // The platform name for §3.3's "%1 isn't supported on %2".
 QString platformText()
@@ -75,16 +85,13 @@ QString naText(const sb::npu::NpuDetect &det)
     case NaReason::RuntimeUnsafeFolder:
         s = reasonString(det.reason, {vendorName(det.vendor), platformText(), det.problemPath});
         break;
+    case NaReason::DriverTooOld:
+        s = reasonString(det.reason, {vendorName(det.vendor), amdMinimumDriverAmdForm(), amdMinimumDriverWindowsForm()});
+        break;
     default:
         s = reasonString(det.reason, {vendorName(det.vendor)});
         break;
     }
-    // AMD's missing runtime is "detect + report N/A with a link" (locked), not a
-    // guided setup — but the UI doesn't render Availability::hint, so the setup
-    // URL must be part of the *visible* reason (the gpu_test.cpp "(%3)" trick).
-    // Both probe()'s N/A reason and run()'s Detail NaStateBlock take this path.
-    if (det.reason == NaReason::RuntimeMissing && det.vendor == NpuVendor::Amd && !s.isEmpty())
-        s += QStringLiteral(" — install the AMD Ryzen AI software: ") + kAmdRyzenAiUrl;
     return s;
 }
 
@@ -245,6 +252,9 @@ void NpuRun::finish(sb::npu::NpuDetect det, TestResult &r)
         str(sb::npu::kRuntimeNote, QStringLiteral("Runtime note"),
             QStringLiteral("%1: scores were set with %2 and may differ").arg(m_runtimeVersion, pin->version));
     str(sb::npu::kModelsPackVersion, QStringLiteral("Model pack"), m_packVersion);
+    // The LLM isn't the reference model on AMD: said on the result, beside the number.
+    if (det.vendor == sb::npu::NpuVendor::Amd)
+        str(sb::npu::kLlmNote, QStringLiteral("LLM note"), kAmdLlmNote);
     // Only a decode-basis run says so. An Intel run doesn't write the metric at all, so what is stored for it is exactly what
     // it was before the decode anchor existed (§13.8.2).
     if (!m_llmRateBasis.isEmpty())
@@ -327,6 +337,8 @@ TestResult NpuRun::run()
     // §7 step 3: resolve the three models, then build + load the engine.
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const sb::npu::ManifestModel *mm = findModel(packModels, w);
+        if (!mm && isAmdDetectSkipped(det.vendor, w))
+            continue;   // AMD's pack has no detect model
         if (!mm)
             return TestResult::notAvailable(sb::npu::reasonString(sb::npu::NaReason::ModelMissing, {vendorName}));
         sb::npu::LoadedModel lm = sb::npu::loadedModelFor(fetcher, *mm);
@@ -385,8 +397,10 @@ TestResult NpuRun::run()
         sb::npu::EngineContext ec;
         ec.deviceName = det.deviceName;
         ec.driverVersion = sb::npu::npuDriverVersion(m_ctx.system(), det.vendor);
+        ec.pciId = sb::npu::npuPciId(m_ctx.system(), det.vendor);
         for (sb::npu::Workload w : sb::npu::kWorkloads)
-            ec.models[sb::npu::workloadId(w)] = m_loaded[w];
+            if (m_loaded.count(w))
+                ec.models[sb::npu::workloadId(w)] = m_loaded[w];
         ec.decodeBasis = llmBasisDecode();
         ec.cancelled = cancelFn();
         // An elevated app (Windows) reads copies of the models in the administrator-only tree, not the data folder's files (§14.3 S4);
@@ -445,6 +459,13 @@ TestResult NpuRun::run()
     // §7 step 4: the three workloads, in canonical order.
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString id = sb::npu::workloadId(w);
+        if (isAmdDetectSkipped(det.vendor, w)) {
+            m_status[id] = Status::NotAvailable;
+            m_reason[id] = kAmdNoDetect;
+            m_ctx.subTestBegin(id);
+            m_ctx.subTestEnd(id, Status::NotAvailable);
+            continue;
+        }
         m_status[id] = Status::Ok;
         m_ctx.subTestBegin(id);
         m_ctx.setPart(sb::npu::workloadLabel(w));
@@ -515,7 +536,7 @@ TestResult NpuRun::run()
             r.status = Status::Ok;
         else if (ok > 0) {
             r.status = Status::Partial;
-            r.statusReason = QStringLiteral("No NPU score: not every workload ran");
+            r.statusReason = det.vendor == sb::npu::NpuVendor::Amd && ok == 2 ? kAmdNoTotal : QStringLiteral("No NPU score: not every workload ran");
         } else {
             r.status = Status::Error;
             r.statusReason = firstProblem;
@@ -566,15 +587,8 @@ Availability NpuTest::probe(const ProbeContext &ctx) const
     case sb::npu::NaReason::RuntimeVcMissing:
     case sb::npu::NaReason::RuntimeDamaged:   // Syntheon's own copy changed: a fixable install, like a missing one
     case sb::npu::NaReason::RuntimeMissing:
-        if (det.vendor == sb::npu::NpuVendor::Amd) {
-            // AMD missing runtime: detect + report N/A with a link (locked), not a
-            // guided setup (§3.3).
-            Availability a = Availability::unavailable(naText(det));
-            a.hint = Hint{QStringLiteral("Install the AMD Ryzen AI software"), kAmdRyzenAiUrl};
-            return a;
-        }
-        // Intel/Qualcomm missing runtime: a fixable user install — available, but
-        // a guided-setup Precondition (preconditions()) blocks the run (D4).
+        // A missing runtime is a fixable user install — available, but a guided-setup Precondition (preconditions()) blocks the
+        // run (D4). AMD's is Syntheon's own pinned copy now (Phase 4e), the same as Intel's and Qualcomm's.
         return Availability::available();
     default:
         return Availability::unavailable(naText(det));
@@ -604,8 +618,6 @@ OptionSchema NpuTest::options(const ProbeContext &ctx, const Availability &) con
     QString runtime;
     if (det.reason == sb::npu::NaReason::None)
         runtime = det.runtimeVersion.isEmpty() ? QStringLiteral("installed") : det.runtimeVersion;
-    else if (det.reason == sb::npu::NaReason::RuntimeMissing && det.vendor == sb::npu::NpuVendor::Amd)
-        runtime = QStringLiteral("missing — N/A with link");
     else if (det.reason == sb::npu::NaReason::RuntimeMissing)
         runtime = QStringLiteral("missing — guided setup");
     else if (det.reason == sb::npu::NaReason::RuntimeDamaged)
@@ -626,7 +638,7 @@ OptionSchema NpuTest::options(const ProbeContext &ctx, const Availability &) con
 
 QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeContext &ctx) const
 {
-    // A no-NPU / unsupported / AMD-missing-runtime machine is Unavailable: the
+    // A no-NPU / unsupported machine is Unavailable: the
     // test reports N/A and can't run, so there's nothing to block pre-start (a
     // Model-pack precondition would be a red herring on a machine that can't run
     // the test at all, and would fail a no-NPU snapshot's pre-start check).
@@ -637,8 +649,7 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
     const sb::npu::NpuDetect det = sb::npu::detect(ctx.system());
     const QString vendor = sb::npu::vendorName(det.vendor);
 
-    // Guided setup (Intel/Qualcomm, runtime missing) — blocks the run until the
-    // runtime is installed (D4). AMD keeps its N/A + link in probe(). The
+    // Guided setup (runtime missing) — blocks the run until the runtime is installed (D4). The
     // descriptive text + URL live in `label` (the fill-width text); `detail` is
     // a short status badge so the Pill doesn't overflow.
     if (det.reason == sb::npu::NaReason::RuntimeVcMissing) {
@@ -657,7 +668,7 @@ QList<Precondition> NpuTest::preconditions(const OptionValues &, const ProbeCont
         p.detail = QStringLiteral("Damaged");
         out.append(p);
     }
-    if (det.reason == sb::npu::NaReason::RuntimeMissing && det.vendor != sb::npu::NpuVendor::Amd) {
+    if (det.reason == sb::npu::NaReason::RuntimeMissing) {
         Precondition p;
         p.id = QStringLiteral("runtime");
         // The install button sits beside this row (Phase 4d §8.2); the words only say what is missing.

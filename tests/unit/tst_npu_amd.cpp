@@ -1,14 +1,92 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The AMD NPU path's pure parts (Phase 4e): the provider's operator report and the placement check, the LLM's fixed prompt and
 // its window rules with 15 prompt tokens. Nothing here needs an NPU or the worker; the real runs are the AMD laptop's.
+#include "core/result.h"
+#include "tests/npu/detect/detect.h"
+#include "tests/npu/engine/amd_cache.h"
+#include "tests/npu/engine/amd_power.h"
+#include "tests/npu/engine/engine.h"
+#include "tests/npu/engine/qualcomm_cache.h"
+#include "tests/npu/engine/qualcomm_engine.h"
+#include "tests/npu/formula_v2.h"
+#include "tests/npu/runtime/runtime_pins.h"
 #include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/llm_window.h"
 
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
 #include <QTest>
+
+using namespace sb::npu;
 
 namespace w = sb::npu::worker;
 
 namespace {
+
+bool writeFile(const QString &path, const QByteArray &data)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly))
+        return false;
+    f.write(data);
+    return true;
+}
+
+// What xrt-smi printed on the AMD test laptop (spike S-A4), with the colour codes the tool writes and the trailing spaces.
+const QString kExamineDefault = QStringLiteral(
+    "\n--------------------------------\n[0066:00:01.1] : NPU Strix Halo\n--------------------------------\n"
+    "Platform\n  Name                   : NPU Strix Halo \n  Power Mode             : \x1b[32mDefault\x1b[0m \n  Total Columns          : 8 \n\n"
+    "Estimated Power          : N/A\n\n");
+
+QString examineWith(const QString &mode)
+{
+    QString t = kExamineDefault;
+    return t.replace(QLatin1String("Default"), mode);
+}
+
+// A pretend xrt-smi: it keeps a power mode and answers the two commands the controller uses, the way the real tool's text reads.
+struct FakeXrt {
+    QString mode = QStringLiteral("Default");
+    QStringList calls;
+    bool refuseSet = false;      // configure prints something else and leaves the mode alone
+    bool noModeLine = false;     // examine prints nothing useful
+    bool timeOut = false;
+    bool notStarted = false;
+    CommandRunner runner()
+    {
+        return [this](const QString &, const QStringList &args, int) {
+            CommandResult r;
+            calls << args.join(QLatin1Char(' '));
+            if (notStarted)
+                return r;
+            r.started = true;
+            r.exitCode = 0;
+            if (timeOut) {
+                r.timedOut = true;
+                return r;
+            }
+            if (args.value(0) == QLatin1String("examine")) {
+                r.output = noModeLine ? QStringLiteral("Error: no device\n") : examineWith(mode);
+            } else if (args.value(0) == QLatin1String("configure") && args.value(1) == QLatin1String("--pmode")) {
+                if (refuseSet) {
+                    r.output = QStringLiteral("Error: permission denied\n");
+                } else {
+                    const QString m = args.value(2);
+                    mode = m.left(1).toUpper() + m.mid(1);
+                    r.output = QStringLiteral("\nPower mode is set to %1 \n\n").arg(m);
+                }
+            }
+            return r;
+        };
+    }
+};
 
 // The shape of the report the provider wrote on the AMD test laptop for AMD's INT8 ResNet-50 (spike S-A3): 396 NPU operators,
 // 2 of the provider's own CPU operators, one NPU subgraph. The real file is 246 KB; its other keys are what nodeStat and
@@ -35,7 +113,431 @@ w::LlmCall full()
 class TestNpuAmd : public QObject
 {
     Q_OBJECT
+
+    QTemporaryDir m_root;
+    QString xrtPath() const { return m_root.filePath(QStringLiteral("Windows/System32/AMD/xrt-smi.exe")); }
+    QString marker() const { return amdPowerMarkerPath(m_root.path()); }
+
 private slots:
+    void init()
+    {
+        QVERIFY(m_root.isValid());
+        QDir(m_root.path()).removeRecursively();
+        QDir().mkpath(m_root.path());
+        QVERIFY(writeFile(xrtPath(), "not the real tool"));
+    }
+
+
+    // ---- detection: the chip and the driver (Phase 4e §2)
+
+    void theChipGeneration()
+    {
+        QCOMPARE(amdChipReason(QStringLiteral("1022:17f0"), QString()), NaReason::None);        // XDNA 2: Strix, Krackan, Strix Halo
+        QCOMPARE(amdChipReason(QStringLiteral("1022:17F0"), QString()), NaReason::None);
+        QCOMPARE(amdChipReason(QStringLiteral("1022:1502"), QString()), NaReason::UnsupportedChip);   // Phoenix, Hawk Point
+        QCOMPARE(amdChipReason(QStringLiteral("1022:1234"), QString()), NaReason::UnsupportedChip);
+        QCOMPARE(amdChipReason(QStringLiteral("1022:0000"), QString()), NaReason::None);        // not known: not judged
+        QCOMPARE(amdChipReason(QString(), QString()), NaReason::None);
+        QCOMPARE(reasonString(NaReason::UnsupportedChip, {QStringLiteral("AMD")}), QStringLiteral("This AMD NPU isn't supported yet"));
+    }
+
+    void theDriverIsComparedAsFourIntegers()
+    {
+        const QString ok = QStringLiteral("1022:17f0");
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.20102.4480")), NaReason::None);   // exactly the tested one
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.20102.4481")), NaReason::None);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.20103.1")), NaReason::None);      // a later build number wins over a bigger last part
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.1.0.0")), NaReason::None);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("33.0.0.0")), NaReason::None);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.20102.4479")), NaReason::DriverTooOld);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.20101.9999")), NaReason::DriverTooOld);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("31.9.99999.99999")), NaReason::DriverTooOld);
+        // AMD's own spelling of the minimum is never parsed: it isn't four parts of the same kind, so it isn't judged either way.
+        QCOMPARE(amdChipReason(ok, QStringLiteral("32.0.201")), NaReason::None);
+        QCOMPARE(amdChipReason(ok, QStringLiteral("not a version")), NaReason::None);
+        int v[4];
+        QVERIFY(parseFourPartVersion(QStringLiteral("32.0.20102.4480"), v));
+        QCOMPARE(v[2], 20102);
+        QVERIFY(!parseFourPartVersion(QStringLiteral("32.0.201.448.1"), v));
+        QVERIFY(!parseFourPartVersion(QStringLiteral("32.0.x.448"), v));
+        const QString text = reasonString(NaReason::DriverTooOld, {QStringLiteral("AMD"), amdMinimumDriverAmdForm(), amdMinimumDriverWindowsForm()});
+        QCOMPARE(text, QStringLiteral("Update the AMD NPU driver to 32.0.201.448 (Windows shows it as 32.0.20102.4480) or newer, from AMD or your PC maker"));
+    }
+
+    void detectGivesTheChipAndDriverReasonBeforeAnyRuntimeIsLookedFor()
+    {
+        const auto snapshot = [](const QString &pci, const QString &driverVersion) {
+            QJsonObject npu{{QStringLiteral("name"), QStringLiteral("AMD NPU")},
+                            {QStringLiteral("vendor"), QStringLiteral("AMD")},
+                            {QStringLiteral("driver"), QStringLiteral("IpuMcdmDriver")},
+                            {QStringLiteral("driver_version"), driverVersion},
+                            {QStringLiteral("pci_id"), pci}};
+            sb::SystemSnapshot s;
+            s.data.insert(QStringLiteral("npus"), QJsonArray{npu});
+            return s;
+        };
+        QTemporaryDir root;
+        QCOMPARE(detect(snapshot(QStringLiteral("1022:1502"), QStringLiteral("32.0.20102.4480")), root.path()).reason, NaReason::UnsupportedChip);
+        QCOMPARE(detect(snapshot(QStringLiteral("1022:17f0"), QStringLiteral("32.0.20000.1")), root.path()).reason, NaReason::DriverTooOld);
+        const NpuDetect good = detect(snapshot(QStringLiteral("1022:17f0"), QStringLiteral("32.0.20102.4480")), root.path());
+        QCOMPARE(good.vendor, NpuVendor::Amd);
+        QCOMPARE(good.reason, NaReason::RuntimeMissing);   // nothing of Syntheon's own installed under this folder; no Ryzen AI search
+    }
+
+    // ---- the runtime pin
+
+    void theRuntimePinIsAMDsDeploymentPackage()
+    {
+        const RuntimePin *p = runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64"));
+        QVERIFY(p);
+        QCOMPARE(p->version, QStringLiteral("1.9.0"));
+        QCOMPARE(p->engineDir, QStringLiteral("ryzenai"));
+        QCOMPARE(p->archives.size(), 1);
+        QCOMPARE(p->archives.at(0).url, QStringLiteral("https://download.amd.com/opendownload/RyzenAI/1.9.0/RyzenAI_Deployment.1.9.0.nupkg"));
+        QCOMPARE(p->archives.at(0).sha256, QStringLiteral("b96db85a612f8ac5579a6684ef8f254b27c6e181df3ab6d86bc98f2c97ffc3e9"));
+        QCOMPARE(p->archives.at(0).size, qint64(289269284));
+        QCOMPARE(p->archives.at(0).format, QStringLiteral("zip"));
+        QCOMPARE(p->files.size(), 14);   // 12 libraries, vaip_config.json and AMD's licence line
+        QStringList names;
+        for (const RuntimeFile &f : p->files) {
+            QVERIFY(f.installPath.startsWith(QLatin1String("ryzenai/")));
+            names << f.installPath;
+        }
+        QVERIFY(names.contains(QStringLiteral("ryzenai/onnxruntime_vitisai_ep.dll")));
+        QVERIFY(names.contains(QStringLiteral("ryzenai/vaip_config.json")));
+        // What the spike showed isn't needed stays out.
+        QVERIFY(!names.contains(QStringLiteral("ryzenai/dyn_bins.dll")));
+        QVERIFY(!names.contains(QStringLiteral("ryzenai/vitis-ai-runtime.dll")));
+        QVERIFY(!runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("arm64")));
+        QVERIFY(!amdRuntimeDigest(p).isEmpty());
+    }
+
+    // ---- the compile cache's name
+
+    void everyInputChangesTheCacheKey()
+    {
+        AmdCacheKeyInputs base;
+        base.pciId = QStringLiteral("1022:17f0");
+        base.deviceName = QStringLiteral("AMD NPU");
+        base.driverVersion = QStringLiteral("32.0.20102.4480");
+        base.ortVersion = QStringLiteral("1.30.0");
+        base.runtimeId = QStringLiteral("ryzenai-1.9.0");
+        base.runtimeDigest = QStringLiteral("rd");
+        base.modelDigest = QStringLiteral("md");
+        const QString key = amdCacheKey(base);
+        QCOMPARE(key.size(), 64);
+        QCOMPARE(amdCacheKey(base), key);
+        const auto other = [&](auto change) {
+            AmdCacheKeyInputs i = base;
+            change(i);
+            return amdCacheKey(i);
+        };
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.pciId = QStringLiteral("1022:1502"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.deviceName = QStringLiteral("x"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.driverVersion = QStringLiteral("32.0.20102.4481"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.ortVersion = QStringLiteral("1.30.1"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.runtimeId = QStringLiteral("ryzenai-1.9.1"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.runtimeDigest = QStringLiteral("rd2"); }) != key);
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.modelDigest = QStringLiteral("md2"); }) != key);
+        // Inputs can't run together: "ab"+"c" is not "a"+"bc".
+        QVERIFY(other([](AmdCacheKeyInputs &i) { i.deviceName = QStringLiteral("AMD NPU1022"); i.pciId = QStringLiteral(":17f0"); }) != key);
+    }
+
+    void theCacheFolderIsPrunedToTheKeysInUse()
+    {
+        const QString dir = amdCacheDir(m_root.path());
+        QVERIFY(prepareAmdCacheFolder(nullptr, m_root.path(), nullptr));
+        QVERIFY(writeFile(dir + QStringLiteral("/keep/vitisai_ep_report.json"), "{}"));
+        QVERIFY(writeFile(dir + QStringLiteral("/old/context.json"), "{}"));
+        QVERIFY(writeFile(dir + QStringLiteral("/stray.txt"), "x"));
+        QCOMPARE(pruneAmdCache(m_root.path(), {QStringLiteral("keep")}), 2);
+        QVERIFY(QFileInfo::exists(dir + QStringLiteral("/keep/vitisai_ep_report.json")));
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/old")));
+        QVERIFY(!QFileInfo::exists(dir + QStringLiteral("/stray.txt")));
+    }
+
+    // ---- scoring (the project owner's Q1): sub-scores, no NPU total, the NPU out of the overall
+
+    void anAmdResultHasClassifyAndLlmScoresAndNoTotal()
+    {
+        sb::TestResult r;
+        r.testVersion = 2;
+        r.formulaVersion = 2;
+        r.status = sb::Status::Partial;
+        r.statusReason = QStringLiteral("Object detection isn't available on AMD NPUs yet, so there's no NPU total");
+        r.metrics.append({QStringLiteral("classify.imgs"), QStringLiteral("classify"), QStringLiteral("c"), 405.0, QStringLiteral("img/s"), sb::Direction::HigherIsBetter, true});
+        r.metrics.append({QStringLiteral("llm.tps"), QStringLiteral("llm"), QStringLiteral("l"), 53.0, QStringLiteral("tok/s"), sb::Direction::HigherIsBetter, true});
+        r.metrics.append({QStringLiteral("llm.rate_basis"), {}, QStringLiteral("b"), QStringLiteral("decode"), {}, sb::Direction::Neutral, false});
+        r.subResults = {{QStringLiteral("classify"), sb::Status::Ok, {}, {}},
+                        {QStringLiteral("detect"), sb::Status::NotAvailable, QStringLiteral("Object detection isn't available on AMD NPUs yet"), {}},
+                        {QStringLiteral("llm"), sb::Status::Ok, {}, {}}};
+        const sb::ScoreBreakdown b = formula_v2::score(r);
+        QVERIFY(!b.total);
+        QCOMPARE(b.subScores.size(), 2);
+        QVERIFY(b.subScores.contains(QStringLiteral("classify")));
+        QVERIFY(b.subScores.contains(QStringLiteral("llm")));
+        QVERIFY(!b.subScores.contains(QStringLiteral("detect")));
+        QVERIFY(b.subScores.value(QStringLiteral("classify")) > 0);
+        // No total, so the test adds nothing to the overall.
+        r.score = b.total;
+        QVERIFY(!sb::computeOverall({r}, [](const QString &) { return true; }).has_value());
+    }
+
+    // ---- the NPU's power mode (Phase 4e §5)
+
+    void theModeIsReadFromXrtSmisText()
+    {
+        QCOMPARE(parsePowerMode(kExamineDefault), QStringLiteral("Default"));
+        QCOMPARE(parsePowerMode(examineWith(QStringLiteral("Turbo"))), QStringLiteral("Turbo"));
+        QCOMPARE(parsePowerMode(QStringLiteral("Platform\n  Name : x\n")), QString());
+        QCOMPARE(parsePowerMode(QString()), QString());
+        QVERIFY(isKnownPowerMode(QStringLiteral("Turbo")));
+        QVERIFY(isKnownPowerMode(QStringLiteral("powersaver")));
+        QVERIFY(!isKnownPowerMode(QStringLiteral("turbo; calc")));
+        QVERIFY(!isKnownPowerMode(QString()));
+    }
+
+    void turboIsAskedForAndTheOriginalPutBack()
+    {
+        FakeXrt xrt;
+        {
+            AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+            QString error;
+            QVERIFY2(p.requestTurbo(&error), qPrintable(error));
+            QVERIFY(p.turboOn());
+            QCOMPARE(xrt.mode, QStringLiteral("Turbo"));
+            // The marker was written before the mode was changed and names the original.
+            QVERIFY(QFileInfo::exists(marker()));
+            QFile f(marker());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("original")).toString(), QStringLiteral("default"));
+        }   // the destructor puts it back
+        QCOMPARE(xrt.mode, QStringLiteral("Default"));
+        QVERIFY(!QFileInfo::exists(marker()));
+        // read, set, read back, then set back, read back
+        QCOMPARE(xrt.calls, (QStringList{QStringLiteral("examine --report platform"), QStringLiteral("configure --pmode turbo"),
+                                         QStringLiteral("examine --report platform"), QStringLiteral("configure --pmode default"),
+                                         QStringLiteral("examine --report platform")}));
+    }
+
+    void anExplicitRestoreIsSafeToRepeat()
+    {
+        FakeXrt xrt;
+        xrt.mode = QStringLiteral("Performance");
+        AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+        QVERIFY(p.requestTurbo(nullptr));
+        QVERIFY(p.restore());
+        QCOMPARE(xrt.mode, QStringLiteral("Performance"));   // whatever it was, not always "default"
+        const int calls = int(xrt.calls.size());
+        QVERIFY(p.restore());
+        QCOMPARE(int(xrt.calls.size()), calls);   // nothing more is run
+    }
+
+    void aModeThatIsAlreadyTurboIsLeftAlone()
+    {
+        FakeXrt xrt;
+        xrt.mode = QStringLiteral("Turbo");
+        {
+            AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+            QVERIFY(p.requestTurbo(nullptr));
+            QVERIFY(!QFileInfo::exists(marker()));
+        }
+        QCOMPARE(xrt.mode, QStringLiteral("Turbo"));
+        QCOMPARE(int(xrt.calls.size()), 1);   // only the read
+    }
+
+    // Every way the tool can fail is the NPU test being N/A, and the original mode is back where it was.
+    void whenTheModeCantBeSetItIsPutBackAndTheTestIsNa()
+    {
+        {
+            FakeXrt xrt;
+            xrt.refuseSet = true;
+            AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+            QString error, detail;
+            QVERIFY(!p.requestTurbo(&error, &detail));
+            QCOMPARE(error, QStringLiteral("Couldn't set the AMD NPU to its top speed"));
+            QVERIFY2(detail.contains(QLatin1String("permission denied")), qPrintable(detail));
+            QCOMPARE(xrt.mode, QStringLiteral("Default"));
+        }
+        for (int kind = 0; kind < 3; ++kind) {
+            FakeXrt xrt;
+            xrt.noModeLine = kind == 0;
+            xrt.timeOut = kind == 1;
+            xrt.notStarted = kind == 2;
+            AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+            QString error;
+            QVERIFY2(!p.requestTurbo(&error), qPrintable(QString::number(kind)));
+            QVERIFY(!p.turboOn());
+            QVERIFY(!QFileInfo::exists(marker()));
+        }
+        // xrt-smi isn't there at all.
+        FakeXrt xrt;
+        AmdPowerMode p(xrt.runner(), m_root.filePath(QStringLiteral("nowhere/xrt-smi.exe")), marker());
+        QVERIFY(!p.requestTurbo(nullptr));
+        QVERIFY(xrt.calls.isEmpty());
+    }
+
+    void aModeItDoesntKnowIsNeverPutOnACommandLine()
+    {
+        FakeXrt xrt;
+        xrt.mode = QStringLiteral("Overdrive");
+        AmdPowerMode p(xrt.runner(), xrtPath(), marker());
+        QVERIFY(!p.requestTurbo(nullptr));
+        QCOMPARE(int(xrt.calls.size()), 1);   // read it, and that was all
+        QCOMPARE(xrt.mode, QStringLiteral("Overdrive"));
+    }
+
+    // An app that died with the NPU in turbo: the next start finds the marker and puts the mode back first.
+    void aLeftoverMarkerIsRestoredAtTheNextStart()
+    {
+        FakeXrt xrt;
+        xrt.mode = QStringLiteral("Turbo");
+        QVERIFY(writeFile(marker(), "{\"original\":\"default\",\"time\":\"2026-12-19T10:00:00Z\"}"));
+        QCOMPARE(restoreLeftoverAmdPowerMode(xrt.runner(), xrtPath(), marker()), QString());
+        QCOMPARE(xrt.mode, QStringLiteral("Default"));
+        QVERIFY(!QFileInfo::exists(marker()));
+        // No marker, nothing is run.
+        xrt.calls.clear();
+        QCOMPARE(restoreLeftoverAmdPowerMode(xrt.runner(), xrtPath(), marker()), QString());
+        QVERIFY(xrt.calls.isEmpty());
+    }
+
+    void aMarkerThatCantBeRestoredStaysForTheNextTry()
+    {
+        FakeXrt xrt;
+        xrt.mode = QStringLiteral("Turbo");
+        xrt.refuseSet = true;
+        QVERIFY(writeFile(marker(), "{\"original\":\"balanced\"}"));
+        QVERIFY(!restoreLeftoverAmdPowerMode(xrt.runner(), xrtPath(), marker()).isEmpty());
+        QVERIFY(QFileInfo::exists(marker()));
+    }
+
+    void aDamagedOrForgedMarkerIsDroppedNotObeyed()
+    {
+        FakeXrt xrt;
+        for (const QByteArray &bad : {QByteArray("not json"), QByteArray("{\"original\":\"turbo; del x\"}"), QByteArray("{}")}) {
+            QVERIFY(writeFile(marker(), bad));
+            QVERIFY(!restoreLeftoverAmdPowerMode(xrt.runner(), xrtPath(), marker()).isEmpty());
+            QVERIFY(!QFileInfo::exists(marker()));
+        }
+        QVERIFY(xrt.calls.isEmpty());   // nothing from a file like that reaches the tool
+    }
+
+    // ---- the engine, against a fake worker
+
+    void theEngineRunsClassifyAndTheLlmAndRestoresTheModeAtTheEnd()
+    {
+        QTemporaryDir models;
+        const auto model = [&](const QString &id, const QString &first, const QByteArray &content) {
+            LoadedModel m;
+            m.name = id;
+            m.dir = models.filePath(id);
+            m.path = m.dir + QLatin1Char('/') + first;
+            writeFile(m.path, content);
+            writeFile(m.dir + QStringLiteral("/check.json"), "{}");
+            m.files = {{first, content.size(), QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex())},
+                       {QStringLiteral("check.json"), 2, QString::fromLatin1(QCryptographicHash::hash("{}", QCryptographicHash::Sha256).toHex())}};
+            return m;
+        };
+        EngineContext ctx;
+        ctx.deviceName = QStringLiteral("AMD NPU");
+        ctx.driverVersion = QStringLiteral("32.0.20102.4480");
+        ctx.pciId = QStringLiteral("1022:17f0");
+        ctx.models[QStringLiteral("classify")] = model(QStringLiteral("classify"), QStringLiteral("ResNet_int.onnx"), "resnet");
+        ctx.models[QStringLiteral("llm")] = model(QStringLiteral("llm"), QStringLiteral("genai_config.json"), "llama");
+
+        FakeXrt xrt;
+        QString log = m_root.filePath(QStringLiteral("commands.log")), paths = m_root.filePath(QStringLiteral("paths.log"));
+        QualcommEngineConfig c;
+        c.amd = true;
+        c.workerPath = QStringLiteral(SB_FAKE_NPUWORKER);
+        c.workerArguments = {QStringLiteral("ok")};
+        c.runtimeDir = QStringLiteral("/runtime/ryzenai");
+        c.runtimeVersion = QStringLiteral("1.9.0");
+        c.root = m_root.path();
+        c.runtimeDigest = QStringLiteral("runtime-digest");
+        c.commandRunner = xrt.runner();
+        c.xrtSmiPath = xrtPath();
+        c.powerMarkerPath = marker();
+        c.environment = QProcessEnvironment::systemEnvironment();
+        c.environment.insert(QStringLiteral("FAKE_NPU_LOG"), log);
+        c.environment.insert(QStringLiteral("FAKE_NPU_PATHS"), paths);
+        c.stopGraceMs = 400;
+        c.initTimeoutMs = 20000;
+        c.windowSlackMs = 20000;
+        {
+            auto engine = makeQualcommEngine(c);
+            engine->setContext(ctx);
+            QString error;
+            QVERIFY2(engine->init({}, &error), qPrintable(error));
+            QCOMPARE(engine->backendName(), QStringLiteral("amd-npu"));
+            QCOMPARE(engine->runtimeVersion(), QStringLiteral("Ryzen AI 1.9.0 · ONNX Runtime 1.30.0"));
+            QCOMPARE(engine->llmRateBasis(), QStringLiteral("decode"));
+            QCOMPARE(engine->perfRequest(), QStringLiteral("amd:pmode-turbo"));
+            QCOMPARE(xrt.mode, QStringLiteral("Turbo"));   // before the first window
+            Inference r;
+            QVERIFY2(engine->runWindow(QStringLiteral("classify"), ctx.models.at(QStringLiteral("classify")), r, &error), qPrintable(error));
+            QCOMPARE(r.units, std::int64_t(2500));
+            QVERIFY2(engine->runWindow(QStringLiteral("llm"), ctx.models.at(QStringLiteral("llm")), r, &error), qPrintable(error));
+            QCOMPARE(r.units, std::int64_t(380));
+            // Detect isn't something this engine has a model for.
+            QVERIFY(!engine->runWindow(QStringLiteral("detect"), {}, r, &error));
+            QVERIFY(QFileInfo::exists(marker()));
+        }   // the engine ends: the mode is put back and the marker goes
+        QCOMPARE(xrt.mode, QStringLiteral("Default"));
+        QVERIFY(!QFileInfo::exists(marker()));
+        QFile f(paths);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString seen = QString::fromUtf8(f.readAll());
+        // The worker only ever gets the copies in the administrator-only tree, and the LLM as a folder.
+        QVERIFY2(seen.contains(amdStageRoot(m_root.path())), qPrintable(seen));
+        QVERIFY2(!seen.contains(models.path()), qPrintable(seen));
+    }
+
+    void whenTheModeCantBeSetTheEngineIsNaAndTheWorkerNeverRunsAWindow()
+    {
+        QTemporaryDir models;
+        LoadedModel cm, lm;
+        for (LoadedModel *m : {&cm, &lm}) {
+            const bool isLlm = m == &lm;
+            m->name = isLlm ? QStringLiteral("llm") : QStringLiteral("classify");
+            m->dir = models.filePath(m->name);
+            m->path = m->dir + QStringLiteral("/m.bin");
+            writeFile(m->path, "x");
+            m->files = {{QStringLiteral("m.bin"), 1, QString::fromLatin1(QCryptographicHash::hash("x", QCryptographicHash::Sha256).toHex())}};
+        }
+        EngineContext ctx;
+        ctx.models[QStringLiteral("classify")] = cm;
+        ctx.models[QStringLiteral("llm")] = lm;
+        FakeXrt xrt;
+        xrt.refuseSet = true;
+        QString log = m_root.filePath(QStringLiteral("commands.log"));
+        QualcommEngineConfig c;
+        c.amd = true;
+        c.workerPath = QStringLiteral(SB_FAKE_NPUWORKER);
+        c.workerArguments = {QStringLiteral("ok")};
+        c.runtimeDir = QStringLiteral("/runtime/ryzenai");
+        c.runtimeVersion = QStringLiteral("1.9.0");
+        c.root = m_root.path();
+        c.runtimeDigest = QStringLiteral("runtime-digest");
+        c.commandRunner = xrt.runner();
+        c.xrtSmiPath = xrtPath();
+        c.powerMarkerPath = marker();
+        c.environment = QProcessEnvironment::systemEnvironment();
+        c.environment.insert(QStringLiteral("FAKE_NPU_LOG"), log);
+        c.stopGraceMs = 400;
+        auto engine = makeQualcommEngine(c);
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY(!engine->init({}, &error));
+        QCOMPARE(engine->notAvailableReason(), QStringLiteral("Couldn't set the AMD NPU to its top speed"));
+        QVERIFY(!QFileInfo::exists(marker()));
+        QCOMPARE(xrt.mode, QStringLiteral("Default"));
+        QFile f(log);
+        if (f.open(QIODevice::ReadOnly))
+            QVERIFY(!QString::fromUtf8(f.readAll()).contains(QStringLiteral("window")));
+    }
+
     void reportIsRead()
     {
         w::VitisReport r;

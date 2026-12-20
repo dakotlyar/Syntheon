@@ -339,14 +339,19 @@ private slots:
         QVERIFY(QFileInfo::exists(stagingRoot(QStringLiteral("qualcomm"), machine.path())));
     }
 
-    void amdMissingRuntimeFailsClean()
+    // AMD's engine is the worker's (Phase 4e) and runs on Windows x64 only; anywhere else makeEngine says so.
+    void amdPlatformGate()
     {
         QString err;
-        auto engine = makeEngine(EngineVendor::Amd, QStringLiteral("/nonexistent/ryzenai"), &err);
-        QVERIFY2(engine.get(), qPrintable(err));
-        QCOMPARE(engine->backendName(), QStringLiteral("ryzenai-vitis"));
-        QVERIFY(!engine->init(modelFor(QStringLiteral("resnet50-int8")), &err));
-        QVERIFY(!err.isEmpty());
+#if defined(SYNTHEON_NPU_AMD_AVAILABLE)
+        // Windows x64: the worker isn't next to this test, so the engine can't be made, and says which one is missing.
+        auto engine = makeEngine(EngineVendor::Amd, QStringLiteral("C:/nonexistent/ryzenai"), &err);
+        QVERIFY(!engine);
+        QVERIFY2(err.contains(QLatin1String("AMD NPU worker")), qPrintable(err));
+#else
+        QVERIFY(!makeEngine(EngineVendor::Amd, QStringLiteral("/nonexistent/ryzenai"), &err));
+        QVERIFY2(err.contains(QLatin1String("only on Windows")), qPrintable(err));
+#endif
     }
 
     void qualcommPlatformGate()

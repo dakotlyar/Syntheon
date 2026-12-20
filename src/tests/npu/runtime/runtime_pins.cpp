@@ -42,7 +42,7 @@ QVector<RuntimePin> build()
     QVector<RuntimePin> out;
     for (const PinRow &r : kPinRows) {
         RuntimePin p;
-        p.vendor = r.vendor == QLatin1String("intel") ? NpuVendor::Intel : NpuVendor::Qualcomm;
+        p.vendor = r.vendor == QLatin1String("intel") ? NpuVendor::Intel : r.vendor == QLatin1String("amd") ? NpuVendor::Amd : NpuVendor::Qualcomm;
         p.os = QLatin1String(r.os);
         p.arch = QLatin1String(r.arch);
         p.distro = QLatin1String(r.distro);

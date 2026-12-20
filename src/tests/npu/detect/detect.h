@@ -32,6 +32,8 @@ enum class NaReason {
     RuntimeUnsafeFolder, // Windows: a runtime folder's owner or permissions let others change it, so it isn't loaded from (Phase 4d §4.2)
     RuntimeVcMissing,  // Windows: Syntheon's runtime files are fine but Microsoft's Visual C++ runtime isn't installed (a refused or failed step)
     NoDeviceAccess,    // Linux: the NPU's device file can't be opened by this account (the render group; §4.5)
+    UnsupportedChip,   // AMD: an NPU generation Syntheon has no tested path for (Phoenix, Hawk Point); Phase 4e
+    DriverTooOld,      // AMD: the NPU driver is older than the one the runtime was tested with (Phase 4e §2)
 };
 QString reasonKey(NaReason);
 // The user string, with %1/%2/%3 substituted from `args` (vendor name, platform,
@@ -40,10 +42,23 @@ QString reasonKey(NaReason);
 // RuntimeLoadFailed takes %1 (vendor) + %3 (error).
 QString reasonString(NaReason, const QStringList &args = {});
 
-// AMD has detection but no working inference engine yet (4e). Until it does, the test is N/A for it
-// before any model download. Qualcomm's engine is built (Phase 4d §5). Not a taxonomy reason: a plain user string.
+// AMD's engine is Windows-only (Phase 4e): on Linux the test stays N/A for it before any model download (the Linux
+// path is a later part of 4e). Intel's and Qualcomm's engines are built. Not a taxonomy reason: a plain user string.
 bool engineNotYetSupported(NpuVendor vendor);
 QString engineNotYetSupportedText(NpuVendor vendor);
+
+// AMD's NPU generation and driver (Phase 4e §2). `pciId` is the snapshot's "vendor:device" in lower-case hex ("1022:17f0").
+// 17F0 (XDNA 2: Strix, Krackan, Strix Halo) is supported; any other AMD device id (1502: Phoenix and Hawk Point) isn't yet; an id
+// that isn't known (empty or all zeros) isn't judged. The driver is compared in Windows' own four-part form only, as four
+// integers against the tested minimum 32.0.20102.4480; AMD writes the same driver as 32.0.201.448, and that mapping isn't safe to
+// compute, so AMD's form is never parsed. A version that doesn't parse as four parts isn't judged (the known-answer check is
+// the backstop). NaReason::None when both are fine.
+NaReason amdChipReason(const QString &pciId, const QString &driverVersion);
+// "32.0.20102.4480" -> {32, 0, 20102, 4480}; false for anything that isn't exactly four integers.
+bool parseFourPartVersion(const QString &text, int out[4]);
+// The two spellings of the minimum, for the message: AMD's page form and Windows' form.
+QString amdMinimumDriverAmdForm();
+QString amdMinimumDriverWindowsForm();
 
 struct NpuDetect {
     NpuVendor vendor = NpuVendor::Null;   // the primary vendor (§3.2, Intel → AMD → Qualcomm)
@@ -71,7 +86,6 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root);
 // permission check with `security` (TrustedInstaller trusted for this check only); null `security` (tests with no
 // fake) skips the check. `refused` gets one line for each candidate that was found but refused.
 class SecurityHost;
-bool findRyzenAiWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused);
 bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused);
 
 // What the OS needs before a runtime can matter (Phase 4d §4.5, Linux only; None elsewhere): Intel's user-space
@@ -83,5 +97,7 @@ NpuDetect probeRuntime(const SystemSnapshot &snapshot, NpuVendor vendor, const Q
 // The first NPU of `vendor` in the snapshot: its `driver_version` ("" if none or unknown). The Qualcomm compile cache's key
 // includes it, so a driver update gets a fresh cache (§5.2).
 QString npuDriverVersion(const SystemSnapshot &snapshot, NpuVendor vendor);
+// The same NPU's "vendor:device" PCI id as the snapshot has it ("" if none).
+QString npuPciId(const SystemSnapshot &snapshot, NpuVendor vendor);
 
 } // namespace sb::npu

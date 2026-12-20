@@ -464,6 +464,30 @@ const LinkRow qualcomm_win_arm64_links[] = {
     {nullptr, nullptr},
 };
 
+// amd_win_x64: 1 archives, 14 files, 0 links
+const ArchiveRow amd_win_x64_archives[] = {
+    {"RyzenAI_Deployment.1.9.0.nupkg", "https://download.amd.com/opendownload/RyzenAI/1.9.0/RyzenAI_Deployment.1.9.0.nupkg", "zip", "b96db85a612f8ac5579a6684ef8f254b27c6e181df3ab6d86bc98f2c97ffc3e9", 289269284LL},
+};
+const FileRow amd_win_x64_files[] = {
+    {0, "runtimes/win-x64/native/D3D12Core.dll", "ryzenai/D3D12Core.dll", "8a23d826b25b4329522ff451cb52b7f2b34d7f2913cfeb878371ce8bd765fe2d", 3328032LL},
+    {0, "runtimes/win-x64/native/DirectML.dll", "ryzenai/DirectML.dll", "9c9e6d822561c6c41b90e6994b3e8857cf1d66dbfb1e0c4c799c7c89b4e92da1", 18527776LL},
+    {0, "runtimes/win-x64/native/dyn_dispatch_core.dll", "ryzenai/dyn_dispatch_core.dll", "32ca7381bdeceae210ce2d7b106f2aa2db46c852e669a669a05c5cb75a0ef7c9", 169647696LL},
+    {0, "runtimes/win-x64/native/onnxruntime-genai.dll", "ryzenai/onnxruntime-genai.dll", "edb65b0dcef50f891bed6f499c62963e64193ea4fa7fb39e25f513c696e29b0b", 4283392LL},
+    {0, "runtimes/win-x64/native/onnxruntime.dll", "ryzenai/onnxruntime.dll", "a495db24b3bcf337c83b5145a6cfc49c81354fe58eced433a573cf7c25d40d5c", 25442896LL},
+    {0, "runtimes/win-x64/native/onnxruntime_providers_ryzenai.dll", "ryzenai/onnxruntime_providers_ryzenai.dll", "cbfe2bfc485ac8d5e37cd2ec173534317e1e5245490166368eae3101499c1fb4", 8047696LL},
+    {0, "runtimes/win-x64/native/onnxruntime_providers_shared.dll", "ryzenai/onnxruntime_providers_shared.dll", "86322cd2d6665a37a0b1eecb2c99ebcebd9b0b25944cea4d8b471387db5068ed", 117840LL},
+    {0, "runtimes/win-x64/native/onnxruntime_providers_vitisai.dll", "ryzenai/onnxruntime_providers_vitisai.dll", "d33a827b2c9eeb82d87c483198a381dc3979963e09ab5bfa5f94f98a49eeee73", 466000LL},
+    {0, "runtimes/win-x64/native/onnxruntime_vitisai_ep.dll", "ryzenai/onnxruntime_vitisai_ep.dll", "a92cef8e451b1e0a404f9dacdd8d15d6af7ea7bf8be82dea2715243c22ef0d35", 517920336LL},
+    {0, "runtimes/win-x64/native/onnxruntime_vitis_ai_custom_ops.dll", "ryzenai/onnxruntime_vitis_ai_custom_ops.dll", "24a6bba4dffb8c4a168c3d0f32c9081919d01176a77906cabd1ed81a34023c9c", 2852944LL},
+    {0, "runtimes/win-x64/native/ryzen_mm.dll", "ryzenai/ryzen_mm.dll", "fbcba0ca6ede4d979b42708988ff2282dd6d312482fa432b4dcb45a686fa4c78", 294480LL},
+    {0, "runtimes/win-x64/native/z.dll", "ryzenai/z.dll", "d87bfe5ab0b9da4eb9ef6004b8e0a0750dfc52440a04d2f1528f4df2043dde2e", 231504LL},
+    {0, "runtimes/win-x64/native/vaip_config.json", "ryzenai/vaip_config.json", "858ca61898fa196e86cc66c4ef1cf618511f514be131d58c6a77fbf4625136cc", 931199LL},
+    {0, "LICENSE.txt", "ryzenai/LICENSE-AMD.txt", "bf3a7991565a2a4b2a131b49adaf38217de5e561411234d92bf2a6f925b6eb3c", 154LL},
+};
+const LinkRow amd_win_x64_links[] = {
+    {nullptr, nullptr},
+};
+
 const PinRow kPinRows[] = {
     {"intel", "windows", "x86_64", "", "openvino-genai", "2026.4.1", "runtime/bin/intel64/Release", "openvino_win_x64",
      openvino_win_x64_archives, 1, openvino_win_x64_files, 31, openvino_win_x64_links, 0},
@@ -479,4 +503,6 @@ const PinRow kPinRows[] = {
      openvino_linux_rhel9_archives, 1, openvino_linux_rhel9_files, 33, openvino_linux_rhel9_links, 31},
     {"qualcomm", "windows", "arm64", "", "onnxruntime-qnn-geniex", "1.30.0-2.9.0-0.13.0", "qnn", "qualcomm_win_arm64",
      qualcomm_win_arm64_archives, 3, qualcomm_win_arm64_files, 33, qualcomm_win_arm64_links, 0},
+    {"amd", "windows", "x86_64", "", "ryzenai", "1.9.0", "ryzenai", "amd_win_x64",
+     amd_win_x64_archives, 1, amd_win_x64_files, 14, amd_win_x64_links, 0},
 };

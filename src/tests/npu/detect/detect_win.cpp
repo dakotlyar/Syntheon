@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Windows runtime probe (Phase 4c design §3.2): Intel via OpenVINO
-// (openvino.dll + openvino_c.dll + openvino_intel_npu_plugin.dll), AMD via Ryzen
-// AI Software (C:\Program Files\RyzenAI\… deployment DLLs, see detect_openvino_win.cpp). Intel and Qualcomm use Syntheon's own pinned runtime first (detect.cpp); the
-// Program Files OpenVINO search is detect_openvino_win.cpp; Qualcomm has nothing else. This file is Windows-only (P-WIN): it is compiled on
-// Windows and A-W syntax-checked on Linux; it never runs here.
+// The Windows runtime probe (Phase 4c design §3.2): Intel via OpenVINO (openvino.dll + openvino_c.dll +
+// openvino_intel_npu_plugin.dll) under Program Files, see detect_openvino_win.cpp. Intel, AMD and Qualcomm use Syntheon's own pinned
+// runtime first (detect.cpp); AMD and Qualcomm have nothing else. This file is Windows-only (P-WIN): it is compiled on Windows and
+// A-W syntax-checked on Linux; it never runs here.
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/runtime/runtime_security.h"
 
@@ -50,15 +49,9 @@ NpuDetect probeRuntime(const SystemSnapshot &, NpuVendor vendor, const QJsonObje
         }
         return out;
     case NpuVendor::Amd:
-        if (findRyzenAiWindows(root, root.isEmpty() ? systemSecurityHost() : securityHostForTest(), &dir, nullptr)) {
-            out.runtimePath = dir;
-            out.reason = NaReason::None;
-        } else {
-            out.reason = NaReason::RuntimeMissing;
-        }
-        return out;
     case NpuVendor::Qualcomm:
-        // Only Syntheon's own pinned runtime (found before this is reached): no QAIRT SDK, no environment variable.
+        // Only Syntheon's own pinned runtime (found before this is reached): no Ryzen AI install, no QAIRT SDK, no
+        // environment variable (an elevated app loads nothing a user's own programs could have changed).
         out.reason = NaReason::RuntimeMissing;
         return out;
     case NpuVendor::Null:

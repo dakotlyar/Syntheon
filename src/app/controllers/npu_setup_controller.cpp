@@ -38,6 +38,8 @@ QString productName(const RuntimePin &pin)
 {
     if (pin.id == QLatin1String("openvino-genai"))
         return QStringLiteral("OpenVINO");
+    if (pin.id == QLatin1String("ryzenai"))
+        return QStringLiteral("Ryzen AI");
     if (pin.id.contains(QLatin1String("onnx")) || pin.id.contains(QLatin1String("qnn")))
         return QStringLiteral("ONNX Runtime");
     return pin.id;
@@ -105,9 +107,9 @@ QString realCheck(NpuVendor vendor, const NpuDetect &det, const SystemSnapshot &
         if (rc.state != RuntimeState::Ready)
             return QStringLiteral("The runtime's files don't match the tested ones: %1").arg(rc.problem);
     }
-    if (vendor == NpuVendor::Amd || vendor == NpuVendor::Null)
+    if (vendor == NpuVendor::Null)
         return {};
-    const EngineVendor ev = vendor == NpuVendor::Intel ? EngineVendor::Intel : EngineVendor::Qualcomm;
+    const EngineVendor ev = vendor == NpuVendor::Intel ? EngineVendor::Intel : vendor == NpuVendor::Amd ? EngineVendor::Amd : EngineVendor::Qualcomm;
     return npuSetupModelCheck(vendor, det, snapshot, cancelled, pack, cacheRoot, [&](QString *error) { return makeEngine(ev, det.runtimePath, error); });
 }
 
@@ -142,20 +144,22 @@ QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, con
     if (!engine)
         return error;
     // The Qualcomm engine opens the LLM as well as the image models, and names its compile cache from the chip and driver: it needs
-    // the same context a test run gives it (without it init() could never succeed).
+    // the same context a test run gives it (without it init() could never succeed). AMD's does the same with the classify model alone
+    // here: its init compiles that model once (the "Preparing the NPU" step) and checks the placement and the known answer.
     // Intel's engine reads copies of the models in the administrator-only tree too (§14.3 S4); the check starts it on the classify model
     // alone (the LLM's pipeline takes about 40 s to create, and a copy of it isn't needed to see that the runtime answers).
     {
         EngineContext ec;
         ec.deviceName = det.deviceName;
         ec.driverVersion = npuDriverVersion(snapshot, vendor);
+        ec.pciId = npuPciId(snapshot, vendor);
         ec.cancelled = cancelled;
         ec.security = systemSecurityHost();
         ec.stageModels = ec.security != nullptr || forceStaging;
         ec.machineRoot = machineRoot;
         for (const ManifestModel &m : models)
             if (const auto w = workloadFromId(QStringView{m.workload}))
-                if (vendor == NpuVendor::Qualcomm || *w == Workload::Classify)
+                if (vendor == NpuVendor::Qualcomm || *w == Workload::Classify)   // AMD and Intel: the classify model alone
                     ec.models[workloadId(*w)] = loadedModelFor(fetcher, m);
         engine->setContext(ec);
     }

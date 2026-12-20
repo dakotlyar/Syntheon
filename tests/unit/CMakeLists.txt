@@ -54,6 +54,8 @@ syntheon_add_unit_test(tst_npu_engine SOURCES tst_npu_engine.cpp LIBS syntheon_t
 syntheon_add_unit_test(tst_npu_test SOURCES tst_npu_test.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_qualcomm SOURCES tst_npu_qualcomm.cpp LIBS syntheon_test_npu)
 syntheon_add_unit_test(tst_npu_amd SOURCES tst_npu_amd.cpp LIBS syntheon_test_npu)
+add_dependencies(tst_npu_amd fake-npuworker)
+target_compile_definitions(tst_npu_amd PRIVATE SB_FAKE_NPUWORKER="$<TARGET_FILE:fake-npuworker>")
 syntheon_add_unit_test(tst_npu_detail SOURCES tst_npu_detail.cpp LIBS syntheon_test_npu)
 # These keep threads busy on (up to) every CPU; alone, so a parallel ctest -j
 # doesn't starve the timing-sensitive engine tests' coordinator

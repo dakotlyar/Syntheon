@@ -314,19 +314,6 @@ private slots:
         QCOMPARE(d.reason, NaReason::RuntimeMissing);
     }
 
-    void winAmdRuntimePresent()
-    {
-        QTemporaryDir root;
-        QVERIFY(root.isValid());
-        const QString d = root.filePath(QStringLiteral("Program Files/RyzenAI/ryzen-ai-1.9.0/deployment"));
-        touch(d + QStringLiteral("/onnxruntime.dll"));
-        touch(d + QStringLiteral("/vitisai_ep.dll"));
-        const NpuDetect r = detect(snapshotWith({amd()}), root.path());
-        QCOMPARE(r.vendor, NpuVendor::Amd);
-        QCOMPARE(r.reason, NaReason::None);
-        QVERIFY(r.runtimePath.startsWith(root.path()));
-    }
-
 #if defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64)
     void winQualcommRuntimeMissing()
     {

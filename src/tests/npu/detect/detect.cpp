@@ -21,6 +21,8 @@ QString keyModelMissing() { return QStringLiteral("model_missing"); }
 QString keyUnsupported() { return QStringLiteral("unsupported_vendor"); }
 QString keyLoadFailed() { return QStringLiteral("runtime_load_failed"); }
 QString keyNoAccess() { return QStringLiteral("no_device_access"); }
+QString keyUnsupportedChip() { return QStringLiteral("unsupported_chip"); }
+QString keyDriverTooOld() { return QStringLiteral("driver_too_old"); }
 QString keyUnsafeFolder() { return QStringLiteral("runtime_unsafe_folder"); }
 QString keyVcMissing() { return QStringLiteral("runtime_vc_missing"); }
 QString keyDamaged() { return QStringLiteral("runtime_damaged"); }
@@ -51,6 +53,11 @@ QString templateFor(NaReason r)
                               "Delete that folder as an administrator (in File Explorer), then use Download and install.");
     case NaReason::NoDeviceAccess:
         return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then sign out and back in.");
+    case NaReason::UnsupportedChip:
+        return QStringLiteral("This %1 NPU isn't supported yet");
+    case NaReason::DriverTooOld:
+        // %2 is the minimum as the vendor writes it, %3 as Windows shows it.
+        return QStringLiteral("Update the %1 NPU driver to %2 (Windows shows it as %3) or newer, from %1 or your PC maker");
     case NaReason::None:
         break;
     }
@@ -147,6 +154,10 @@ QString reasonKey(NaReason r)
         return keyVcMissing();
     case NaReason::NoDeviceAccess:
         return keyNoAccess();
+    case NaReason::UnsupportedChip:
+        return keyUnsupportedChip();
+    case NaReason::DriverTooOld:
+        return keyDriverTooOld();
     case NaReason::None:
         break;
     }
@@ -178,7 +189,58 @@ QString reasonString(NaReason r, const QStringList &args)
 
 bool engineNotYetSupported(NpuVendor vendor)
 {
-    return vendor == NpuVendor::Amd;   // Intel's engine is 4c's, Qualcomm's is 4d's; AMD's is 4e
+#if defined(Q_OS_WIN)
+    Q_UNUSED(vendor);
+    return false;   // Intel's engine is 4c's, Qualcomm's is 4d's, AMD's Windows engine is 4e's
+#else
+    return vendor == NpuVendor::Amd;   // AMD on Linux is a later part of 4e
+#endif
+}
+
+namespace {
+// What the AMD runtime was tested with (spike S-A4): the driver Windows reports as 32.0.20102.4480.
+constexpr int kAmdMinDriver[4] = {32, 0, 20102, 4480};
+} // namespace
+
+bool parseFourPartVersion(const QString &text, int out[4])
+{
+    const QStringList parts = text.trimmed().split(QLatin1Char('.'));
+    if (parts.size() != 4)
+        return false;
+    for (int i = 0; i < 4; ++i) {
+        bool ok = false;
+        const int v = parts.at(i).toInt(&ok);
+        if (!ok || v < 0 || parts.at(i).size() > 9)
+            return false;
+        out[i] = v;
+    }
+    return true;
+}
+
+QString amdMinimumDriverAmdForm() { return QStringLiteral("32.0.201.448"); }
+QString amdMinimumDriverWindowsForm() { return QStringLiteral("32.0.20102.4480"); }
+
+NaReason amdChipReason(const QString &pciId, const QString &driverVersion)
+{
+    const QStringList ids = pciId.toLower().split(QLatin1Char(':'));
+    if (ids.size() == 2 && ids.at(0) == QLatin1String("1022")) {
+        const QString device = ids.at(1);
+        if (!device.isEmpty() && device != QLatin1String("0000") && device != QLatin1String("17f0"))
+            return NaReason::UnsupportedChip;
+    }
+    int v[4];
+    if (parseFourPartVersion(driverVersion, v)) {
+        for (int i = 0; i < 4; ++i) {
+            if (v[i] != kAmdMinDriver[i])
+                return v[i] < kAmdMinDriver[i] ? NaReason::DriverTooOld : NaReason::None;
+        }
+    }
+    return NaReason::None;
+}
+
+QString npuPciId(const SystemSnapshot &snapshot, NpuVendor vendor)
+{
+    return firstOf(snapshot.data.value(QStringLiteral("npus")).toArray(), vendor).value(QStringLiteral("pci_id")).toString();
 }
 
 QString npuDriverVersion(const SystemSnapshot &snapshot, NpuVendor vendor)
@@ -238,6 +300,15 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
     if (out.driver.isEmpty()) {
         out.reason = NaReason::DriverMissing;
         return out;
+    }
+
+    // AMD: the chip generation and the driver's version come before anything is looked for (Phase 4e §2).
+    if (vendor == NpuVendor::Amd) {
+        const NaReason chip = amdChipReason(npu.value(QStringLiteral("pci_id")).toString(), npu.value(QStringLiteral("driver_version")).toString());
+        if (chip != NaReason::None) {
+            out.reason = chip;
+            return out;
+        }
     }
 
     // What the OS itself needs (Linux: Intel's user-space driver and the device's permissions) comes before any runtime.

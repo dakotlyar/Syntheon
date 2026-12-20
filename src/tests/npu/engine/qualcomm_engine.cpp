@@ -2,6 +2,7 @@
 #include "tests/npu/engine/qualcomm_engine.h"
 
 #include "tests/npu/detect/detect.h"
+#include "tests/npu/engine/amd_cache.h"
 #include "tests/npu/engine/qualcomm_cache.h"
 #include "tests/npu/runtime/runtime_pins.h"
 #include "tests/npu/worker/cache_rules.h"
@@ -35,7 +36,7 @@ public:
     explicit QualcommEngine(QualcommEngineConfig c) : m_c(std::move(c)) {}
     ~QualcommEngine() override { shutdown(); }
 
-    QString backendName() const override { return QStringLiteral("qualcomm-npu"); }
+    QString backendName() const override { return m_c.amd ? QStringLiteral("amd-npu") : QStringLiteral("qualcomm-npu"); }
     QString runtimeVersion() const override { return m_version; }
     QString llmRateBasis() const override { return QStringLiteral("decode"); }
     QString perfRequest() const override { return m_perfRequest; }
@@ -46,6 +47,8 @@ public:
     {
         shutdown();
         m_notAvailable.clear();
+        if (m_c.amd)
+            return initAmd(error);
         const auto llm = m_context.models.find(QStringLiteral("llm"));
         const auto classify = m_context.models.find(QStringLiteral("classify"));
         const auto detect = m_context.models.find(QStringLiteral("detect"));
@@ -136,6 +139,8 @@ public:
         out = Inference{};
         if (!m_ready || !m_proc)
             return fail(m_lastFailure.isEmpty() ? QStringLiteral("the Qualcomm engine isn't running") : m_lastFailure, error);
+        if (m_c.amd)
+            return runAmdWindow(workload, 5.0, out, error, cancelled);
 
         w::Object cmd;
         cmd["cmd"] = w::Value::ofString("window");
@@ -178,6 +183,140 @@ public:
     }
 
 private:
+    // ---- the AMD path (Phase 4e)
+
+    bool initAmd(QString *error)
+    {
+        const auto classify = m_context.models.find(QStringLiteral("classify"));
+        const auto llm = m_context.models.find(QStringLiteral("llm"));
+        if (classify == m_context.models.end())
+            return fail(QStringLiteral("the AMD engine wasn't given its classify model"), error);
+        if (m_c.runtimeDigest.isEmpty())
+            return fail(QStringLiteral("the AMD runtime's files aren't listed, so its compile cache can't be named"), error);
+        const QString modelDigest = qualcommModelDigest(classify->second);
+        if (modelDigest.isEmpty())
+            return fail(QStringLiteral("the classify model's files aren't pinned, so its compile cache can't be named"), error);
+        QString why;
+        if (!prepareAmdCacheFolder(m_c.security, m_c.root, &why))
+            return fail(why, error);
+
+        // The worker is elevated and parses its inputs, so it is only given COPIES in the administrator-only tree (as Qualcomm's).
+        // The classify model and, when the test runs the LLM, the LLM's folder. The setup's check starts it on the classify model alone:
+        // the LLM's 1.9 GB aren't copied to see that the NPU answers.
+        m_staged.clear();
+        stage(QStringLiteral("Checking the models"));
+        QStringList keepDirs;
+        for (const char *id : {"classify", "llm"}) {
+            const auto it = m_context.models.find(QString::fromLatin1(id));
+            if (it == m_context.models.end())
+                continue;
+            const StagedModel st = stageAmdModel(m_c.security, m_c.root, it->second, m_context.cancelled);
+            if (st.stopped)
+                return fail(QStringLiteral("stopped"), error);
+            if (!st.ok)
+                return fail(QStringLiteral("The %1 model can't be set up: %2").arg(QString::fromLatin1(id), st.error), error);
+            m_staged[QString::fromLatin1(id)] = st.model;
+            keepDirs << st.model.dir;
+        }
+        pruneAmdStaging(m_c.root, keepDirs);
+        stage(QStringLiteral("Loading the engine"));
+
+        if (!startWorker(error))
+            return false;
+        w::Object init;
+        init["cmd"] = w::Value::ofString("init");
+        init["vendor"] = w::Value::ofString("amd");
+        init["runtime_dir"] = w::Value::ofString(nativePath(m_c.runtimeDir));
+        if (llm != m_context.models.end())
+            init["llm_model"] = w::Value::ofString(nativePath(m_staged.value(QStringLiteral("llm")).dir));
+        if (!send(init, error))
+            return false;
+        w::Object reply;
+        if (!await(&reply, m_c.initTimeoutMs, m_context.cancelled, error))
+            return cancelledNow() ? failStopped(error) : false;
+        if (w::getString(reply, "ev") != "ready")
+            return fail(QStringLiteral("the AMD worker answered init with %1").arg(fromStd(w::getString(reply, "ev"))), error);
+        m_ortVersion = fromStd(w::getString(reply, "ort_version"));
+        m_version = QStringLiteral("Ryzen AI %1 · ONNX Runtime %2").arg(m_c.runtimeVersion, m_ortVersion);
+        m_ready = true;
+
+        AmdCacheKeyInputs in;
+        in.pciId = m_context.pciId;
+        in.deviceName = m_context.deviceName;
+        in.driverVersion = m_context.driverVersion;
+        in.ortVersion = m_ortVersion;
+        in.runtimeId = QStringLiteral("ryzenai-") + m_c.runtimeVersion;
+        in.runtimeDigest = m_c.runtimeDigest;
+        in.modelDigest = modelDigest;
+        m_amdKey = amdCacheKey(in);
+        const int pruned = pruneAmdCache(m_c.root, {m_amdKey});
+        if (pruned > 0)
+            qCInfo(lcQualcomm).noquote() << QStringLiteral("Removed %1 out-of-date NPU compile cache entr(ies)").arg(pruned);
+
+        if (llm == m_context.models.end()) {
+            // The setup's "Check the NPU": one short window compiles the model the first time (up to a minute on Windows), checks the
+            // placement and the known answer, so a problem shows here and not in the first test.
+            stage(QStringLiteral("Preparing the NPU, up to a minute"));
+            Inference warm;
+            QString problem;
+            if (!runAmdWindow(QStringLiteral("classify"), 1.0, warm, &problem, m_context.cancelled))
+                return cancelledNow() ? failStopped(error) : fail(problem, error);
+            return true;
+        }
+
+        // Best speed: asked for after the NPU opened and before the first measured window, put back by shutdown() on every way out.
+        // Without it the test is N/A, never a slower run.
+        const CommandRunner runner = m_c.commandRunner ? m_c.commandRunner : realCommandRunner();
+        m_power = std::make_unique<AmdPowerMode>(runner, m_c.xrtSmiPath, m_c.powerMarkerPath, m_c.security);
+        QString problem, detail;
+        if (!m_power->requestTurbo(&problem, &detail)) {
+            qCWarning(lcQualcomm).noquote() << QStringLiteral("AMD NPU power mode: %1").arg(detail);
+            m_notAvailable = problem;
+            m_power.reset();
+            return fail(problem, error);
+        }
+        m_perfRequest = QStringLiteral("amd:pmode-turbo");
+        return true;
+    }
+
+    bool runAmdWindow(const QString &workload, double seconds, Inference &out, QString *error, const std::function<bool()> &cancelled)
+    {
+        w::Object cmd;
+        cmd["cmd"] = w::Value::ofString("window");
+        cmd["workload"] = w::Value::ofString(toStd(workload));
+        cmd["seconds"] = w::Value::ofNumber(seconds);
+        const auto staged = m_staged.constFind(workload);
+        if (staged == m_staged.constEnd())
+            return fail(QStringLiteral("no model copy is set up for %1").arg(workload), error);
+        if (const QString problem = verifyAmdStageFolder(m_c.security, m_c.root, staged.value()); !problem.isEmpty())
+            return fail(QStringLiteral("Syntheon's NPU model folder has the wrong permissions, so it isn't used. %1").arg(problem), error);
+        if (workload == QLatin1String("classify")) {
+            // The provider's compiled output is loaded from the cache folder: its permissions are checked now, not trusted from when made.
+            if (const QString problem = verifyAmdCacheFolder(m_c.security, m_c.root); !problem.isEmpty())
+                return fail(QStringLiteral("Syntheon's NPU cache folder has the wrong permissions, so it isn't used. %1").arg(problem), error);
+            cmd["model"] = w::Value::ofString(nativePath(staged->path));
+            cmd["cache"] = w::Value::ofString(nativePath(amdCacheDir(m_c.root)));
+            cmd["cache_key"] = w::Value::ofString(toStd(m_amdKey));
+        } else {
+            cmd["model"] = w::Value::ofString(nativePath(staged->dir));   // the LLM is opened as a folder
+        }
+        cmd["check_dir"] = w::Value::ofString(nativePath(staged->dir));
+        if (!send(cmd, error))
+            return false;
+        w::Object reply;
+        if (!await(&reply, int(seconds * 1000.0) + m_c.windowSlackMs, cancelled, error))
+            return cancelled && cancelled();   // a Stop that ended the wait is a clean break
+        const std::string ev = w::getString(reply, "ev");
+        if (ev != "result")
+            return fail(QStringLiteral("the AMD worker answered a window with %1").arg(fromStd(ev)), error);
+        out.units = std::int64_t(w::getNumber(reply, "units"));
+        out.seconds = w::getNumber(reply, "seconds");
+        out.valid = std::int64_t(w::getNumber(reply, "valid"));
+        out.ttftSeconds = w::getNumber(reply, "ttft_ms") / 1000.0;
+        out.cpuCores = w::getNumber(reply, "cpu_cores", 0.0);
+        return true;
+    }
+
     void stage(const QString &text) const
     {
         if (m_context.onStage)
@@ -186,8 +325,10 @@ private:
     bool cancelledNow() const { return m_context.cancelled && m_context.cancelled(); }
     bool failStopped(QString *error) { return fail(QStringLiteral("stopped"), error); }
 
-    bool fail(const QString &message, QString *error)
+    bool fail(const QString &text, QString *error)
     {
+        // The driver is the same for both vendors; its messages are written for Qualcomm's and say AMD's name here.
+        const QString message = m_c.amd ? QString(text).replace(QLatin1String("Qualcomm"), QLatin1String("AMD")) : text;
         m_lastFailure = message;
         if (error)
             *error = message;
@@ -232,6 +373,11 @@ private:
 
     void shutdown()
     {
+        if (m_power) {
+            if (!m_power->restore())
+                qCWarning(lcQualcomm).noquote() << "The AMD NPU's power mode couldn't be put back now; it is tried again at the next start";
+            m_power.reset();
+        }
         if (!m_proc)
             return;
         if (m_proc->state() == QProcess::Running) {
@@ -373,6 +519,9 @@ private:
     QMap<QString, QString> m_modelDigest;
     QMap<QString, LoadedModel> m_staged;   // by workload: the copies in the administrator-only tree
     QMap<QString, QString> m_cachePath;
+    // AMD
+    std::unique_ptr<AmdPowerMode> m_power;
+    QString m_amdKey;
 };
 
 } // namespace
@@ -441,6 +590,32 @@ QString qualcommWorkerExitText(int exitCode, bool crashed)
     default:
         return QStringLiteral("The Qualcomm runtime stopped unexpectedly (exit code %1)").arg(exitCode);
     }
+}
+
+// ---- the real worker, for makeEngine(Amd) (Phase 4e) and makeEngine(Qualcomm)
+
+std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, QString *error);
+std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, QString *error)
+{
+    QualcommEngineConfig c;
+    c.amd = true;
+    c.workerPath = qualcommWorkerPath();
+    if (c.workerPath.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("The AMD NPU worker (syntheon-npu-worker) is missing next to Syntheon");
+        return {};
+    }
+    // The pinned runtime keeps everything in <install>/ryzenai.
+    c.runtimeDir = runtimePath;
+    c.security = systemSecurityHost();
+    const RuntimePin *pin = currentRuntimePin(NpuVendor::Amd);
+    c.runtimeDigest = amdRuntimeDigest(pin);
+    c.runtimeVersion = pin ? pin->version : QString();
+    c.environment = qualcommWorkerEnvironment();
+    c.commandRunner = realCommandRunner();
+    c.xrtSmiPath = amdXrtSmiPath();
+    c.powerMarkerPath = amdPowerMarkerPath();
+    return makeQualcommEngine(c);
 }
 
 // ---- the real worker, for makeEngine(Qualcomm)

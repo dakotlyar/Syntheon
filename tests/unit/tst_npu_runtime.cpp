@@ -1524,53 +1524,6 @@ private slots:
         QVERIFY(QFileInfo::exists(elsewhere.path() + QStringLiteral("/runtimes/.vc-abc")));
     }
 
-    // A Ryzen AI under Program Files: used only with a passing chain; RYZEN_AI_INSTALLATION_PATH is never read.
-    void onlyAProgramFilesRyzenAiWithAPassingChainIsUsedOnWindows()
-    {
-        QTemporaryDir root, user;
-        const QString pf = root.path() + QStringLiteral("/Program Files");
-        const QString dep = pf + QStringLiteral("/RyzenAI/ryzen-ai-1.6.0/deployment");
-        for (const QString &d : {dep, user.path() + QStringLiteral("/ryzen/deployment")}) {
-            QVERIFY(QDir().mkpath(d));
-            for (const char *n : {"onnxruntime.dll", "vitisai_ep.dll"}) {
-                QFile file(d + QLatin1Char('/') + QLatin1String(n));
-                QVERIFY(file.open(QIODevice::WriteOnly));
-            }
-        }
-        qputenv("RYZEN_AI_INSTALLATION_PATH", (user.path() + QStringLiteral("/ryzen")).toUtf8());
-        const auto restore = qScopeGuard([] { qunsetenv("RYZEN_AI_INSTALLATION_PATH"); });
-        const QStringList chain = {pf + QStringLiteral("/RyzenAI"), pf + QStringLiteral("/RyzenAI/ryzen-ai-1.6.0"), dep};
-        const auto makeGood = [] {
-            SecurityInfo i = FakeSecurity::good(false);
-            i.aces.append({QStringLiteral("S-1-3-0"), 0x10000000, true, true});
-            return i;
-        };
-        FakeSecurity sec;
-        for (const QString &c : chain)
-            sec.info.insert(c, makeGood());
-        QString dir;
-        QStringList refused;
-        QVERIFY(findRyzenAiWindows(root.path(), &sec, &dir, &refused));
-        QCOMPARE(dir, dep);
-        SecurityInfo ti = makeGood();
-        ti.ownerSid = trustedInstallerSid();
-        sec.info.insert(chain.at(1), ti);
-        QVERIFY(findRyzenAiWindows(root.path(), &sec, &dir, &refused));
-        // Users can write: refused, logged in `refused`, not found (the environment variable's folder is not a way in).
-        SecurityInfo bad = makeGood();
-        bad.aces.append({QStringLiteral("S-1-5-32-545"), 0x2, true, false});
-        sec.info.insert(chain.at(2), bad);
-        dir.clear();
-        refused.clear();
-        QVERIFY(!findRyzenAiWindows(root.path(), &sec, &dir, &refused));
-        QVERIFY(dir.isEmpty());
-        QCOMPARE(refused.size(), 1);
-        QVERIFY(refused.first().contains(QLatin1StringView("is not used")));
-        // Real-Windows mode with an empty Program Files: nothing, whatever the variable points at.
-        QTemporaryDir emptyPf;
-        QVERIFY(findRyzenAiWindows(emptyPf.path(), &sec, &dir, nullptr) == false);
-    }
-
     // A link anywhere from Program Files down to the runtime refuses it, however good the permissions read.
     void aLinkOnTheWayDownFromProgramFilesIsRefused()
     {
@@ -1614,7 +1567,7 @@ private slots:
                 QCOMPARE(a.sha256.size(), 64);
                 QCOMPARE(a.sha256, a.sha256.toLower());
                 QVERIFY(a.size > 1000000);
-                QVERIFY2(a.url.startsWith(QLatin1StringView("https://storage.openvinotoolkit.org/")) || a.url.startsWith(QLatin1StringView("https://github.com/")),
+                QVERIFY2(a.url.startsWith(QLatin1StringView("https://storage.openvinotoolkit.org/")) || a.url.startsWith(QLatin1StringView("https://github.com/")) || a.url.startsWith(QLatin1StringView("https://download.amd.com/")),
                          qPrintable(a.url));   // the vendors' own pages, nothing rehosted
                 QVERIFY(a.url.endsWith(a.name));
                 QVERIFY(a.format == QLatin1String("zip") || a.format == QLatin1String("tgz"));
@@ -1673,7 +1626,8 @@ private slots:
         QCOMPARE(i->archives.at(0).sha256, QStringLiteral("437dc85e0fa60d2231b28f323c9b06ee27bc5eb4d3285fb266f9dd5fb012d0b8"));
         QCOMPARE(i->archives.at(0).size, qint64(254143615));
         QCOMPARE(i->version, QStringLiteral("2026.4.1"));
-        QVERIFY(!runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64")));
+        QVERIFY(runtimePinFor(NpuVendor::Amd, QStringLiteral("windows"), QStringLiteral("x86_64")));   // 4e: AMD's own package
+        QVERIFY(!runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"), QStringLiteral("ubuntu24")));
         QVERIFY(!runtimePinFor(NpuVendor::Intel, QStringLiteral("windows"), QStringLiteral("arm64")));
         // Linux: each distribution has its own build; any other uses the oldest.
         for (const char *d : {"ubuntu22", "ubuntu24", "ubuntu26", "rhel8", "rhel9"}) {

@@ -66,6 +66,8 @@ inline const QString kLlmRateBasis = QStringLiteral("llm.rate_basis");
 // the test's average CPU use over the measured windows in cores. Reported, never scored.
 inline const QString kPerfRequest = QStringLiteral("npu.perf_request");
 inline const QString kHostCpu = QStringLiteral("npu.host_cpu");
+// Phase 4e: a note the result carries beside the LLM number ("Llama 3.2 1B, not like for like"); AMD runs only.
+inline const QString kLlmNote = QStringLiteral("llm.note");
 inline constexpr const char *kRateBasisDecode = "decode";
 inline constexpr const char *kRateBasisWindow = "window";
 

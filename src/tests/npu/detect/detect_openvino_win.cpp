@@ -120,23 +120,6 @@ bool acceptUnderProgramFiles(SecurityHost *security, const QString &pf, const QS
 
 } // namespace
 
-bool findRyzenAiWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused)
-{
-    const QString pf = programFiles(root);
-    if (pf.isEmpty())
-        return false;
-    for (const QString &ryzen : dirsWithPrefix(pf + QStringLiteral("/RyzenAI"), QStringLiteral("ryzen-ai-"))) {
-        const QString dep = ryzen + QStringLiteral("/deployment");
-        if (!fileExists(dep + QStringLiteral("/onnxruntime.dll")) || !fileExists(dep + QStringLiteral("/vitisai_ep.dll")))
-            continue;
-        if (!acceptUnderProgramFiles(security, pf, dep, QStringLiteral("Ryzen AI"), refused))
-            continue;
-        *dir = dep;
-        return true;
-    }
-    return false;
-}
-
 bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *dir, QStringList *refused)
 {
     const QString pf = programFiles(root);

@@ -29,6 +29,10 @@ class SecurityHost;
 #if defined(Q_OS_WIN) && (defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))
 #  define SYNTHEON_NPU_QNN_AVAILABLE 1
 #endif
+// The Ryzen AI engine (Phase 4e) runs on Windows x64 (the worker's AMD path); Linux AMD is a later part of 4e.
+#if defined(Q_OS_WIN) && !(defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))
+#  define SYNTHEON_NPU_AMD_AVAILABLE 1
+#endif
 
 // One vendor backend. Implementations dlopen/LoadLibrary the USER-INSTALLED
 // vendor runtime (never bundled, never linked — P-VENDOR) and resolve a
@@ -77,6 +81,7 @@ struct Inference {
 struct EngineContext {
     QString deviceName;           // the NPU's name from the snapshot ("Snapdragon(R) X Elite - X1E78100 - ... NPU")
     QString driverVersion;        // the NPU driver's version, "" if unknown
+    QString pciId;                // the NPU's PCI id from the snapshot ("1022:17f0"); AMD's compile cache is keyed by it
     // All three models, by workload id ("classify", "detect", "llm"): the Qualcomm worker opens the LLM at init, so the
     // test can be N/A before any image window runs.
     std::map<QString, LoadedModel> models;
@@ -100,7 +105,7 @@ struct EngineContext {
 class INpuEngine {
 public:
     virtual ~INpuEngine() = default;
-    virtual QString backendName() const = 0;      // "openvino-npu" / "ryzenai-vitis" / "qnn" / "null"
+    virtual QString backendName() const = 0;      // "openvino-npu" / "amd-npu" / "qualcomm-npu" / "null"
     virtual QString runtimeVersion() const = 0;   // resolved from the loaded module, "" if unknown
     // Load the runtime and the given model; report the first error that occurs.
     // Returns false + sets *error on any failure; must never throw.
