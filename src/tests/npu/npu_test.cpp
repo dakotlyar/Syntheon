@@ -579,6 +579,13 @@ NpuTest::NpuTest()
 
 Availability NpuTest::probe(const ProbeContext &ctx) const
 {
+    // The developer-build fake (SYNTHEON_NPU_FAKE_VENDOR=null) is an NPU test that can be picked on a PC with no NPU, as run() already treats
+    // it; without this a re-probe (after a run, or a change of options) would take the pretence away again.
+    if (fakeNullVendor()) {
+        Availability a = Availability::available();
+        a.capabilities.append({QStringLiteral("null engine (developer build)"), Tone::Neutral});
+        return a;
+    }
     const sb::npu::NpuDetect det = sb::npu::detect(ctx.system());
     if (sb::npu::engineNotYetSupported(det.vendor)
         && (det.reason == sb::npu::NaReason::None || det.reason == sb::npu::NaReason::RuntimeMissing))

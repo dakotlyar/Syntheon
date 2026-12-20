@@ -44,6 +44,7 @@ private:
 
     void startRuntime()
     {
+        qputenv("SYNTHEON_NPU_FAKE_VENDOR", "null");
         sb::gpu::GpuClient::setWorkerForTests(QStringLiteral(SB_FAKE_GPUWORKER), {QStringLiteral("ok")});
         m_dir = std::make_unique<QTemporaryDir>();
         AppRuntime::Options o;
@@ -57,7 +58,9 @@ private:
         rc().refreshProbes();
         QTRY_VERIFY_WITH_TIMEOUT(!rc().probing(), 20000);
         m_fx = makeFixture();
-        // This PC has no NPU: pretend the NPU test is pickable, with the fixture pack as its pack.
+        // This PC has no NPU: pretend the NPU test is pickable, with the fixture pack as its pack. The pretence is the developer-build fake
+        // vendor, which a re-probe (every run ends with one) keeps; setting the availability by hand alone was taken away again by the real
+        // probe, sooner or later depending on how fast the PC is.
         rc().selection().setAvailability(QStringLiteral("npu"), Availability::available());
         pack().setPackForTest(m_fx.pack, sb::npu::NpuVendor::Intel);
         pack().setProgressIntervalMs(0);
@@ -114,6 +117,7 @@ private slots:
     void init() { tests::setStubTimeScale(0.03); }
     void cleanup()
     {
+        qunsetenv("SYNTHEON_NPU_FAKE_VENDOR");
         m_rt.reset();
         m_dir.reset();
         tests::setStubTimeScale(0);
@@ -272,7 +276,7 @@ private slots:
         QCOMPARE(ran.count(), 0);
         QVERIFY(!rc().hasRun());
         QCOMPARE(m_rt->storageController().runCount(), 0);
-        QVERIFY(rc().canStart());
+        QTRY_VERIFY_WITH_TIMEOUT(rc().canStart(), 20000);
         QVERIFY(rc().selection().isSelected(QStringLiteral("npu")));   // the pick is untouched
         // The file that did finish is kept and checked; the unfinished one is gone.
         QVERIFY(QFile::exists(finalPath(kSmall)));
@@ -516,7 +520,7 @@ private slots:
         QSignalSpy finished(&rc(), &RunController::runFinished);
         if (rc().running())
             QVERIFY(finished.wait(60000));
-        QVERIFY(rc().canStart());
+        QTRY_VERIFY_WITH_TIMEOUT(rc().canStart(), 20000);   // the re-probe at the end of a run takes its time on a slow PC
 
         pack().checkFiles();
         QVERIFY(pack().checking());
@@ -527,7 +531,7 @@ private slots:
         QVERIFY(!rc().running());
         QTRY_VERIFY_WITH_TIMEOUT(!pack().checking(), 10000);
         QVERIFY(!m_rt->storageController().lockedBy(QStringLiteral("npu-pack")));
-        QVERIFY(rc().canStart());
+        QTRY_VERIFY_WITH_TIMEOUT(rc().canStart(), 20000);
     }
 
     // A file that a download put there after it was hashed is not the file Check files saw.
