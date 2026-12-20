@@ -88,6 +88,10 @@ QString naText(const sb::npu::NpuDetect &det)
     case NaReason::DriverTooOld:
         s = reasonString(det.reason, {vendorName(det.vendor), amdMinimumDriverAmdForm(), amdMinimumDriverWindowsForm()});
         break;
+    case NaReason::MemlockTooLow:
+    case NaReason::SystemLibraryMissing:
+        s = reasonString(det.reason, {vendorName(det.vendor), platformText(), det.problemPath});   // %3: how much it may lock, or what isn't there
+        break;
     default:
         s = reasonString(det.reason, {vendorName(det.vendor)});
         break;

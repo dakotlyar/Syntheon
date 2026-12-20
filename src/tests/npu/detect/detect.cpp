@@ -4,9 +4,12 @@
 // order (N3), applies the platform gate (Qualcomm is Windows-on-ARM only, N4),
 // then hands off to the per-OS runtime probe (detect_win.cpp / detect_linux.cpp).
 #include "tests/npu/detect/detect.h"
+#include "tests/npu/engine/engine.h"
 #include "tests/npu/runtime/runtime_installer.h"
 
 #include <QDir>
+
+#include <algorithm>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -23,6 +26,8 @@ QString keyLoadFailed() { return QStringLiteral("runtime_load_failed"); }
 QString keyNoAccess() { return QStringLiteral("no_device_access"); }
 QString keyUnsupportedChip() { return QStringLiteral("unsupported_chip"); }
 QString keyDriverTooOld() { return QStringLiteral("driver_too_old"); }
+QString keyMemlock() { return QStringLiteral("memlock_too_low"); }
+QString keySystemLibrary() { return QStringLiteral("system_library_missing"); }
 QString keyUnsafeFolder() { return QStringLiteral("runtime_unsafe_folder"); }
 QString keyVcMissing() { return QStringLiteral("runtime_vc_missing"); }
 QString keyDamaged() { return QStringLiteral("runtime_damaged"); }
@@ -53,6 +58,12 @@ QString templateFor(NaReason r)
                               "Delete that folder as an administrator (in File Explorer), then use Download and install.");
     case NaReason::NoDeviceAccess:
         return QStringLiteral("Your account can't use the %1 NPU yet. Add it to the render group, then sign out and back in.");
+    case NaReason::MemlockTooLow:
+        // %3 is what this account may lock now.
+        return QStringLiteral("This account may only lock %3 of memory, and the %1 NPU test needs 1 GB. Allow more, then sign out and back in.");
+    case NaReason::SystemLibraryMissing:
+        // %3 names what isn't there.
+        return QStringLiteral("The %1 NPU test needs %3 on this PC, which isn't there.");
     case NaReason::UnsupportedChip:
         return QStringLiteral("This %1 NPU isn't supported yet");
     case NaReason::DriverTooOld:
@@ -154,6 +165,10 @@ QString reasonKey(NaReason r)
         return keyVcMissing();
     case NaReason::NoDeviceAccess:
         return keyNoAccess();
+    case NaReason::MemlockTooLow:
+        return keyMemlock();
+    case NaReason::SystemLibraryMissing:
+        return keySystemLibrary();
     case NaReason::UnsupportedChip:
         return keyUnsupportedChip();
     case NaReason::DriverTooOld:
@@ -189,11 +204,11 @@ QString reasonString(NaReason r, const QStringList &args)
 
 bool engineNotYetSupported(NpuVendor vendor)
 {
-#if defined(Q_OS_WIN)
+#if defined(SYNTHEON_NPU_AMD_AVAILABLE)
     Q_UNUSED(vendor);
-    return false;   // Intel's engine is 4c's, Qualcomm's is 4d's, AMD's Windows engine is 4e's
+    return false;   // Intel's engine is 4c's, Qualcomm's is 4d's, AMD's (Windows and Linux x64) is 4e's
 #else
-    return vendor == NpuVendor::Amd;   // AMD on Linux is a later part of 4e
+    return vendor == NpuVendor::Amd;   // no AMD NPU engine for this OS and CPU
 #endif
 }
 
@@ -236,6 +251,51 @@ NaReason amdChipReason(const QString &pciId, const QString &driverVersion)
         }
     }
     return NaReason::None;
+}
+
+namespace {
+qint64 g_testMemlock = -2;
+QString g_testGlibc;
+bool g_testGlibcSet = false;
+} // namespace
+
+void setHostProbeForTest(qint64 memlockBytes, const QString &glibc)
+{
+    g_testMemlock = memlockBytes;
+    g_testGlibcSet = !glibc.isNull();
+    g_testGlibc = glibc;
+}
+
+qint64 memlockLimitBytes() { return g_testMemlock != -2 ? g_testMemlock : realMemlockLimitBytes(); }
+QString glibcVersionText() { return g_testGlibcSet ? g_testGlibc : realGlibcVersionText(); }
+
+bool versionAtLeast(const QString &have, const QString &need)
+{
+    const QStringList a = have.split(QLatin1Char('.')), b = need.split(QLatin1Char('.'));
+    for (int i = 0; i < std::max(a.size(), b.size()); ++i) {
+        bool okA = true, okB = true;
+        const int x = i < a.size() ? a.at(i).toInt(&okA) : 0, y = i < b.size() ? b.at(i).toInt(&okB) : 0;
+        if (!okA || !okB)
+            return false;
+        if (x != y)
+            return x > y;
+    }
+    return true;
+}
+
+QString memlockText(qint64 bytes)
+{
+    if (bytes < 0)
+        return QStringLiteral("unlimited");
+    if (bytes >= (qint64(1) << 30) && bytes % (qint64(1) << 30) == 0)
+        return QStringLiteral("%1 GB").arg(bytes >> 30);
+    return QStringLiteral("%1 MB").arg(std::max<qint64>(1, bytes >> 20));
+}
+
+QString memlockCommand(const QString &userName)
+{
+    // limits.d entries are "<domain> <type> <item> <value>"; a hard and a soft limit, in KB, for this account. Takes effect at the next sign-in.
+    return QStringLiteral("echo \"%1 - memlock %2\" | sudo tee /etc/security/limits.d/90-syntheon-npu.conf").arg(userName).arg(kAmdMemlockWantedKb);
 }
 
 QString npuPciId(const SystemSnapshot &snapshot, NpuVendor vendor)
@@ -304,7 +364,13 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
 
     // AMD: the chip generation and the driver's version come before anything is looked for (Phase 4e §2).
     if (vendor == NpuVendor::Amd) {
-        const NaReason chip = amdChipReason(npu.value(QStringLiteral("pci_id")).toString(), npu.value(QStringLiteral("driver_version")).toString());
+        // The driver's version is compared in Windows' own four-part form; Linux's amdxdna has its own numbering, which isn't judged.
+#if defined(Q_OS_WIN)
+        const QString driverVersion = npu.value(QStringLiteral("driver_version")).toString();
+#else
+        const QString driverVersion;
+#endif
+        const NaReason chip = amdChipReason(npu.value(QStringLiteral("pci_id")).toString(), driverVersion);
         if (chip != NaReason::None) {
             out.reason = chip;
             return out;
@@ -312,8 +378,10 @@ NpuDetect detect(const SystemSnapshot &snapshot, const QString &root)
     }
 
     // What the OS itself needs (Linux: Intel's user-space driver and the device's permissions) comes before any runtime.
-    if (const NaReason host = probeHost(vendor, root); host != NaReason::None) {
+    QString hostDetail;
+    if (const NaReason host = probeHost(vendor, root, &hostDetail); host != NaReason::None) {
         out.reason = host;
+        out.problemPath = hostDetail;   // the words for the reason's %3
         return out;
     }
 

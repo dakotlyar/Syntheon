@@ -23,7 +23,10 @@ namespace sb::npu {
 // QTemporaryDir fixture fully determines the outcome. (The elevated app never reads INTEL_OPENVINO_DIR,
 // LOCALAPPDATA, QNN_SDK_ROOT or QAIRT_SDK_ROOT at all: see detect_openvino_win.cpp.)
 
-NaReason probeHost(NpuVendor, const QString &)
+qint64 realMemlockLimitBytes() { return -1; }
+QString realGlibcVersionText() { return {}; }
+
+NaReason probeHost(NpuVendor, const QString &, QString *)
 {
     return NaReason::None;   // the NPU driver is Windows Update's or the PC maker's: detection already says so
 }

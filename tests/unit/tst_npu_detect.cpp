@@ -253,26 +253,76 @@ private slots:
         QCOMPARE(reasonKey(NaReason::NoDeviceAccess), QStringLiteral("no_device_access"));
     }
 
+    // AMD on Linux (Phase 4e): only Syntheon's own pinned runtime counts (no /opt/xilinx, no Ryzen AI folder), and the host comes first:
+    // glibc, libncurses, the locked-memory limit.
     void linuxAmdRuntimeMissing()
     {
-        QTemporaryDir root;   // no /opt/xilinx/xrt under it
+        QTemporaryDir root;
         QVERIFY(root.isValid());
+        touch(root.filePath(QStringLiteral("usr/lib/x86_64-linux-gnu/libncurses.so.6")));
+        touch(root.filePath(QStringLiteral("opt/xilinx/xrt/lib/libxrt_coreutil.so")));   // somebody else's XRT: not used
+        setHostProbeForTest(qint64(2) << 30, QStringLiteral("2.39"));
         const NpuDetect d = detect(snapshotWith({amd()}), root.path());
+        setHostProbeForTest(-2, QString());
         QCOMPARE(d.vendor, NpuVendor::Amd);
         QCOMPARE(d.reason, NaReason::RuntimeMissing);
     }
 
-    void linuxAmdRuntimePresent()
+    void linuxAmdHostChecks()
     {
         QTemporaryDir root;
         QVERIFY(root.isValid());
-        // The probe checks the exact file the engine dlopens (L-XRT), so an empty
-        // /opt/xilinx/xrt dir alone must NOT report Ready.
-        touch(root.filePath(QStringLiteral("opt/xilinx/xrt/lib/libxrt_coreutil.so")));
+        const QString ncurses = root.filePath(QStringLiteral("usr/lib/x86_64-linux-gnu/libncurses.so.6"));
+        const auto reasonWith = [&](qint64 memlock, const QString &glibc, QString *detail = nullptr) {
+            setHostProbeForTest(memlock, glibc);
+            QString d;
+            const NaReason r = probeHost(NpuVendor::Amd, root.path(), &d);
+            setHostProbeForTest(-2, QString());
+            if (detail)
+                *detail = d;
+            return r;
+        };
+        QString detail;
+        // No libncurses at all, then only the wide build, then the plain one.
+        QCOMPARE(reasonWith(qint64(2) << 30, QStringLiteral("2.39"), &detail), NaReason::SystemLibraryMissing);
+        QCOMPARE(detail, QStringLiteral("libncurses.so.6"));
+        touch(root.filePath(QStringLiteral("usr/lib/libncursesw.so.6")));
+        QCOMPARE(reasonWith(qint64(2) << 30, QStringLiteral("2.39")), NaReason::None);
+        QFile::remove(root.filePath(QStringLiteral("usr/lib/libncursesw.so.6")));
+        touch(ncurses);
+        QCOMPARE(reasonWith(qint64(2) << 30, QStringLiteral("2.39")), NaReason::None);
+        // glibc older than the runtime's
+        QCOMPARE(reasonWith(qint64(2) << 30, QStringLiteral("2.35"), &detail), NaReason::SystemLibraryMissing);
+        QVERIFY2(detail.contains(QStringLiteral("glibc 2.39")) && detail.contains(QStringLiteral("2.35")), qPrintable(detail));
+        QCOMPARE(reasonWith(qint64(2) << 30, QStringLiteral("2.41")), NaReason::None);
+        // locked memory: the default 8 MB, a value between the classifier's and the LLM's floors, exactly the floor, unlimited
+        QCOMPARE(reasonWith(qint64(8) << 20, QStringLiteral("2.39"), &detail), NaReason::MemlockTooLow);
+        QCOMPARE(detail, QStringLiteral("8 MB"));
+        QCOMPARE(reasonWith(qint64(640) << 20, QStringLiteral("2.39")), NaReason::MemlockTooLow);
+        QCOMPARE(reasonWith(kAmdMemlockNeededBytes, QStringLiteral("2.39")), NaReason::None);
+        QCOMPARE(reasonWith(-1, QStringLiteral("2.39")), NaReason::None);
+        // detect() carries the words for the reason's %3
+        setHostProbeForTest(qint64(8) << 20, QStringLiteral("2.39"));
         const NpuDetect d = detect(snapshotWith({amd()}), root.path());
-        QCOMPARE(d.vendor, NpuVendor::Amd);
-        QCOMPARE(d.reason, NaReason::None);
-        QVERIFY(d.runtimePath.startsWith(root.path()));
+        setHostProbeForTest(-2, QString());
+        QCOMPARE(d.reason, NaReason::MemlockTooLow);
+        QCOMPARE(reasonString(d.reason, {QStringLiteral("AMD"), QString(), d.problemPath}),
+                 QStringLiteral("This account may only lock 8 MB of memory, and the AMD NPU test needs 1 GB. Allow more, then sign out and back in."));
+    }
+
+    void theHostHelpersSayWhatTheyShould()
+    {
+        QVERIFY(versionAtLeast(QStringLiteral("2.39"), QStringLiteral("2.39")));
+        QVERIFY(versionAtLeast(QStringLiteral("2.41"), QStringLiteral("2.39")));
+        QVERIFY(versionAtLeast(QStringLiteral("3.0"), QStringLiteral("2.39")));
+        QVERIFY(!versionAtLeast(QStringLiteral("2.38"), QStringLiteral("2.39")));
+        QVERIFY(!versionAtLeast(QStringLiteral("2.9"), QStringLiteral("2.39")));
+        QVERIFY(!versionAtLeast(QStringLiteral("two"), QStringLiteral("2.39")));
+        QCOMPARE(memlockText(qint64(8) << 20), QStringLiteral("8 MB"));
+        QCOMPARE(memlockText(qint64(1) << 30), QStringLiteral("1 GB"));
+        QCOMPARE(memlockText(-1), QStringLiteral("unlimited"));
+        QCOMPARE(memlockCommand(QStringLiteral("$USER")),
+                 QStringLiteral("echo \"$USER - memlock 1048576\" | sudo tee /etc/security/limits.d/90-syntheon-npu.conf"));
     }
 #endif
 

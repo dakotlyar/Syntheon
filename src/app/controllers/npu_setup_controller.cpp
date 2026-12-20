@@ -282,6 +282,12 @@ void NpuSetupController::applyDetect(const NpuDetect &d)
         case NaReason::NoDeviceAccess:
             state = QStringLiteral("access");
             break;
+        case NaReason::MemlockTooLow:
+            state = QStringLiteral("memlock");   // AMD on Linux: m_problemPath holds how much this account may lock now
+            break;
+        case NaReason::SystemLibraryMissing:
+            state = QStringLiteral("syslib");    // AMD on Linux: m_problemPath names the library (or the glibc) that isn't there
+            break;
         default:
             break;   // no NPU, an unsupported one, a load failure: nothing this can set up
         }
@@ -390,7 +396,8 @@ bool NpuSetupController::noticeShown() const
         return false;
     if (m_notNow)
         return false;
-    return needsSetup() || m_state == QLatin1String("driver") || m_state == QLatin1String("access") || m_state == QLatin1String("windriver");
+    return needsSetup() || m_state == QLatin1String("driver") || m_state == QLatin1String("access") || m_state == QLatin1String("windriver")
+           || m_state == QLatin1String("memlock") || m_state == QLatin1String("syslib");
 }
 
 QString NpuSetupController::noticeTitle() const
@@ -403,6 +410,10 @@ QString NpuSetupController::noticeTitle() const
         return QStringLiteral("One more part to install");
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Your account can't use the NPU yet");
+    if (m_state == QLatin1String("memlock"))
+        return QStringLiteral("Your account can't lock enough memory for the NPU yet");
+    if (m_state == QLatin1String("syslib"))
+        return QStringLiteral("The NPU test needs a system library");
     return QStringLiteral("Set up your NPU to test it");
 }
 
@@ -421,6 +432,10 @@ QString NpuSetupController::noticeText() const
         return QStringLiteral("%1's runtime is installed, but Microsoft's Visual C++ runtime isn't.").arg(vendorName());
     if (m_state == QLatin1String("access"))
         return QStringLiteral("Add your account to the render group, then sign out and back in.");
+    if (m_state == QLatin1String("memlock"))
+        return QStringLiteral("This account may only lock %1 of memory, and the NPU test needs 1 GB. Allow more, then sign out and back in.").arg(m_problemPath);
+    if (m_state == QLatin1String("syslib"))
+        return QStringLiteral("%1 isn't on this PC.").arg(m_problemPath);
     if (m_state == QLatin1String("damaged"))
         return QStringLiteral("Some of %1's runtime files are missing or changed. %2.").arg(vendorName(), totalSizeText() + QStringLiteral(" to reinstall"));
     const QString lic = licenseText();
@@ -435,7 +450,7 @@ QString NpuSetupController::noticePrimary() const
         return QStringLiteral("Show");
     if (m_state == QLatin1String("windriver"))
         return {};   // nothing to press: the driver isn't Syntheon's to install
-    if (m_state == QLatin1String("driver") || m_state == QLatin1String("access"))
+    if (m_state == QLatin1String("driver") || m_state == QLatin1String("access") || m_state == QLatin1String("memlock") || m_state == QLatin1String("syslib"))
         return QStringLiteral("Show how");
     return installLabel();
 }
@@ -511,6 +526,22 @@ QString NpuSetupController::accessCommand() const
     return QStringLiteral("sudo usermod -aG render $USER");
 }
 
+QString NpuSetupController::memlockCommand() const
+{
+    // The shell fills in $USER; the file takes effect at the next sign-in.
+    return npu::memlockCommand(QStringLiteral("$USER"));
+}
+
+QString NpuSetupController::syslibCommand() const
+{
+    return QStringLiteral("sudo apt install libncurses6");
+}
+
+QString NpuSetupController::hostDetail() const
+{
+    return m_problemPath;
+}
+
 QString NpuSetupController::runtimeName() const
 {
     const RuntimePin *p = pin();
@@ -535,6 +566,10 @@ QString NpuSetupController::runtimeStateText() const
         return QStringLiteral("Needs one more part");
     if (m_state == QLatin1String("access"))
         return QStringLiteral("No device access");
+    if (m_state == QLatin1String("memlock"))
+        return QStringLiteral("Needs more locked memory");
+    if (m_state == QLatin1String("syslib"))
+        return QStringLiteral("Needs a system library");
     return QStringLiteral("Not installed");
 }
 
@@ -600,7 +635,7 @@ QString NpuSetupController::lockedReason() const
 bool NpuSetupController::canInstall() const
 {
     return pin() != nullptr && !locked() && m_state != QLatin1String("driver") && m_state != QLatin1String("access")
-           && m_state != QLatin1String("windriver");
+           && m_state != QLatin1String("windriver") && m_state != QLatin1String("memlock") && m_state != QLatin1String("syslib");
 }
 
 bool NpuSetupController::canRemove() const
@@ -1083,7 +1118,11 @@ void NpuSetupController::notNow()
 
 void NpuSetupController::showHostHelp()
 {
-    m_hostDialog = m_state == QLatin1String("access") ? QStringLiteral("access") : m_state == QLatin1String("driver") ? QStringLiteral("driver") : QString();
+    m_hostDialog = m_state == QLatin1String("access")   ? QStringLiteral("access")
+                   : m_state == QLatin1String("driver") ? QStringLiteral("driver")
+                   : m_state == QLatin1String("memlock") ? QStringLiteral("memlock")
+                   : m_state == QLatin1String("syslib") ? QStringLiteral("syslib")
+                                                        : QString();
     emit hostDialogChanged();
 }
 
@@ -1181,9 +1220,13 @@ void NpuSetupController::setScenarioForTest(const QString &scenario, NpuVendor v
     QString phase = QStringLiteral("idle");
     m_problemPath.clear();
     if (scenario == QLatin1String("ready") || scenario == QLatin1String("other") || scenario == QLatin1String("damaged") ||
-        scenario == QLatin1String("driver") || scenario == QLatin1String("access") || scenario == QLatin1String("missing") ||
+        scenario == QLatin1String("driver") || scenario == QLatin1String("access") || scenario == QLatin1String("memlock") || scenario == QLatin1String("syslib") || scenario == QLatin1String("missing") ||
         scenario == QLatin1String("unsafe") || scenario == QLatin1String("windriver") || scenario == QLatin1String("vcmissing")) {
         state = scenario;
+        if (scenario == QLatin1String("memlock"))
+            m_problemPath = QStringLiteral("8 MB");
+        if (scenario == QLatin1String("syslib"))
+            m_problemPath = QStringLiteral("libncurses.so.6");
         if (scenario == QLatin1String("unsafe"))
             m_problemPath = QStringLiteral("C:\\ProgramData\\Syntheon\\runtimes\\intel\\openvino-genai-2026.4.1");
     }

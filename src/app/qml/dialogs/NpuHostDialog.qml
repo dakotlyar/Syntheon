@@ -6,7 +6,8 @@ import QtQuick.Layouts
 import Syntheon
 
 // What Linux needs before the NPU test can use the NPU, and that Syntheon can't do for you because it
-// takes administrator rights: Intel's NPU driver ("driver"), or access to the device ("access").
+// takes administrator rights: Intel's NPU driver ("driver"), access to the device ("access"), or on AMD's Linux path more locked memory
+// ("memlock") and a system library ("syslib").
 SbDialog {
     id: root
 
@@ -15,9 +16,16 @@ SbDialog {
 
     width: Math.min(parent ? parent.width - 48 : 620, 620)
     closePolicy: Popup.CloseOnEscape
-    title: kind === "access" ? qsTr("Your account can't use the NPU yet") : qsTr("Intel's NPU driver isn't installed")
+    title: kind === "access" ? qsTr("Your account can't use the NPU yet")
+         : kind === "memlock" ? qsTr("Your account can't lock enough memory yet")
+         : kind === "syslib" ? qsTr("The NPU test needs a system library")
+         : qsTr("Intel's NPU driver isn't installed")
     subtitle: kind === "access"
               ? qsTr("The NPU's device file is only open to the render group.")
+              : kind === "memlock"
+                ? qsTr("The NPU keeps its working memory locked in RAM, and this account may only lock %1. Changing that takes administrator rights, so Syntheon can't do it for you.").arg(NpuSetup.hostDetail)
+              : kind === "syslib"
+                ? qsTr("%1 isn't on this PC. Installing it takes administrator rights, so Syntheon can't do it for you.").arg(NpuSetup.hostDetail)
               : qsTr("The NPU test needs Intel's driver for Linux. Installing it takes administrator rights, so Syntheon can't do it for you.")
 
     onShownChanged: {
@@ -86,6 +94,41 @@ SbDialog {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: qsTr("Then sign out and sign back in, so the change applies, and start Syntheon again.")
+            }
+        }
+
+        // --- locked memory (AMD, Linux) ---
+        ColumnLayout {
+            objectName: "memlockSteps"
+            visible: root.kind === "memlock"
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            spacing: 8
+            SbText { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Allow this account to lock 1 GB of memory:") }
+            CommandBox { objectName: "memlockCommand"; Layout.fillWidth: true; label: qsTr("Command"); command: NpuSetup.memlockCommand }
+            SbText {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Then sign out and sign back in, so the change applies, and start Syntheon again.")
+            }
+        }
+
+        // --- a system library (AMD, Linux) ---
+        ColumnLayout {
+            objectName: "syslibSteps"
+            visible: root.kind === "syslib"
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            spacing: 8
+            SbText { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Install it:"); visible: NpuSetup.hostDetail.indexOf("libncurses") === 0 }
+            CommandBox { objectName: "syslibCommand"; Layout.fillWidth: true; visible: NpuSetup.hostDetail.indexOf("libncurses") === 0; label: qsTr("Command"); command: NpuSetup.syslibCommand }
+            SbText {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                kind: "small"
+                text: NpuSetup.hostDetail.indexOf("libncurses") === 0
+                      ? qsTr("This command is for Ubuntu and Debian. On another distribution, install your distribution's package for libncurses.so.6. Restart Syntheon afterwards.")
+                      : qsTr("AMD's NPU software for Linux is built for Ubuntu 24.04 or a distribution with the same or a newer system. Update this PC, then start Syntheon again.")
             }
         }
 

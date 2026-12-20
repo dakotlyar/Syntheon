@@ -690,6 +690,32 @@ private slots:
         setup().showHostHelp();
         QCOMPARE(setup().hostDialog(), QStringLiteral("access"));
         QCOMPARE(setup().accessCommand(), QStringLiteral("sudo usermod -aG render $USER"));
+        setup().closeHostDialog();
+        // AMD on Linux (Phase 4e): locked memory and a system library, each with its own dialog and its one command
+        m_f.detected.vendor = NpuVendor::Amd;
+        m_f.detected.reason = NaReason::MemlockTooLow;
+        m_f.detected.problemPath = QStringLiteral("8 MB");
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("memlock"));
+        QCOMPARE(setup().noticeTitle(), QStringLiteral("Your account can't lock enough memory for the NPU yet"));
+        QVERIFY2(setup().noticeText().contains(QStringLiteral("8 MB")), qPrintable(setup().noticeText()));
+        QCOMPARE(setup().noticePrimary(), QStringLiteral("Show how"));
+        QVERIFY(!setup().canInstall());
+        setup().showHostHelp();
+        QCOMPARE(setup().hostDialog(), QStringLiteral("memlock"));
+        QCOMPARE(setup().hostDetail(), QStringLiteral("8 MB"));
+        QVERIFY2(setup().memlockCommand().contains(QStringLiteral("/etc/security/limits.d/90-syntheon-npu.conf")), qPrintable(setup().memlockCommand()));
+        QVERIFY(setup().memlockCommand().contains(QStringLiteral("memlock 1048576")));
+        setup().closeHostDialog();
+        m_f.detected.reason = NaReason::SystemLibraryMissing;
+        m_f.detected.problemPath = QStringLiteral("libncurses.so.6");
+        setup().refresh();
+        QCOMPARE(setup().runtimeState(), QStringLiteral("syslib"));
+        QVERIFY(setup().noticeText().contains(QStringLiteral("libncurses.so.6")));
+        QVERIFY(!setup().canInstall());
+        setup().showHostHelp();
+        QCOMPARE(setup().hostDialog(), QStringLiteral("syslib"));
+        QCOMPARE(setup().syslibCommand(), QStringLiteral("sudo apt install libncurses6"));
     }
 
     void removeDeletesTheInstalledFolderAndOnlyWhenNotLocked()

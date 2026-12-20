@@ -11,6 +11,8 @@
 #include "tests/npu/formula_v2.h"
 #include "tests/npu/models/pack_fetcher.h"
 #include "tests/npu/models/packs.h"
+#include "tests/npu/runtime/deb_archive.h"
+#include "tests/npu/runtime/runtime_installer.h"
 #include "tests/npu/runtime/runtime_pins.h"
 #include "tests/npu/worker/amd_rules.h"
 #include "tests/npu/worker/llm_window.h"
@@ -181,8 +183,17 @@ private slots:
             return s;
         };
         QTemporaryDir root;
+        // a PC whose host is fine, so what is left to say is about the chip, the driver and the runtime
+        setHostProbeForTest(qint64(2) << 30, QStringLiteral("2.39"));
+        QVERIFY(writeFile(root.filePath(QStringLiteral("usr/lib/x86_64-linux-gnu/libncurses.so.6")), "x"));
+        const auto restore = qScopeGuard([] { setHostProbeForTest(-2, QString()); });
         QCOMPARE(detect(snapshot(QStringLiteral("1022:1502"), QStringLiteral("32.0.20102.4480")), root.path()).reason, NaReason::UnsupportedChip);
+#if defined(Q_OS_WIN)
         QCOMPARE(detect(snapshot(QStringLiteral("1022:17f0"), QStringLiteral("32.0.20000.1")), root.path()).reason, NaReason::DriverTooOld);
+#else
+        // Linux's amdxdna has its own version numbers, which aren't judged
+        QCOMPARE(detect(snapshot(QStringLiteral("1022:17f0"), QStringLiteral("32.0.20000.1")), root.path()).reason, NaReason::RuntimeMissing);
+#endif
         const NpuDetect good = detect(snapshot(QStringLiteral("1022:17f0"), QStringLiteral("32.0.20102.4480")), root.path());
         QCOMPARE(good.vendor, NpuVendor::Amd);
         QCOMPARE(good.reason, NaReason::RuntimeMissing);   // nothing of Syntheon's own installed under this folder; no Ryzen AI search
@@ -548,6 +559,133 @@ private slots:
             QVERIFY2(!packFromBytes(QStringLiteral("t"), manifest(QString::fromLatin1(bad)), &error), bad);
     }
 
+
+    void theMemlockFloors()
+    {
+        QVERIFY(w::checkMemlock(~std::uint64_t(0), true).empty());
+        QVERIFY(w::checkMemlock(w::kMemlockLlmBytes, true).empty());
+        QVERIFY(!w::checkMemlock(w::kMemlockLlmBytes - 1, true).empty());
+        QVERIFY(!w::checkMemlock(640ull << 20, true).empty());           // the LLM hangs here without a word
+        QVERIFY(w::checkMemlock(64ull << 20, false).empty());            // the classifier is fine at 64 MB
+        QVERIFY(!w::checkMemlock(32ull << 20, false).empty());
+        QVERIFY(w::checkMemlock(8ull << 20, true).find("8 MB") != std::string::npos);
+    }
+
+#if defined(Q_OS_LINUX)
+    // The libncurses link for a PC that only has the wide build (Arch and relatives).
+    void aWideOnlyNcursesGetsALinkInSyntheonsOwnFolder()
+    {
+        QVERIFY(writeFile(m_root.filePath(QStringLiteral("usr/lib/libncursesw.so.6.6")), "wide"));
+        QVERIFY(QFile::link(QStringLiteral("libncursesw.so.6.6"), m_root.filePath(QStringLiteral("usr/lib/libncursesw.so.6"))));
+        const QString folder = amdNcursesCompatFolder(m_root.path());
+        QVERIFY(!folder.isEmpty());
+        QCOMPARE(QFileInfo(folder + QStringLiteral("/libncurses.so.6")).canonicalFilePath(), QFileInfo(m_root.filePath(QStringLiteral("usr/lib/libncursesw.so.6.6"))).canonicalFilePath());
+        QVERIFY(!folder.startsWith(m_root.filePath(QStringLiteral("usr"))));   // not in the system's folders
+        QCOMPARE(amdNcursesCompatFolder(m_root.path()), folder);              // again: the same link, nothing new
+        // The plain library, when it is there, means no link is made.
+        QVERIFY(writeFile(m_root.filePath(QStringLiteral("usr/lib/libncurses.so.6")), "plain"));
+        QCOMPARE(amdNcursesCompatFolder(m_root.path()), QString());
+    }
+
+    void noNcursesAtAllMakesNoLink()
+    {
+        QCOMPARE(amdNcursesCompatFolder(m_root.path()), QString());
+    }
+
+    // The .deb reader, on a deb built here: ar with a data tar.gz (no AMD file involved).
+    void aDebIsListedAndOnlyTheNamedMembersAreUnpacked()
+    {
+        const DebTools tools = findDebTools();
+        if (tools.tar.isEmpty() || tools.gzip.isEmpty())
+            QSKIP("no tar or gzip");
+        const QString src = m_root.filePath(QStringLiteral("src"));
+        QVERIFY(writeFile(src + QStringLiteral("/opt/x/lib/liba.so.1"), "AAAA"));
+        QVERIFY(writeFile(src + QStringLiteral("/opt/x/lib/libb.so.1"), "BBBBBB"));
+        QVERIFY(writeFile(src + QStringLiteral("/opt/x/share/doc.txt"), "doc"));
+        QVERIFY(QFile::link(QStringLiteral("liba.so.1"), src + QStringLiteral("/opt/x/lib/liba.so")));
+        const QString dataTar = m_root.filePath(QStringLiteral("data.tar.gz"));
+        QProcess tar;
+        tar.start(tools.tar, {QStringLiteral("-czf"), dataTar, QStringLiteral("-C"), src, QStringLiteral("./opt")});
+        QVERIFY(tar.waitForFinished(10000) && tar.exitCode() == 0);
+        const auto member = [](const QByteArray &name, const QByteArray &data) {
+            QByteArray h = name + '/';
+            h = h.leftJustified(16, ' ') + QByteArray("0").leftJustified(12, ' ') + QByteArray("0").leftJustified(6, ' ') + QByteArray("0").leftJustified(6, ' ')
+                + QByteArray("100644").leftJustified(8, ' ') + QByteArray::number(data.size()).leftJustified(10, ' ') + "`\n";
+            return h + data + (data.size() % 2 ? QByteArray("\n") : QByteArray());
+        };
+        QFile gz(dataTar);
+        QVERIFY(gz.open(QIODevice::ReadOnly));
+        const QString deb = m_root.filePath(QStringLiteral("test.deb"));
+        QVERIFY(writeFile(deb, "!<arch>\n" + member("debian-binary", "2.0\n") + member("control.tar.gz", "ctl") + member("data.tar.gz", gz.readAll())));
+
+        QString name, error;
+        qint64 offset = 0, size = 0;
+        QVERIFY2(debDataMember(deb, &name, &offset, &size, &error), qPrintable(error));
+        QCOMPARE(name, QStringLiteral("data.tar.gz"));
+        QCOMPARE(size, QFileInfo(dataTar).size());
+        QVERIFY(!debDataMember(dataTar, &name, &offset, &size, &error));   // not a deb
+
+        auto archiver = makeDebArchiver(nullptr, tools);
+        QStringList names;
+        QVERIFY2(archiver->list(deb, QStringLiteral("deb"), &names, &error, {}), qPrintable(error));
+        QVERIFY(names.contains(QStringLiteral("opt/x/lib/liba.so.1")));
+        QVERIFY(names.contains(QStringLiteral("opt/x/share/doc.txt")));
+        QVERIFY(!names.contains(QStringLiteral("./opt/x/lib/liba.so.1")));   // names come without the leading ./
+        const QString into = m_root.filePath(QStringLiteral("out"));
+        QVERIFY(QDir().mkpath(into));
+        QVERIFY2(archiver->extract(deb, QStringLiteral("deb"), into, {QStringLiteral("opt/x/lib/liba.so.1"), QStringLiteral("opt/x/lib/libb.so.1")}, &error, {}), qPrintable(error));
+        QVERIFY(QFileInfo(into + QStringLiteral("/opt/x/lib/liba.so.1")).isFile());
+        QVERIFY(QFileInfo(into + QStringLiteral("/opt/x/lib/libb.so.1")).isFile());
+        QVERIFY(!QFileInfo::exists(into + QStringLiteral("/opt/x/share/doc.txt")));   // only what was named
+        QVERIFY(!QFileInfo(into + QStringLiteral("/opt/x/lib/liba.so")).isSymLink());
+        // a cut-short deb fails with a message, not a half unpack
+        QFile cut(deb);
+        QVERIFY(cut.open(QIODevice::ReadWrite));
+        cut.resize(cut.size() - 20);
+        cut.close();
+        QVERIFY(!archiver->list(deb, QStringLiteral("deb"), &names, &error, {}));
+        QVERIFY(!error.isEmpty());
+    }
+
+    // The real downloads, only when pointed at them (SYNTHEON_TEST_AMD_LINUX_DOWNLOADS=<folder with the .deb and the XRT zip>): the
+    // pin's members are listed and unpacked, and every file is the pinned size and SHA-256. Nothing is installed anywhere.
+    void theRealDownloadsUnpackToThePinnedFiles()
+    {
+        const QString dir = qEnvironmentVariable("SYNTHEON_TEST_AMD_LINUX_DOWNLOADS");
+        if (dir.isEmpty())
+            QSKIP("SYNTHEON_TEST_AMD_LINUX_DOWNLOADS isn't set");
+        const RuntimePin *pin = runtimePinFor(NpuVendor::Amd, QStringLiteral("linux"), QStringLiteral("x86_64"));
+        QVERIFY(pin);
+        auto archiver = makeSystemArchiver();
+        QVERIFY(archiver);
+        for (int i = 0; i < pin->archives.size(); ++i) {
+            const QString file = dir + QLatin1Char('/') + pin->archives.at(i).name;
+            QVERIFY2(QFileInfo(file).size() == pin->archives.at(i).size, qPrintable(file));
+            QStringList members, names;
+            for (const RuntimeFile &f : pin->files)
+                if (f.archive == i)
+                    members << f.archivePath;
+            QString error;
+            QVERIFY2(archiver->list(file, pin->archives.at(i).format, &names, &error, {}), qPrintable(error));
+            for (const QString &m : members)
+                QVERIFY2(names.contains(m), qPrintable(m));
+            const QString into = m_root.filePath(QStringLiteral("real%1").arg(i));
+            QVERIFY(QDir().mkpath(into));
+            QVERIFY2(archiver->extract(file, pin->archives.at(i).format, into, members, &error, {}), qPrintable(error));
+            for (const RuntimeFile &f : pin->files) {
+                if (f.archive != i)
+                    continue;
+                QFile out(into + QLatin1Char('/') + f.archivePath);
+                QVERIFY2(out.open(QIODevice::ReadOnly), qPrintable(f.archivePath));
+                QCOMPARE(out.size(), f.size);
+                QCryptographicHash h(QCryptographicHash::Sha256);
+                h.addData(&out);
+                QCOMPARE(QString::fromLatin1(h.result().toHex()), f.sha256);
+            }
+        }
+    }
+#endif
+
     // ---- the engine, against a fake worker
 
     void theEngineRunsClassifyAndTheLlmAndRestoresTheModeAtTheEnd()
@@ -662,6 +800,48 @@ private slots:
         QFile f(log);
         if (f.open(QIODevice::ReadOnly))
             QVERIFY(!QString::fromUtf8(f.readAll()).contains(QStringLiteral("window")));
+    }
+
+    void onLinuxThePowerModeIsNotAskedForAndTheResultSaysSo()
+    {
+        QTemporaryDir models;
+        LoadedModel cm, lm;
+        for (LoadedModel *m : {&cm, &lm}) {
+            const bool isLlm = m == &lm;
+            m->name = isLlm ? QStringLiteral("llm") : QStringLiteral("classify");
+            m->dir = models.filePath(m->name);
+            m->path = m->dir + QStringLiteral("/m.bin");
+            writeFile(m->path, "x");
+            m->files = {{QStringLiteral("m.bin"), 1, QString::fromLatin1(QCryptographicHash::hash("x", QCryptographicHash::Sha256).toHex())}};
+        }
+        EngineContext ctx;
+        ctx.models[QStringLiteral("classify")] = cm;
+        ctx.models[QStringLiteral("llm")] = lm;
+        FakeXrt xrt;
+        xrt.refuseSet = true;
+        QString log = m_root.filePath(QStringLiteral("commands.log"));
+        QualcommEngineConfig c;
+        c.amd = true;
+        c.workerPath = QStringLiteral(SB_FAKE_NPUWORKER);
+        c.workerArguments = {QStringLiteral("ok")};
+        c.runtimeDir = QStringLiteral("/runtime/ryzenai");
+        c.runtimeVersion = QStringLiteral("1.9.0");
+        c.root = m_root.path();
+        c.runtimeDigest = QStringLiteral("runtime-digest");
+        c.commandRunner = xrt.runner();
+        c.requestPowerMode = false;
+        c.xrtSmiPath = xrtPath();
+        c.powerMarkerPath = marker();
+        c.environment = QProcessEnvironment::systemEnvironment();
+        c.environment.insert(QStringLiteral("FAKE_NPU_LOG"), log);
+        c.stopGraceMs = 400;
+        auto engine = makeQualcommEngine(c);
+        engine->setContext(ctx);
+        QString error;
+        QVERIFY2(engine->init({}, &error), qPrintable(error));
+        QCOMPARE(engine->perfRequest(), QStringLiteral("amd:pmode-default"));   // not requested: xrt-smi needs root there and turbo moves the rates by about 1%
+        QVERIFY(xrt.calls.isEmpty());                                            // the tool isn't run at all
+        QVERIFY(!QFileInfo::exists(marker()));
     }
 
     void reportIsRead()

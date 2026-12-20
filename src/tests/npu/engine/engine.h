@@ -29,8 +29,8 @@ class SecurityHost;
 #if defined(Q_OS_WIN) && (defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))
 #  define SYNTHEON_NPU_QNN_AVAILABLE 1
 #endif
-// The Ryzen AI engine (Phase 4e) runs on Windows x64 (the worker's AMD path); Linux AMD is a later part of 4e.
-#if defined(Q_OS_WIN) && !(defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))
+// The Ryzen AI engine (Phase 4e) runs on Windows x64 and Linux x64 (the worker's AMD path).
+#if (defined(Q_OS_WIN) && !(defined(Q_PROCESSOR_ARM_64) || defined(_M_ARM64))) || (defined(Q_OS_LINUX) && (defined(Q_PROCESSOR_X86_64) || defined(__x86_64__)))
 #  define SYNTHEON_NPU_AMD_AVAILABLE 1
 #endif
 

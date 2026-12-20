@@ -38,7 +38,8 @@ class StorageController;
 //               step) | "windriver" (Windows: the NPU's driver isn't installed: from Windows Update or the PC maker, nothing to
 //               press) | "unsafe" (Windows: the runtime folder can be changed by non-administrators, so it isn't
 //               loaded from; the person deletes it as an administrator, then installs) | "driver" | "access"
-//               (Linux: what the OS needs first).
+//               (Linux: what the OS needs first) | "memlock" | "syslib" (Linux, AMD: the account may lock too little memory;
+//               a system library isn't there).
 // The part of the setup's last step that needs the models (Phase 4d §14.3): every model file is checked against its pin (the full SHA-256,
 // not only the size), then the engine, made by `makeTheEngine`, is started on the pack. A Qualcomm engine is first given what a test run
 // gives it (the chip, the driver, all three models) or it could never start. "" if all is well or there are no models yet, else why not.
@@ -83,10 +84,13 @@ class NpuSetupController : public QObject
     Q_PROPERTY(QString failureLink READ failureLink NOTIFY progressChanged)
     Q_PROPERTY(QString failureLinkText READ failureLinkText NOTIFY progressChanged)
     // --- Linux: what the OS needs first (§4.5) ---
-    Q_PROPERTY(QString hostDialog READ hostDialog NOTIFY hostDialogChanged)   // "" | "driver" | "access"
+    Q_PROPERTY(QString hostDialog READ hostDialog NOTIFY hostDialogChanged)   // "" | "driver" | "access" | "memlock" | "syslib"
     Q_PROPERTY(QStringList driverCommands READ driverCommands CONSTANT)
     Q_PROPERTY(QString driverUrl READ driverUrl CONSTANT)
     Q_PROPERTY(QString accessCommand READ accessCommand CONSTANT)
+    Q_PROPERTY(QString memlockCommand READ memlockCommand CONSTANT)
+    Q_PROPERTY(QString syslibCommand READ syslibCommand CONSTANT)
+    Q_PROPERTY(QString hostDetail READ hostDetail NOTIFY stateChanged)   // what the memlock / syslib dialogs name: how much, or which library
     // --- Settings ---
     Q_PROPERTY(QString runtimeName READ runtimeName NOTIFY stateChanged)
     Q_PROPERTY(QString runtimeStateText READ runtimeStateText NOTIFY stateChanged)
@@ -162,6 +166,9 @@ public:
     QStringList driverCommands() const;
     QString driverUrl() const;
     QString accessCommand() const;
+    QString memlockCommand() const;
+    QString syslibCommand() const;
+    QString hostDetail() const;
     QString runtimeName() const;
     QString runtimeStateText() const;
     QString runtimeInfo() const;

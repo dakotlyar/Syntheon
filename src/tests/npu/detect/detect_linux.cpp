@@ -10,6 +10,8 @@
 #include "tests/npu/detect/detect.h"
 
 #include <QDir>
+#include <gnu/libc-version.h>
+#include <sys/resource.h>
 #include <QFileInfo>
 #include <QJsonObject>
 
@@ -150,8 +152,62 @@ bool findOpenVino(const QString &root, QString *dir)
 
 } // namespace
 
-NaReason probeHost(NpuVendor vendor, const QString &root)
+qint64 realMemlockLimitBytes()
 {
+    rlimit lim{};
+    if (getrlimit(RLIMIT_MEMLOCK, &lim) != 0)
+        return -1;
+    return lim.rlim_cur == RLIM_INFINITY ? -1 : qint64(lim.rlim_cur);
+}
+
+QString realGlibcVersionText() { return QString::fromLatin1(gnu_get_libc_version()); }
+
+namespace {
+
+// libncurses.so.6, the one system library AMD's provider needs that a plain Ubuntu install may not have (Phase 4e Linux spike). Arch and
+// its relatives ship only the wide build, libncursesw.so.6, which the engine links under the plain name in a folder of Syntheon's own (so
+// either one is enough here).
+bool haveSystemLib(const QString &root, const QString &name)
+{
+    for (const QString &dir : {QStringLiteral("/usr/lib/x86_64-linux-gnu"), QStringLiteral("/usr/lib64"), QStringLiteral("/usr/lib"), QStringLiteral("/lib/x86_64-linux-gnu"),
+                               QStringLiteral("/lib64"), QStringLiteral("/lib")})
+        if (QFileInfo::exists(at(root, dir + QLatin1Char('/') + name)))
+            return true;
+    return false;
+}
+
+// AMD on Linux (Phase 4e): the device file this account may open, the glibc the runtime was built against, ncurses, and the locked-memory limit.
+NaReason probeAmdHost(const QString &root, QString *detail)
+{
+    const QFileInfo dev(at(root, QStringLiteral("/dev/accel/accel0")));
+    if (dev.exists() && !(dev.isReadable() && dev.isWritable()))
+        return NaReason::NoDeviceAccess;
+    const QString glibc = glibcVersionText();
+    if (!glibc.isEmpty() && !versionAtLeast(glibc, QStringLiteral("2.39"))) {
+        if (detail)
+            *detail = QStringLiteral("glibc 2.39 or newer (this PC has %1)").arg(glibc);
+        return NaReason::SystemLibraryMissing;
+    }
+    if (!haveSystemLib(root, QStringLiteral("libncurses.so.6")) && !haveSystemLib(root, QStringLiteral("libncursesw.so.6"))) {
+        if (detail)
+            *detail = QStringLiteral("libncurses.so.6");
+        return NaReason::SystemLibraryMissing;
+    }
+    const qint64 lim = memlockLimitBytes();
+    if (lim >= 0 && lim < kAmdMemlockNeededBytes) {
+        if (detail)
+            *detail = memlockText(lim);
+        return NaReason::MemlockTooLow;
+    }
+    return NaReason::None;
+}
+
+} // namespace
+
+NaReason probeHost(NpuVendor vendor, const QString &root, QString *detail)
+{
+    if (vendor == NpuVendor::Amd)
+        return probeAmdHost(root, detail);
     if (vendor != NpuVendor::Intel)
         return NaReason::None;
     // Intel's user-space driver: Level Zero's loader and the NPU's own driver library (the kernel module
@@ -195,17 +251,8 @@ NpuDetect probeRuntime(const SystemSnapshot &, NpuVendor vendor, const QJsonObje
         return out;
     }
     case NpuVendor::Amd:
-        // The AMD runtime is XRT (the amdxdna kernel driver already bound the
-        // device, N2). Check the file the engine actually dlopens
-        // (<runtimePath>/lib/libxrt_coreutil.so), not just the /opt/xilinx/xrt
-        // dir, so an empty/leftover XRT dir doesn't report "Ready". Missing → N/A
-        // with the AMD link (surfaced in probe()).
-        if (exists(root, QStringLiteral("/opt/xilinx/xrt/lib/libxrt_coreutil.so"))) {
-            out.runtimePath = at(root, QStringLiteral("/opt/xilinx/xrt"));
-            out.reason = NaReason::None;
-        } else {
-            out.reason = NaReason::RuntimeMissing;
-        }
+        // Only Syntheon's own pinned copy (found before this is reached): not /opt/xilinx, not a Ryzen AI install somewhere else.
+        out.reason = NaReason::RuntimeMissing;
         return out;
     case NpuVendor::Qualcomm:
         out.reason = NaReason::UnsupportedVendor;   // N4: no desktop QNN runtime on Linux

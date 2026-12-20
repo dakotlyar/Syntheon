@@ -34,6 +34,8 @@ enum class NaReason {
     NoDeviceAccess,    // Linux: the NPU's device file can't be opened by this account (the render group; §4.5)
     UnsupportedChip,   // AMD: an NPU generation Syntheon has no tested path for (Phoenix, Hawk Point); Phase 4e
     DriverTooOld,      // AMD: the NPU driver is older than the one the runtime was tested with (Phase 4e §2)
+    MemlockTooLow,     // Linux AMD: the account may lock less memory than the NPU needs (the one root command raises it; Phase 4e Linux)
+    SystemLibraryMissing, // Linux AMD: a system library or glibc version the runtime needs isn't there (named in the detail)
 };
 QString reasonKey(NaReason);
 // The user string, with %1/%2/%3 substituted from `args` (vendor name, platform,
@@ -90,7 +92,29 @@ bool findOpenVinoWindows(const QString &root, SecurityHost *security, QString *d
 
 // What the OS needs before a runtime can matter (Phase 4d §4.5, Linux only; None elsewhere): Intel's user-space
 // driver (Level Zero and the NPU's driver library) and access to /dev/accel. `root` is the test seam.
-NaReason probeHost(NpuVendor vendor, const QString &root);
+// `detail` (if given) gets the words a reason needs for its %3: what is missing, or how much memory the account may lock.
+NaReason probeHost(NpuVendor vendor, const QString &root, QString *detail = nullptr);
+
+// Linux AMD (Phase 4e): the NPU maps 64 MB buffers into locked memory and the LLM needs 768 MB (it hangs without a message below that),
+// so the account's RLIMIT_MEMLOCK must be at least this; the guided step asks for 1 GiB. `kAmdMemlockWantedKb` is that value as
+// limits.d writes it.
+inline constexpr qint64 kAmdMemlockNeededBytes = qint64(768) << 20;
+inline constexpr qint64 kAmdMemlockWantedKb = 1048576;
+// The soft limit of this process in bytes (-1 = unlimited); non-Linux: -1.
+qint64 memlockLimitBytes();
+// "8 MB", "1 GB"
+QString memlockText(qint64 bytes);
+// The root command that lets this account lock 1 GiB, for the guided step: a file in /etc/security/limits.d for the account's name.
+QString memlockCommand(const QString &userName);
+// glibc's version ("2.39") and a comparison; Linux AMD's libraries need 2.39 or newer. Non-Linux: "".
+QString glibcVersionText();
+bool versionAtLeast(const QString &have, const QString &need);
+// The real readings, one per OS file (Windows: -1 and ""): detect.cpp's memlockLimitBytes() and glibcVersionText() call them unless a test
+// replaced them.
+qint64 realMemlockLimitBytes();
+QString realGlibcVersionText();
+// Tests: replace what the Linux host probe reads (memlock bytes, -2 = the real one; glibc text, null = the real one).
+void setHostProbeForTest(qint64 memlockBytes, const QString &glibc);
 
 NpuDetect probeRuntime(const SystemSnapshot &snapshot, NpuVendor vendor, const QJsonObject &npu, const QString &root);
 

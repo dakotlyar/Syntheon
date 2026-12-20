@@ -147,7 +147,7 @@ std::unique_ptr<INpuEngine> makeEngine(EngineVendor vendor, const QString &runti
             return fail(QStringLiteral("no Ryzen AI runtime path resolved for the AMD NPU"));
         return makeAmdEngineForRuntime(runtimePath, error);
 #else
-        return fail(QStringLiteral("The AMD NPU test runs only on Windows (x64)"));
+        return fail(QStringLiteral("The AMD NPU test runs only on Windows and Linux (x64)"));
 #endif
     case EngineVendor::Qualcomm:
 #if defined(SYNTHEON_NPU_QNN_AVAILABLE)

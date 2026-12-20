@@ -9,6 +9,7 @@
 #include "tests/npu/worker/protocol.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -268,6 +269,10 @@ private:
             return true;
         }
 
+        if (!m_c.requestPowerMode) {
+            m_perfRequest = QStringLiteral("amd:pmode-default");
+            return true;
+        }
         // Best speed: asked for after the NPU opened and before the first measured window, put back by shutdown() on every way out.
         // Without it the test is N/A, never a slower run.
         const CommandRunner runner = m_c.commandRunner ? m_c.commandRunner : realCommandRunner();
@@ -596,6 +601,38 @@ QString qualcommWorkerExitText(int exitCode, bool crashed)
     }
 }
 
+QString amdNcursesCompatFolder(const QString &root)
+{
+#if defined(Q_OS_LINUX)
+    // AMD's provider is linked to libncurses.so.6. A distribution that ships only the wide build (libncursesw.so.6, the same ABI) gets a
+    // link under the plain name in a folder of Syntheon's own, on the worker's library path. Not in the pinned runtime's folder: that
+    // holds exactly the pinned files. Nothing is made when the system has the plain library, or has neither.
+    const auto have = [&](const char *name) {
+        for (const char *dir : {"/usr/lib/x86_64-linux-gnu/", "/usr/lib64/", "/usr/lib/", "/lib/x86_64-linux-gnu/", "/lib64/", "/lib/"})
+            if (QFileInfo::exists(root + QLatin1String(dir) + QLatin1String(name)))
+                return root + QLatin1String(dir) + QLatin1String(name);
+        return QString();
+    };
+    if (!have("libncurses.so.6").isEmpty())
+        return {};
+    const QString wide = have("libncursesw.so.6");
+    if (wide.isEmpty())
+        return {};
+    const QString folder = runtimesRoot(root) + QStringLiteral("/.compat/amd");
+    const QString link = folder + QStringLiteral("/libncurses.so.6");
+    if (QFileInfo(link).symLinkTarget() != QFileInfo(wide).canonicalFilePath()) {
+        QDir().mkpath(folder);
+        QFile::remove(link);
+        if (!QFile::link(QFileInfo(wide).canonicalFilePath(), link))
+            return {};
+    }
+    return folder;
+#else
+    Q_UNUSED(root);
+    return {};
+#endif
+}
+
 // ---- the real worker, for makeEngine(Amd) (Phase 4e) and makeEngine(Qualcomm)
 
 std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, QString *error);
@@ -619,6 +656,16 @@ std::unique_ptr<INpuEngine> makeAmdEngineForRuntime(const QString &runtimePath, 
     c.commandRunner = realCommandRunner();
     c.xrtSmiPath = amdXrtSmiPath();
     c.powerMarkerPath = amdPowerMarkerPath();
+#if !defined(Q_OS_WIN)
+    // Linux: the worker's libraries are found through LD_LIBRARY_PATH, which the loader reads when the process starts: the engine's
+    // folder and XRT's (both inside the pinned folder), and the folder with the libncurses link when this PC needs one.
+    c.requestPowerMode = false;
+    const QString xrt = QDir::cleanPath(runtimePath + QStringLiteral("/../xrt/lib"));
+    QString libPath = QDir::cleanPath(runtimePath) + QLatin1Char(':') + xrt;
+    if (const QString compat = amdNcursesCompatFolder(); !compat.isEmpty())
+        libPath += QLatin1Char(':') + compat;
+    c.environment.insert(QStringLiteral("LD_LIBRARY_PATH"), libPath);
+#endif
     return makeQualcommEngine(c);
 }
 

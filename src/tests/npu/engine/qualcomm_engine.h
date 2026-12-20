@@ -41,6 +41,9 @@ struct QualcommEngineConfig {
     CommandRunner commandRunner;        // runs xrt-smi (tests fake it)
     QString xrtSmiPath;                 // absolute; empty = the power mode can't be set, which makes the test N/A
     QString powerMarkerPath;            // amdPowerMarkerPath()
+    // Linux: xrt-smi's power mode needs root, and turbo moves the rates by about 1% there, so it isn't asked for (npu.perf_request says
+    // "amd:pmode-default"). Windows asks (the default mode is well under the chip's best there).
+    bool requestPowerMode = true;
     // A Windows token check can't be run in a test; the fake worker doesn't make it either.
     int initTimeoutMs = 120000;
     int windowSlackMs = 240000;  // on top of a window's own length: first load, compile (60 s worst case), known answer
@@ -49,6 +52,9 @@ struct QualcommEngineConfig {
 
 std::unique_ptr<INpuEngine> makeQualcommEngine(const QualcommEngineConfig &config);
 
+// Linux AMD: "" when the system has libncurses.so.6 (or neither it nor the wide build, which detection reports), else the folder of Syntheon's
+// own holding a link by that name to libncursesw.so.6. `root` (tests) prefixes the system folders and the runtimes folder.
+QString amdNcursesCompatFolder(const QString &root = {});
 // Where the worker is, next to the app ("" if it isn't).
 QString qualcommWorkerPath();
 // The worker's environment: what Windows needs to start a process and nothing else, and PATH is System32 only, so no

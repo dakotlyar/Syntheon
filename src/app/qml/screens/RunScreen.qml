@@ -57,7 +57,7 @@ ScreenFrame {
         onPrimaryClicked: {
             if (NpuSetup.phase === "running")
                 NpuSetup.showProgress()
-            else if (NpuSetup.runtimeState === "driver" || NpuSetup.runtimeState === "access")
+            else if (NpuSetup.runtimeState === "driver" || NpuSetup.runtimeState === "access" || NpuSetup.runtimeState === "memlock" || NpuSetup.runtimeState === "syslib")
                 NpuSetup.showHostHelp()
             else
                 NpuSetup.begin()

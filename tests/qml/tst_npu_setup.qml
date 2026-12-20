@@ -529,6 +529,33 @@ TestCase {
         compare(NpuSetup.hostDialog, "")
     }
 
+    function test_linuxAmdMemlockDialog() {
+        Fixtures.setupScenario("memlock")
+        compare(NpuSetup.noticeTitle, "Your account can't lock enough memory for the NPU yet")
+        verify(NpuSetup.noticeText.indexOf("8 MB") >= 0)
+        NpuSetup.showHostHelp()
+        const dialog = createTemporaryObject(hostDialog, test)
+        tryVerify(function() { return dialog.opened }, 5000)
+        compare(dialog.title, "Your account can't lock enough memory yet")
+        verify(findChild(dialog.contentItem, "memlockSteps").visible)
+        verify(!findChild(dialog.contentItem, "accessSteps").visible)
+        verify(findChild(findChild(dialog.contentItem, "memlockCommand"), "commandText").text.indexOf("/etc/security/limits.d/90-syntheon-npu.conf") > 0)
+        keyClick(Qt.Key_Escape)
+        compare(NpuSetup.hostDialog, "")
+    }
+
+    function test_linuxAmdSystemLibraryDialog() {
+        Fixtures.setupScenario("syslib")
+        compare(NpuSetup.noticeTitle, "The NPU test needs a system library")
+        NpuSetup.showHostHelp()
+        const dialog = createTemporaryObject(hostDialog, test)
+        tryVerify(function() { return dialog.opened }, 5000)
+        verify(findChild(dialog.contentItem, "syslibSteps").visible)
+        compare(findChild(findChild(dialog.contentItem, "syslibCommand"), "commandText").text, "sudo apt install libncurses6")
+        keyClick(Qt.Key_Escape)
+        compare(NpuSetup.hostDialog, "")
+    }
+
     function test_linuxNoDeviceAccessDialog() {
         Fixtures.setupScenario("access")
         compare(NpuSetup.noticeTitle, "Your account can't use the NPU yet")
