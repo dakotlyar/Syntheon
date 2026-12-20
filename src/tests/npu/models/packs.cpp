@@ -22,10 +22,11 @@ const PackPin kPins[] = {
     {NpuVendor::Qualcomm, QStringLiteral("qualcomm-1"),
      QStringLiteral("13971567515454612eee678ae1444ffad8313382f6682037fb720efd2023e721"),
      QStringLiteral(":/syntheon/npu-packs/qualcomm-1.json")},
-    // AMD's pack amd-1 (Phase 4e): built by tools/npu-pack/amd, its manifest embedded here. Not published yet: the pin is all zeros,
-    // which loadPack() refuses, so nothing is fetched or run until the release exists and this line is set to its manifest's SHA-256
-    // (ec9f55453a9e25ebb334c46231108b00085291db63dad513135aceebb231054a for the folder built on 2026-12-19) in a commit of its own.
-    {NpuVendor::Amd, QStringLiteral("amd-1"), kPlaceholderPin, QStringLiteral(":/syntheon/npu-packs/amd-1.json")},
+    // AMD's pack amd-1 (Phase 4e), published as the immutable release amd-1 in syntheon-packs, built by tools/npu-pack/amd. The pin is the
+    // SHA-256 of its manifest (the embedded copy is byte-identical to the published one).
+    {NpuVendor::Amd, QStringLiteral("amd-1"),
+     QStringLiteral("ec9f55453a9e25ebb334c46231108b00085291db63dad513135aceebb231054a"),
+     QStringLiteral(":/syntheon/npu-packs/amd-1.json")},
 };
 
 const auto kDefaultBase = QStringLiteral("https://github.com/dakotlyar/syntheon-packs/releases/download");

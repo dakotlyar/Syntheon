@@ -119,17 +119,22 @@ private slots:
         QVERIFY(!packFor(NpuVendor::Null));
     }
 
-    // AMD's pack (amd-1, Phase 4e) is named but not released: its pin is a placeholder, so nothing is fetched or run from it.
-    void amdPackIsNamedButFailsClosedUntilItsPinIsSet()
+    // AMD's pack (amd-1, Phase 4e): published, pinned by its manifest's SHA-256; the embedded manifest hashes to it.
+    void amdPinIsTheReleasedManifestAndLoads()
     {
         const PackPin *pin = packFor(NpuVendor::Amd);
         QVERIFY(pin);
         QCOMPARE(pin->tag, QStringLiteral("amd-1"));
-        QVERIFY(isPlaceholderPin(*pin));
+        QVERIFY(!isPlaceholderPin(*pin));
+        QCOMPARE(pin->manifestSha256, QStringLiteral("ec9f55453a9e25ebb334c46231108b00085291db63dad513135aceebb231054a"));
         QString error;
-        QVERIFY(!loadPack(*pin, &error));
-        QVERIFY2(error.contains(QLatin1String("isn't released yet")), qPrintable(error));
+        QVERIFY2(loadPack(*pin, &error), qPrintable(error));
         QVERIFY(currentPackTags().contains(QStringLiteral("amd-1")));
+        // A pin that doesn't match the embedded bytes still fails closed.
+        PackPin wrong = *pin;
+        wrong.manifestSha256 = QString(63, QLatin1Char('0')) + QLatin1Char('1');
+        QVERIFY(!loadPack(wrong, &error));
+        QVERIFY2(error.contains(QLatin1String("doesn't match its pin")), qPrintable(error));
     }
 
     // The embedded amd-1 manifest (built by tools/npu-pack/amd): two models, no detect, every path passing the strict rule, and each
