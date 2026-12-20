@@ -59,6 +59,8 @@ struct LoadedModel {
     // The model's files as the manifest pins them (size and SHA-256), first file first. Filled for every vendor; only the
     // Qualcomm engine uses it, to copy them into the administrator-only folder and to name its compile cache.
     QVector<PinnedFile> files;
+    // Zero-byte files the model's folder must have (names relative to it); the staged copy creates them (Phase 4e).
+    QStringList emptyFiles;
 };
 
 // One inference's outcome, for the correctness sentinel (§2).

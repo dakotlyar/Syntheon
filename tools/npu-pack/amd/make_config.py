@@ -6,8 +6,9 @@ ResNet-50 and AMD's Llama 3.2 1B NPU build. Run once, by a person, when the pack
 by SHA-256 and fetch_inputs.py / make_pack.py refuse anything else. Files Hugging Face stores with Git LFS carry their SHA-256 in the API;
 the small ordinary files are downloaded once here to hash them.
 
-Zero-byte files can't be in a pack (the manifest refuses a size of 0, and GitHub releases refuse an empty asset): they are listed in
-"omitted_empty" instead. The Llama model folder has seven (*.super). Whether the model loads without them is for the AMD laptop to say."""
+Zero-byte files can't be in a pack (the manifest refuses a size of 0, and GitHub releases refuse an empty asset): they are named in the
+model's "empty_files" instead, and the app creates them empty in its copy of the model. The Llama model folder has six (*.super); its
+runtime crashes in init without them (the AMD laptop's first run)."""
 import hashlib, json, sys, urllib.request
 
 RESNET = ("amd/resnet50", "9571294ec44368fc28d6967f32e95a15abd742c4")
@@ -66,7 +67,6 @@ cfg = {
     "tag": "amd-1",
     "release_readme": "RELEASE-README.md",
     "revisions": {"classify": f"{RESNET[0]}@{RESNET[1]}", "llm": f"{LLAMA[0]}@{LLAMA[1]}"},
-    "omitted_empty": empty,
     "inputs": inputs,
     "models": [
         {"id": "resnet50-int8", "workload": "classify", "precision": "INT8", "version": "1",
@@ -74,7 +74,7 @@ cfg = {
                     "source_sha256": inputs[1]["sha256"]},
                    {"name": "check.json", "source": "checks/classify/check.json"},
                    {"name": "check-input.bin", "source": "checks/classify/check-input.bin"}]},
-        {"id": "llama-3.2-1b-npu", "workload": "llm", "precision": "INT4 AWQ", "version": "1",
+        {"id": "llama-3.2-1b-npu", "workload": "llm", "precision": "INT4 AWQ", "version": "1", "empty_files": empty,
          "files": [{"name": n, "source": llm_in + n,
                     "source_sha256": next(i["sha256"] for i in inputs if i["file"] == llm_in + n)} for n in llm_files]
                   + [{"name": "check.json", "source": "checks/llm/check.json"}]},

@@ -24,7 +24,7 @@ const PackPin kPins[] = {
      QStringLiteral(":/syntheon/npu-packs/qualcomm-1.json")},
     // AMD's pack amd-1 (Phase 4e): built by tools/npu-pack/amd, its manifest embedded here. Not published yet: the pin is all zeros,
     // which loadPack() refuses, so nothing is fetched or run until the release exists and this line is set to its manifest's SHA-256
-    // (6c32dabf3013a6932f823bfd24fa77abadcd072ab70b10a97a26fa6ef308da8f for the folder built on 2026-12-19) in a commit of its own.
+    // (ec9f55453a9e25ebb334c46231108b00085291db63dad513135aceebb231054a for the folder built on 2026-12-19) in a commit of its own.
     {NpuVendor::Amd, QStringLiteral("amd-1"), kPlaceholderPin, QStringLiteral(":/syntheon/npu-packs/amd-1.json")},
 };
 

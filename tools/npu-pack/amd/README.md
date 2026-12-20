@@ -19,10 +19,10 @@ Paths are `amd/<workload>/<model id>/1/<file>` and the first file of a model is 
 LLM's `genai_config.json`, since ORT GenAI opens the folder). `pack_version` is `a1`, the release tag `amd-1`. The release folder uses the
 flat names (`/` turned into `__`) and carries a `README.md` with the notices ("Built with Llama", the licences).
 
-**Files left out.** The Llama folder has six zero-byte `*.super` files. A manifest can't list an empty file and a GitHub release can't
-carry one, so they are in `config.json` under `omitted_empty` and not in the pack. **Not yet proven:** that ORT GenAI loads the model
-without them. The spikes copied all 41 files. The AMD laptop's gate answers it (a missing file would show as the LLM not opening, which is
-N/A for the test, never a wrong score); if they are needed, the pack's fetcher has to learn to create an empty file.
+**Zero-byte files.** The Llama folder has six `*.super` files with nothing in them. A manifest can't list an empty file and a GitHub release can't
+carry one, so they are named in the model's `empty_files` (in `config.json` and in the manifest) and the app creates them empty in its copy
+of the model. They are needed: ORT GenAI crashes in init without them (the AMD laptop's first run). The worker checks they are there before
+it opens the folder.
 
 ## The known-answer files
 
@@ -48,7 +48,7 @@ python3 ../verify.py --release-dir OUT                # the folder against its m
 python3 -I verify_cpu.py OUT                          # the CPU-side answers: the prompt ids from the pack's own tokenizer.json, the class
 ```
 
-Built on 2026-12-19: 38 files, 2,098,894,149 bytes, manifest SHA-256 `6c32dabf3013a6932f823bfd24fa77abadcd072ab70b10a97a26fa6ef308da8f`.
+Built on 2026-12-20: 38 files, 2,098,894,149 bytes, manifest SHA-256 `ec9f55453a9e25ebb334c46231108b00085291db63dad513135aceebb231054a`.
 
 ## From the folder to the pin
 

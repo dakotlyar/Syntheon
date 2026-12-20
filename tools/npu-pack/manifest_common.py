@@ -155,4 +155,12 @@ def validate_manifest(manifest):
                 errors.append(f"{fwhere}: bad size for {path!r}")
             if not is_hex64(fo.get("sha256")):
                 errors.append(f"{fwhere}: {path!r} has a sha256 that isn't 64 hex chars")
+        # optional: the model's zero-byte files, by name (manifest.cpp: the strict rule, one folder level, no repeats)
+        empties = mo.get("empty_files", [])
+        if not isinstance(empties, list):
+            errors.append(f"{where} ({mid}): empty_files isn't a list")
+            continue
+        for name in empties:
+            if not isinstance(name, str) or is_strict_pack_path(name) or name.count("/") > 1 or empties.count(name) > 1:
+                errors.append(f"{where} ({mid}): bad empty file name {name!r}")
     return errors

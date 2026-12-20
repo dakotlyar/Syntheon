@@ -704,6 +704,7 @@ LoadedModel loadedModelFor(const PackFetcher &fetcher, const ManifestModel &mode
         const QString rel = f.path.startsWith(prefix) ? f.path.mid(prefix.size()) : f.path.section(QLatin1Char('/'), -1);
         lm.files.append({rel, f.size, f.sha256});
     }
+    lm.emptyFiles = model.emptyFiles;
     return lm;
 }
 

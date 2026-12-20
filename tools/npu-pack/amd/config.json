@@ -8,14 +8,6 @@
     "classify": "amd/resnet50@9571294ec44368fc28d6967f32e95a15abd742c4",
     "llm": "amd/Llama-3.2-1B-Instruct_rai_1.9.0_npu@1f72cf75bdd3c0d8f5c975fd440e9123cefcaab3"
   },
-  "omitted_empty": [
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.super",
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.super",
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.super",
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.super",
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.super",
-    "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.super"
-  ],
   "inputs": [
     {
       "file": "inputs/golden-retriever.jpg",
@@ -225,6 +217,14 @@
       "workload": "llm",
       "precision": "INT4 AWQ",
       "version": "1",
+      "empty_files": [
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_1024_.super",
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_2048_.super",
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_256_.super",
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_3072_.super",
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_4096_.super",
+        "dd_metastate_Llm_Token_aie2_token_modellayers.0input_layernormMLADFRMSNORM_attention_mask_padded_512_.super"
+      ],
       "files": [
         {
           "name": "genai_config.json",

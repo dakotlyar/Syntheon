@@ -228,7 +228,11 @@ private:
         init["vendor"] = w::Value::ofString("amd");
         init["runtime_dir"] = w::Value::ofString(nativePath(m_c.runtimeDir));
         if (llm != m_context.models.end())
+        {
             init["llm_model"] = w::Value::ofString(nativePath(m_staged.value(QStringLiteral("llm")).dir));
+            // The model's zero-byte files, which the worker checks are in the copy before it opens the folder.
+            init["llm_required"] = w::Value::ofString(toStd(llm->second.emptyFiles.join(QLatin1Char('|'))));
+        }
         if (!send(init, error))
             return false;
         w::Object reply;

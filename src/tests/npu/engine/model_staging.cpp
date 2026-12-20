@@ -137,6 +137,11 @@ QString stagingDir(const QString &vendor, const LoadedModel &model, const QStrin
         addField(h, "size", QString::number(f.size));
         addField(h, "sha256", f.sha256);
     }
+    // The zero-byte files are part of what the copy is (a pack that adds one is a different copy).
+    QStringList empties = model.emptyFiles;
+    std::sort(empties.begin(), empties.end());
+    for (const QString &name : std::as_const(empties))
+        addField(h, "empty", name);
     return stagingRoot(vendor, root) + QLatin1Char('/') + model.name + QLatin1Char('-') + QString::fromLatin1(h.result().toHex().left(16));
 }
 
@@ -171,6 +176,9 @@ StagedModel stageModel(SecurityHost *host, const QString &root, const QString &v
         // A bare name, or one folder down ("cache/txn_bins.zip"): each part passes the strict path rule.
         if (f.size <= 0 || f.sha256.size() != 64 || !isStrictPackPath(f.name) || f.name.count(QLatin1Char('/')) > 1)
             return fail(QStringLiteral("the model's file list isn't valid"));
+    for (const QString &name : model.emptyFiles)
+        if (!isStrictPackPath(name) || name.count(QLatin1Char('/')) > 1 || model.files.end() != std::find_if(model.files.begin(), model.files.end(), [&](const PinnedFile &f) { return f.name == name; }))
+            return fail(QStringLiteral("the model's list of empty files isn't valid"));
     const QString base = syntheonBase(root);
     const QString top = machineNpuCacheRoot(root);
     const QString models = machineNpuCacheRoot(root) + QStringLiteral("/models");
@@ -213,6 +221,28 @@ StagedModel stageModel(SecurityHost *host, const QString &root, const QString &v
         }
         if (!why.isEmpty())
             return fail(why);
+    }
+    // The zero-byte files the model needs, made empty here: an existing one that isn't empty (or is a link) is replaced.
+    for (const QString &name : model.emptyFiles) {
+        wanted << name;
+        const QString dest = dir + QLatin1Char('/') + name;
+        if (name.contains(QLatin1Char('/'))) {
+            const QString sub = QFileInfo(dest).absolutePath();
+            if (fs::isLinkOrReparsePoint(sub))
+                fs::removeLinkItself(sub);
+            if (!QDir().mkpath(sub))
+                return fail(QStringLiteral("Couldn't make Syntheon's NPU model folder."));
+        }
+        const QFileInfo fi(dest);
+        if (fi.exists() && !fs::isLinkOrReparsePoint(dest) && fi.isFile() && fi.size() == 0)
+            continue;
+        if (fs::isLinkOrReparsePoint(dest))
+            fs::removeLinkItself(dest);
+        else
+            QFile::remove(dest);
+        QFile f(dest);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            return fail(QStringLiteral("a copy of %1 can't be made").arg(name));
     }
     // Anything else in the folder (an earlier pack's file, a half-made copy, a folder nobody listed) goes, links as links. The model is
     // opened as a folder by some engines, so a stray file in it is something they could read. A folder the model does list is walked once.

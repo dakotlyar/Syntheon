@@ -142,6 +142,16 @@ std::optional<Manifest> parse(const QByteArray &json, QString *error)
 
             model.files.append(file);
         }
+        // Optional: the model's zero-byte files, by name. Each is a plain relative path (the strict rule, one folder level) and none is
+        // also a listed file.
+        for (const QJsonValue &ev : mo.value(QStringLiteral("empty_files")).toArray()) {
+            const QString name = ev.toString();
+            if (!isStrictPackPath(name) || name.count(QLatin1Char('/')) > 1)
+                return fail(QStringLiteral("model %1 has an unsafe empty file name '%2'").arg(model.id, name));
+            if (model.emptyFiles.contains(name))
+                return fail(QStringLiteral("model %1 lists the empty file %2 twice").arg(model.id, name));
+            model.emptyFiles.append(name);
+        }
         m.models.append(model);
     }
 

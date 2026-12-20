@@ -47,7 +47,10 @@ for mo in cfg["models"]:
             shutil.copyfile(src, dest)
         files.append({"path": rel, "size": size, "sha256": digest})
         rows.append((rel, size, digest))
-    models.append({"id": mo["id"], "vendor": vendor, "workload": mo["workload"], "precision": mo["precision"], "files": files})
+    entry = {"id": mo["id"], "vendor": vendor, "workload": mo["workload"], "precision": mo["precision"], "files": files}
+    if mo.get("empty_files"):
+        entry["empty_files"] = mo["empty_files"]   # zero-byte files the model needs: names only, the app creates them (Phase 4e)
+    models.append(entry)
 if failed:
     sys.exit(f"{failed} path(s) fail the strict rule")
 manifest = {"schema": 1, "pack_version": cfg["pack_version"], "models": models}

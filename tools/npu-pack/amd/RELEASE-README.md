@@ -17,8 +17,8 @@ Each model also has a pair of small files Syntheon uses to check that the NPU gi
 `check.json` and, for the classifier, `check-input.bin` (a preprocessed tensor of a CC0 photograph of a golden retriever; the photograph
 itself isn't in the pack). For the LLM, `check.json` lists the first token ids the NPU gave for a fixed prompt.
 
-The files are exactly what AMD published, with one exception: files that are empty in AMD's repository are left out, because a release
-can't carry an empty file.
+The files are exactly what AMD published, with one exception: files that are empty in AMD's repository (six `.super` files) aren't in the
+release, because a release can't carry an empty file. The manifest names them and Syntheon creates them, empty, in its copy of the model.
 
 Every file's size and SHA-256 is in `manifest.json`; Syntheon has the SHA-256 of `manifest.json` built in (`manifest.sha256`) and refuses
 anything that doesn't match it.

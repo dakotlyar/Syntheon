@@ -223,14 +223,15 @@ struct OrtEngine::Impl {
             return false;
         }
         const std::string cacheDir = win::narrow(model.cachePath);
-        const std::string config = win::narrow(vaipConfig);
         OrtSessionOptions *so = nullptr;
         if (!newOptions(&so, f))
             return false;
-        const char *keys[5] = {"config_file", "cache_dir", "cache_key", "enable_cache_file_io_in_mem", "target"};
-        const char *values[5] = {config.c_str(), cacheDir.c_str(), model.cacheKey.c_str(), "0", "X2"};
+        // config_file isn't set here: the provider takes vaip_config.json from RYZEN_AI_INSTALLATION_PATH (the worker points it at the
+        // pinned folder), and setting it as well made ONNX Runtime warn that it was set twice.
+        const char *keys[4] = {"cache_dir", "cache_key", "enable_cache_file_io_in_mem", "target"};
+        const char *values[4] = {cacheDir.c_str(), model.cacheKey.c_str(), "0", "X2"};
         bool ok = true;
-        if (OrtStatus *s = api->SessionOptionsAppendExecutionProvider(so, "VitisAI", keys, values, 5)) {
+        if (OrtStatus *s = api->SessionOptionsAppendExecutionProvider(so, "VitisAI", keys, values, 4)) {
             f->message = "the AMD NPU provider didn't start: " + statusText(api, s);
             ok = false;
         } else if (OrtStatus *s2 = api->CreateSession(env, model.modelPath.c_str(), so, &session)) {

@@ -344,10 +344,15 @@ private slots:
     {
         QString err;
 #if defined(SYNTHEON_NPU_AMD_AVAILABLE)
-        // Windows x64: the worker isn't next to this test, so the engine can't be made, and says which one is missing.
+        // Windows x64: the engine is made when the worker is next to this test (CI builds it there), and then it can't start without a
+        // runtime; when the worker isn't there it says which one is missing. Either way nothing is loaded from the path.
         auto engine = makeEngine(EngineVendor::Amd, QStringLiteral("C:/nonexistent/ryzenai"), &err);
-        QVERIFY(!engine);
-        QVERIFY2(err.contains(QLatin1String("AMD NPU worker")), qPrintable(err));
+        if (engine) {
+            QCOMPARE(engine->backendName(), QStringLiteral("amd-npu"));
+            QVERIFY(!engine->init({}, &err));
+        } else {
+            QVERIFY2(err.contains(QLatin1String("AMD NPU worker")), qPrintable(err));
+        }
 #else
         QVERIFY(!makeEngine(EngineVendor::Amd, QStringLiteral("/nonexistent/ryzenai"), &err));
         QVERIFY2(err.contains(QLatin1String("only on Windows")), qPrintable(err));

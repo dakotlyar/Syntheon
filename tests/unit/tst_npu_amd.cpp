@@ -462,6 +462,10 @@ private slots:
             for (const PinnedFile &f : lm.files)
                 names << f.name;
             QCOMPARE(names.contains(QStringLiteral("cache/txn_bins.zip")), m.workload == QLatin1String("llm"));
+            // The Llama's six zero-byte files are named, not listed.
+            QCOMPARE(lm.emptyFiles.size(), m.workload == QLatin1String("llm") ? 6 : 0);
+            for (const QString &e : lm.emptyFiles)
+                QVERIFY2(e.endsWith(QLatin1String(".super")) && !names.contains(e), qPrintable(e));
         }
     }
 
@@ -499,6 +503,28 @@ private slots:
         QVERIFY(QFileInfo::exists(st.model.dir + QStringLiteral("/cache/txn_bins.zip")));
         QVERIFY(QFileInfo::exists(st.model.dir + QStringLiteral("/model.bin")));
 
+        // The zero-byte files a model needs are made empty in the copy, and survive a second staging and its clean-up.
+        LoadedModel withEmpty = m;
+        withEmpty.emptyFiles = {QStringLiteral("a.super"), QStringLiteral("cache/b.super")};
+        const StagedModel e1 = stageAmdModel(nullptr, m_root.path(), withEmpty);
+        QVERIFY2(e1.ok, qPrintable(e1.error));
+        QVERIFY(e1.model.dir != st.model.dir);   // a model with other empty files is another copy
+        for (const QString &n : withEmpty.emptyFiles) {
+            const QFileInfo fi(e1.model.dir + QLatin1Char('/') + n);
+            QVERIFY2(fi.isFile() && fi.size() == 0, qPrintable(n));
+        }
+        QVERIFY(writeFile(e1.model.dir + QStringLiteral("/a.super"), "something put there"));   // not empty any more: made empty again
+        const StagedModel e2 = stageAmdModel(nullptr, m_root.path(), withEmpty);
+        QVERIFY2(e2.ok, qPrintable(e2.error));
+        QCOMPARE(QFileInfo(e2.model.dir + QStringLiteral("/a.super")).size(), qint64(0));
+        QVERIFY(QFileInfo(e2.model.dir + QStringLiteral("/cache/b.super")).isFile());
+        // An empty file named like a listed one, or one with a bad name, is refused.
+        LoadedModel bad = m;
+        bad.emptyFiles = {QStringLiteral("model.bin")};
+        QVERIFY(!stageAmdModel(nullptr, m_root.path(), bad).ok);
+        bad.emptyFiles = {QStringLiteral("../x.super")};
+        QVERIFY(!stageAmdModel(nullptr, m_root.path(), bad).ok);
+
         // Two folders down, or a name that breaks the strict rule, is refused.
         LoadedModel deep = m;
         deep.files[1].name = QStringLiteral("a/b/c.zip");
@@ -506,6 +532,20 @@ private slots:
         deep = m;
         deep.files[1].name = QStringLiteral("cache/../x.zip");
         QVERIFY(!stageAmdModel(nullptr, m_root.path(), deep).ok);
+    }
+
+    void theManifestMayNameEmptyFilesButOnlyPlainOnes()
+    {
+        const auto manifest = [](const QString &empties) {
+            return QByteArray("{\"schema\":1,\"pack_version\":\"a1\",\"models\":[{\"id\":\"m\",\"vendor\":\"amd\",\"workload\":\"llm\",\"precision\":\"INT4\",\"empty_files\":")
+                + empties.toUtf8() + ",\"files\":[{\"path\":\"amd/llm/m/1/x.json\",\"size\":3,\"sha256\":\"" + QByteArray(64, 'a') + "\"}]}]}";
+        };
+        QString error;
+        std::optional<Pack> ok = packFromBytes(QStringLiteral("t"), manifest(QStringLiteral("[\"a.super\",\"cache/b.super\"]")), &error);
+        QVERIFY2(ok, qPrintable(error));
+        QCOMPARE(ok->manifest.models.first().emptyFiles, (QStringList{QStringLiteral("a.super"), QStringLiteral("cache/b.super")}));
+        for (const char *bad : {"[\"../a\"]", "[\"a/b/c\"]", "[\"/abs\"]", "[\"a\",\"a\"]", "[\"a__b\"]", "[\"\"]"})
+            QVERIFY2(!packFromBytes(QStringLiteral("t"), manifest(QString::fromLatin1(bad)), &error), bad);
     }
 
     // ---- the engine, against a fake worker
@@ -575,8 +615,9 @@ private slots:
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QString seen = QString::fromUtf8(f.readAll());
         // The worker only ever gets the copies in the administrator-only tree, and the LLM as a folder.
-        QVERIFY2(seen.contains(amdStageRoot(m_root.path())), qPrintable(seen));
-        QVERIFY2(!seen.contains(models.path()), qPrintable(seen));
+        // (the worker writes the paths as Windows shows them, so the folders are compared that way)
+        QVERIFY2(seen.contains(QDir::toNativeSeparators(amdStageRoot(m_root.path()))), qPrintable(seen));
+        QVERIFY2(!seen.contains(QDir::toNativeSeparators(models.path())), qPrintable(seen));
     }
 
     void whenTheModeCantBeSetTheEngineIsNaAndTheWorkerNeverRunsAWindow()

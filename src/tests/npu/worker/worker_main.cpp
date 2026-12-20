@@ -211,6 +211,25 @@ private:
         // The LLM is opened once now and closed again (about two seconds): if the NPU can't be opened for it, the test is N/A
         // before any window runs. With no model named, the caller only wants the image model (the setup's check).
         if (!llmModel.empty()) {
+            // The model's zero-byte files must be in its folder: the runtime crashes (0xC0000409) opening the folder without them,
+            // so a copy that lacks one is an error here, not a crash. Each is a plain relative name.
+            const std::wstring llmDir = win::widen(llmModel);
+            const std::string required = getString(cmd, "llm_required");
+            std::size_t from = 0;
+            while (from <= required.size() && !required.empty()) {
+                std::size_t bar = required.find('|', from);
+                if (bar == std::string::npos)
+                    bar = required.size();
+                const std::string name = required.substr(from, bar - from);
+                from = bar + 1;
+                const std::wstring rel = win::widen(name);
+                if (name.empty() || name.find("..") != std::string::npos || name.find('\\') != std::string::npos || name[0] == '/' || name.find(':') != std::string::npos
+                    || !win::isAbsolute(llmDir) || !win::exists(llmDir + L"\\" + rel)) {
+                    emitError("The AMD LLM model's copy is missing a file it needs (" + name + ")", false);
+                    *exitCode = kExitInit;
+                    return false;
+                }
+            }
             if (!m_oga.load(dir, &f) || !m_oga.create(llmModel, &f)) {
                 emitError(f.message, f.notAvailable);
                 *exitCode = kExitInit;
@@ -419,7 +438,11 @@ int main(int argc, char **)
         if (!worker.handle(cmd, &code))
             break;
     }
+    std::fflush(stdout);
     std::fflush(stderr);
-    // Skip static destructors that would run vendor code (an unloaded plugin, a driver thread): the process ends here.
+    // Skip static destructors AND the libraries' detach code, which would run vendor code (an unloaded plugin, a driver thread): the
+    // process ends here. ExitProcess (what _Exit calls) still runs every loaded DLL's detach, and ORT GenAI's crashes the process with
+    // 0xC0000409 after the LLM has been used, turning a finished run's exit code into a failure. TerminateProcess runs none of it.
+    TerminateProcess(GetCurrentProcess(), UINT(code));
     std::_Exit(code);
 }

@@ -392,10 +392,16 @@ private slots:
         ctx.setNpuCacheRoot(cache.path());
         const TestResult r = t.run(ctx, {});
         QCOMPARE(r.status, Status::NotAvailable);
+#if defined(Q_OS_WIN)
+        // AMD's engine is built on Windows (Phase 4e): this PC has none of Syntheon's own runtime installed, which is what it says.
+        QVERIFY2(r.statusReason.contains(QLatin1StringView("runtime isn't installed")), qPrintable(r.statusReason));
+        QVERIFY(!sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Amd));
+#else
         QVERIFY2(r.statusReason.contains(QLatin1StringView("aren't supported yet")), qPrintable(r.statusReason));
-        QVERIFY(QDir(cache.path()).isEmpty());
-        // Only AMD is still waiting for its engine: Qualcomm's is Phase 4d's, Intel's is 4c's.
+        // AMD on Linux is still waiting for its engine: Qualcomm's is Phase 4d's, Intel's is 4c's.
         QVERIFY(sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Amd));
+#endif
+        QVERIFY(QDir(cache.path()).isEmpty());
         QVERIFY(!sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Qualcomm));
         QVERIFY(!sb::npu::engineNotYetSupported(sb::npu::NpuVendor::Intel));
     }

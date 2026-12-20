@@ -8,6 +8,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <optional>
@@ -26,6 +27,10 @@ struct ManifestModel {
     QString workload;   // "classify" | "detect" | "llm"
     QString precision;  // "INT8" | "INT4" (text)
     QVector<ManifestFile> files;
+    // Files the model needs that are zero bytes long: a manifest can't list an empty file and a release can't carry one, so only their
+    // names are here ("sub/name" relative to the model's folder, one folder level at most). The engine's copy of the model creates
+    // them empty (Phase 4e: AMD's LLM folder has six, and its runtime crashes without them).
+    QStringList emptyFiles;
 };
 
 struct Manifest {
