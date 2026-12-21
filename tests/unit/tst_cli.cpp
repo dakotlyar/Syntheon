@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/cli/cli_args.h"
+#include "app/cli/cli_npu.h"
 #include "app/cli/cli_runner.h"
 #include "app/models/options_model.h"
 #include "core/fs_util.h"
@@ -215,6 +216,106 @@ private slots:
         const OptionSchema narrow = effectiveOptionSchema(test, ctx, partly);
         OptionValues pick{{QString(kSubTestsOptionKey), QStringList{QStringLiteral("b")}}};
         QVERIFY(!validateOptions(narrow, pick).ok());
+    }
+
+    // `-f`: what the command line does about a missing NPU runtime, against a fake installer (never a real one).
+    void fetchNpuAsksForTheLicenceAndNeverInstallsWithoutIt()
+    {
+        QTemporaryDir cache;
+        for (const auto vendor : {npu::NpuVendor::Amd, npu::NpuVendor::Qualcomm}) {
+            int installs = 0;
+            npu::RuntimePin pin;
+            pin.vendor = vendor;
+            pin.arch = QStringLiteral("x86_64");
+            cli::NpuFetchRequest rq;
+            rq.backend.detect = [vendor] {
+                npu::NpuDetect d;
+                d.vendor = vendor;
+                d.reason = npu::NaReason::RuntimeMissing;
+                return d;
+            };
+            rq.backend.pinFor = [&pin](npu::NpuVendor) { return &pin; };
+            rq.backend.vcMissing = [](const QString &) { return false; };
+            rq.backend.install = [&installs](const npu::RuntimePin &, bool, const npu::CancelFn &,
+                                             const std::function<void(const npu::InstallProgress &)> &) {
+                ++installs;
+                npu::InstallResult r;
+                r.ok = true;
+                r.filesInstalled = true;
+                return r;
+            };
+            rq.backend.models = [](const npu::Pack &, const QString &, const QString &, const QString &, const npu::CancelFn &,
+                                   const std::function<void(const npu::FetchProgress &)> &) {
+                npu::FetchResult r;
+                r.ok = true;
+                return r;
+            };
+            rq.backend.check = [](npu::NpuVendor, const npu::CancelFn &) { return QString(); };
+            rq.cacheRoot = cache.path();
+            // The other vendor's switch doesn't count.
+            (vendor == npu::NpuVendor::Amd ? rq.acceptQualcomm : rq.acceptAmd) = true;
+            const cli::NpuFetchOutcome refused = cli::fetchNpu(rq);
+            QVERIFY2(refused.note.contains(vendor == npu::NpuVendor::Amd ? QStringLiteral("-A") : QStringLiteral("-Q")), qPrintable(refused.note));
+            QCOMPARE(installs, 0);
+            QVERIFY(!refused.ran);
+            // Its own switch: installed, checked, nothing to say.
+            (vendor == npu::NpuVendor::Amd ? rq.acceptAmd : rq.acceptQualcomm) = true;
+            const cli::NpuFetchOutcome done = cli::fetchNpu(rq);
+            QCOMPARE(installs, 1);
+            QVERIFY2(done.note.isEmpty(), qPrintable(done.note));
+            QVERIFY(done.ran);
+        }
+    }
+
+    void fetchNpuReportsAFailedInstallAndNeverTheLinuxRootCommandItself()
+    {
+        QTemporaryDir cache;
+        npu::RuntimePin pin;
+        pin.vendor = npu::NpuVendor::Intel;
+        pin.arch = QStringLiteral("x86_64");
+        int installs = 0;
+        cli::NpuFetchRequest rq;
+        rq.backend.pinFor = [&pin](npu::NpuVendor) { return &pin; };
+        rq.backend.vcMissing = [](const QString &) { return false; };
+        rq.backend.install = [&installs](const npu::RuntimePin &, bool, const npu::CancelFn &, const std::function<void(const npu::InstallProgress &)> &) {
+            ++installs;
+            npu::InstallResult r;
+            r.kind = npu::InstallError::Download;
+            r.message = QStringLiteral("Couldn't download https://user:secret@example.org/x?token=abc");
+            return r;
+        };
+        rq.cacheRoot = cache.path();
+        rq.backend.detect = [] {
+            npu::NpuDetect d;
+            d.vendor = npu::NpuVendor::Intel;
+            d.reason = npu::NaReason::RuntimeMissing;
+            return d;
+        };
+        const cli::NpuFetchOutcome failed = cli::fetchNpu(rq);
+        QCOMPARE(installs, 1);
+        QVERIFY(failed.note.contains(QStringLiteral("Couldn't download")));
+        QVERIFY2(!failed.note.contains(QStringLiteral("secret")) && !failed.note.contains(QStringLiteral("token")), qPrintable(failed.note));
+
+        // Linux AMD's memlock limit: the text carries the one root command, and nothing is installed or run.
+        installs = 0;
+        rq.backend.detect = [] {
+            npu::NpuDetect d;
+            d.vendor = npu::NpuVendor::Amd;
+            d.reason = npu::NaReason::MemlockTooLow;
+            return d;
+        };
+        const cli::NpuFetchOutcome lock = cli::fetchNpu(rq);
+        QVERIFY(lock.note.contains(npu::memlockCommand(QStringLiteral("$USER"))));
+        QCOMPARE(installs, 0);
+        // A driver or device-access problem is the person's to fix: nothing to add, nothing run.
+        rq.backend.detect = [] {
+            npu::NpuDetect d;
+            d.vendor = npu::NpuVendor::Intel;
+            d.reason = npu::NaReason::DriverMissing;
+            return d;
+        };
+        QVERIFY(cli::fetchNpu(rq).note.isEmpty());
+        QCOMPARE(installs, 0);
     }
 
     void outputFileIsNeverWrittenThroughALink()

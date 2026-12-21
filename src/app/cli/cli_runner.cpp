@@ -3,6 +3,8 @@
 
 #include "app/app_runtime.h"
 #include "app/busy_sources.h"
+#include "app/cli/cli_npu.h"
+#include "app/npu_setup_core.h"
 #include "app/run_meta.h"
 #include "core/busy_monitor.h"
 #include "core/itest.h"
@@ -609,8 +611,39 @@ int Runner::run()
             continue;
         }
         probe(s);
-        if (s.availability.state == Availability::State::Unavailable)
-            s.droppedReason = s.availability.reason.isEmpty() ? QStringLiteral("not available on this PC") : s.availability.reason;
+        QString npuNote;
+        if (id == QLatin1StringView("npu")) {
+            // -f: install the missing pinned runtime and download the missing pinned model pack, then look again.
+            // Without it, what's missing is only said, with the switch that would fetch it.
+            const npu::NpuDetect det = npu::detect(m_snapshot);
+            if (m_a.npuFetch && !stopRequested()) {
+                cli::NpuFetchRequest rq;
+                rq.backend = realNpuSetupBackend();
+                rq.backend.detect = [this] { return npu::detect(m_snapshot); };
+                rq.snapshot = m_snapshot;
+                rq.packSource = m_store->npuPackSource();
+                rq.cacheRoot = m_storage->dataDir();
+                rq.acceptAmd = m_a.acceptAmd;
+                rq.acceptQualcomm = m_a.acceptQualcomm;
+                rq.cancelled = [this] { return stopRequested(); };
+                rq.say = [](const QString &line) { say(line); };
+                const cli::NpuFetchOutcome fetched = cli::fetchNpu(rq);
+                npuNote = fetched.note;
+                if (fetched.ran)
+                    probe(s);
+            } else if (!m_a.npuFetch && s.availability.state == Availability::State::Unavailable) {
+                npuNote = s.availability.reason;
+                const QString hint = cli::npuFetchHint(det);
+                if (!hint.isEmpty())
+                    npuNote += QLatin1Char(' ') + hint;
+            }
+        }
+        if (m_a.npuFetch && !npuNote.isEmpty())
+            s.droppedReason = npuNote;  // the fetch was refused or failed: that is the reason, even if the test could start
+        else if (s.availability.state == Availability::State::Unavailable)
+            s.droppedReason = !npuNote.isEmpty()                    ? npuNote
+                              : s.availability.reason.isEmpty() ? QStringLiteral("not available on this PC")
+                                                                : s.availability.reason;
         s.values = s.schema.defaults();
         // -s: the sub-tests this test is limited to. One that this PC can't run is recorded as not available
         // (and makes the exit code 3), never silently dropped; none left means the test isn't run.
@@ -837,6 +870,10 @@ int Runner::run()
                 all.append(*d);
         }
         for (TestResult &t : all) {
+            // The model pack isn't there and -f wasn't given: say which switch fetches it.
+            if (!m_a.npuFetch && t.testId == QLatin1StringView("npu") && t.status == Status::NotAvailable
+                && t.statusReason.contains(QLatin1StringView("model pack isn't downloaded")))
+                t.statusReason += QStringLiteral(". Add -f (--npu-fetch) to download it.");
             const auto slot = std::find_if(picked.begin(), picked.end(), [&](const Slot &x) { return x.id == t.testId; });
             if (slot == picked.end() || slot->unavailableSubs.isEmpty())
                 continue;

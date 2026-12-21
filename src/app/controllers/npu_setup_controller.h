@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "app/npu_setup_core.h"
 #include "core/result.h"
 #include "tests/npu/detect/detect.h"
 #include "tests/npu/engine/engine.h"
@@ -40,14 +41,6 @@ class StorageController;
 //               loaded from; the person deletes it as an administrator, then installs) | "driver" | "access"
 //               (Linux: what the OS needs first) | "memlock" | "syslib" (Linux, AMD: the account may lock too little memory;
 //               a system library isn't there).
-// The part of the setup's last step that needs the models (Phase 4d §14.3): every model file is checked against its pin (the full SHA-256,
-// not only the size), then the engine, made by `makeTheEngine`, is started on the pack. A Qualcomm engine is first given what a test run
-// gives it (the chip, the driver, all three models) or it could never start. "" if all is well or there are no models yet, else why not.
-QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, const SystemSnapshot &snapshot, const std::function<bool()> &cancelled,
-                           const npu::Pack &pack, const QString &cacheRoot,
-                           const std::function<std::unique_ptr<npu::INpuEngine>(QString *)> &makeTheEngine, const QString &machineRoot = {},
-                           bool forceStaging = false);
-
 class NpuSetupController : public QObject
 {
     Q_OBJECT
@@ -110,23 +103,7 @@ class NpuSetupController : public QObject
 
 public:
     // The system side, behind small functions so the tests run a fake installer and never a real one.
-    struct Backend {
-        // The whole install of the runtime (files, then the Visual C++ step), or only the Visual C++ step.
-        std::function<npu::InstallResult(const npu::RuntimePin &, bool vcOnly, const npu::CancelFn &,
-                                         const std::function<void(const npu::InstallProgress &)> &)> install;
-        // Does the Visual C++ runtime need installing for this CPU ("x86_64" | "arm64")?
-        std::function<bool(const QString &arch)> vcMissing;
-        // The models: the pack's files into the data folder.
-        std::function<npu::FetchResult(const npu::Pack &, const QString &source, const QString &cacheRoot, const QString &vendor,
-                                       const npu::CancelFn &, const std::function<void(const npu::FetchProgress &)> &)> models;
-        // "" when the NPU answered, else the reason (for the log and the dialog's details).
-        std::function<QString(npu::NpuVendor, const npu::CancelFn &)> check;
-        // The pin for a vendor on this PC.
-        std::function<const npu::RuntimePin *(npu::NpuVendor)> pinFor;
-        // detect() on this PC.
-        std::function<npu::NpuDetect()> detect;
-        QString root;   // the runtimes' parent (tests); "" = the real data location
-    };
+    using Backend = NpuSetupBackend;
 
     NpuSetupController(SettingsStore &settings, Storage &storage, StorageController &storageController, RunController &run,
                        std::function<SystemSnapshot()> snapshot, QObject *parent = nullptr);
