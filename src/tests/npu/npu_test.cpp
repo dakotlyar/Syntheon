@@ -162,7 +162,8 @@ const sb::npu::ManifestModel *findModel(const QVector<sb::npu::ManifestModel> &m
 class NpuRun
 {
 public:
-    explicit NpuRun(RunContext &ctx) : m_ctx(ctx), m_budgetTotal(kRunSteps) {}
+    // `selection`: the workload ids to run (`-s npu.<id>`); empty = the whole test, the window's run.
+    explicit NpuRun(RunContext &ctx, QStringList selection = {}) : m_ctx(ctx), m_selection(std::move(selection)), m_budgetTotal(kRunSteps) {}
 
     TestResult run();
 
@@ -197,6 +198,7 @@ private:
     void finish(sb::npu::NpuDetect det, TestResult &r);
 
     RunContext &m_ctx;
+    QStringList m_selection;
 
     double m_done = 0;
     double m_budgetTotal = 1;
@@ -464,6 +466,8 @@ TestResult NpuRun::run()
     // §7 step 4: the three workloads, in canonical order.
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString id = sb::npu::workloadId(w);
+        if (!subTestSelected(m_selection, id))
+            continue;  // not picked: reported as NotRun below
         if (isAmdDetectSkipped(det.vendor, w)) {
             m_status[id] = Status::NotAvailable;
             m_reason[id] = kAmdNoDetect;
@@ -493,6 +497,12 @@ TestResult NpuRun::run()
             metric(sb::npu::key(w, hf), id, sb::npu::label(w, hf), wr.median, sb::npu::unit(w, hf),
                    Direction::HigherIsBetter, true);
             m_ctx.live({sb::npu::key(w, hf), sb::npu::label(w, hf), wr.median, sb::npu::unit(w, hf), {}, {}});
+            {
+                QVector<double> windows;
+                for (int i = 0; i < 3; ++i)
+                    windows.append(wr.windows[i]);
+                m_ctx.rawWindows(sb::npu::key(w, hf), sb::npu::unit(w, hf), windows);
+            }
             const auto wf = windowFields(w);
             for (int i = 0; i < 3; ++i)
                 metric(sb::npu::key(w, wf[i]), id, sb::npu::label(w, wf[i]), wr.windows[i], sb::npu::unit(w, wf[i]),
@@ -518,8 +528,14 @@ TestResult NpuRun::run()
     m_llmRateBasis = engine->llmRateBasis();
     m_perfRequest = engine->perfRequest();
     finish(det, r);
+    int picked = 0;
     for (sb::npu::Workload w : sb::npu::kWorkloads) {
         const QString id = sb::npu::workloadId(w);
+        if (!subTestSelected(m_selection, id)) {
+            r.subResults.append({id, Status::NotRun, QStringLiteral("not selected"), {}});
+            continue;
+        }
+        ++picked;
         const auto it = m_status.find(id);
         if (it == m_status.end())
             continue;   // never started (Stop landed before it)
@@ -532,20 +548,28 @@ TestResult NpuRun::run()
         int ok = 0;
         QString firstProblem;
         for (const SubResult &s : std::as_const(r.subResults)) {
+            if (s.status == Status::NotRun)
+                continue;  // not picked
             if (s.status == Status::Ok)
                 ++ok;
             else if (firstProblem.isEmpty())
                 firstProblem = s.reason;
         }
-        if (ok == 3) {
+        if (ok == picked) {
             r.status = Status::Ok;
-        } else if (det.vendor == sb::npu::NpuVendor::Amd && sb::npu::formula_v2::isAmdTwoOfThree(r.subResults)) {
+        } else if (m_selection.isEmpty() && det.vendor == sb::npu::NpuVendor::Amd && sb::npu::formula_v2::isAmdTwoOfThree(r.subResults)) {
             // Classify and the LLM ran and detect is simply not there for AMD: the NPU counts like any other test, on 2 of 3.
             r.status = Status::Ok;
             r.metrics.append({sb::npu::kScoreBasis, {}, QStringLiteral("NPU score basis"), sb::npu::kScoreBasisTwoOfThree, {}, Direction::Neutral, false});
         } else if (ok > 0) {
             r.status = Status::Partial;
             r.statusReason = QStringLiteral("No NPU score: not every workload ran");
+        } else if (!m_selection.isEmpty() && std::all_of(r.subResults.cbegin(), r.subResults.cend(), [](const SubResult &x) {
+                       return x.status == Status::NotRun || x.status == Status::NotAvailable;
+                   })) {
+            // Only workloads that aren't there (AMD has no detect) were asked for: that's "not available", not a failure.
+            r.status = Status::NotAvailable;
+            r.statusReason = firstProblem;
         } else {
             r.status = Status::Error;
             r.statusReason = firstProblem;
@@ -572,9 +596,9 @@ NpuTest::NpuTest()
     m_info.testVersion = 2;
     m_info.formulaVersion = 2;
     // D15: every run runs all three workloads; none is selectable.
-    m_info.subTests = {{QStringLiteral("classify"), QStringLiteral("Classify"), false, true},
-                       {QStringLiteral("detect"), QStringLiteral("Detect"), false, true},
-                       {QStringLiteral("llm"), QStringLiteral("LLM"), false, true}};
+    m_info.subTests = {{QStringLiteral("classify"), QStringLiteral("Classify"), false, true, true},
+                       {QStringLiteral("detect"), QStringLiteral("Detect"), false, true, true},
+                       {QStringLiteral("llm"), QStringLiteral("LLM"), false, true, true}};
 }
 
 Availability NpuTest::probe(const ProbeContext &ctx) const
@@ -724,9 +748,9 @@ std::chrono::seconds NpuTest::timeLimit(const OptionValues &o) const
     return std::chrono::seconds(2 * estimate(o).count() + 60);
 }
 
-TestResult NpuTest::run(RunContext &ctx, const OptionValues &)
+TestResult NpuTest::run(RunContext &ctx, const OptionValues &options)
 {
-    NpuRun run(ctx);
+    NpuRun run(ctx, selectedSubTests(options));
     return run.run();
 }
 

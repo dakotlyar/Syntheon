@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/cli/cli_args.h"
 #include "app/cli/cli_runner.h"
+#include "app/models/options_model.h"
 #include "core/fs_util.h"
+#include "core/itest.h"
+#include "core/result_rules.h"
 #include "core/safe_output.h"
 #include "dir_link.h"
 #include "storage/settings_store.h"
@@ -19,6 +22,48 @@
 using namespace sb;
 
 namespace {
+
+// A test with two sub-tests that can run alone; its score has a total and two sub-scores.
+class TwoPartTest : public ITest
+{
+public:
+    TwoPartTest()
+    {
+        m_info.id = QStringLiteral("two");
+        m_info.name = QStringLiteral("Two");
+        m_info.subTests = {{QStringLiteral("a"), QStringLiteral("A"), false, true, true}, {QStringLiteral("b"), QStringLiteral("B"), false, true, true}};
+    }
+    const TestInfo &info() const override { return m_info; }
+    Availability probe(const ProbeContext &) const override { return {}; }
+    OptionSchema options(const ProbeContext &, const Availability &) const override { return {}; }
+    std::chrono::seconds estimate(const OptionValues &) const override { return std::chrono::seconds(1); }
+    std::chrono::seconds timeLimit(const OptionValues &) const override { return std::chrono::seconds(0); }
+    TestResult run(RunContext &, const OptionValues &) override { return {}; }
+    ScoreBreakdown score(const TestResult &) const override
+    {
+        ScoreBreakdown b;
+        b.total = 1000.0;
+        b.subScores = {{QStringLiteral("a"), 900.0}, {QStringLiteral("b"), 1100.0}};
+        return b;
+    }
+
+private:
+    TestInfo m_info;
+};
+
+class NoProbe : public ProbeContext
+{
+public:
+    const SystemSnapshot &system() const override { return m_s; }
+    PrivilegedOps &privileged() const override
+    {
+        static UnavailablePrivilegedOps ops;
+        return ops;
+    }
+
+private:
+    SystemSnapshot m_s;
+};
 
 cli::ParseResult parse(const QString &line)
 {
@@ -132,6 +177,44 @@ private slots:
         timedOut.ran = true;
         timedOut.tests = {TestResult::withStatus(Status::TimedOut)};
         QCOMPARE(cli::exitCodeFor(timedOut), int(cli::kError));
+    }
+
+    void aSubTestSelectionIsAHiddenOptionAndWithholdsTheTotal()
+    {
+        TwoPartTest test;
+        const NoProbe ctx;
+        const OptionSchema schema = effectiveOptionSchema(test, ctx, Availability::available());
+        const OptionDef *sel = schema.find(QString(kSubTestsOptionKey));
+        QVERIFY(sel && sel->hidden);
+        QCOMPARE(sel->items.size(), 2);
+        // The window's values never carry it, and its option model never draws it.
+        QVERIFY(!schema.defaults().contains(QString(kSubTestsOptionKey)));
+        OptionValues values;
+        OptionsModel model(schema, &values);
+        model.setSchema(schema);
+        QCOMPARE(model.rowCount(), 0);
+
+        TestResult full;
+        full.status = Status::Ok;
+        full.options = {};
+        applyResultRules(test, full, nullptr);
+        QCOMPARE(full.score.value_or(-1), 1000.0);  // the whole test keeps its total
+
+        TestResult some;
+        some.status = Status::Ok;
+        some.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("a")});
+        some.subResults = {{QStringLiteral("a"), Status::Ok, {}, {}}, {QStringLiteral("b"), Status::NotRun, QStringLiteral("not selected"), {}}};
+        applyResultRules(test, some, nullptr);
+        QVERIFY(!some.score.has_value());                                // no total
+        QCOMPARE(some.subResults[0].score.value_or(-1), 900.0);         // the sub-score is kept
+
+        // An unavailable sub-test can't be picked.
+        Availability partly;
+        partly.state = Availability::State::Partial;
+        partly.subTestUnavailable.insert(QStringLiteral("b"), QStringLiteral("no worker"));
+        const OptionSchema narrow = effectiveOptionSchema(test, ctx, partly);
+        OptionValues pick{{QString(kSubTestsOptionKey), QStringList{QStringLiteral("b")}}};
+        QVERIFY(!validateOptions(narrow, pick).ok());
     }
 
     void outputFileIsNeverWrittenThroughALink()
@@ -260,6 +343,34 @@ private slots:
         QCOMPARE(r.code, int(cli::kNotAvailable));  // nothing was available to run: exit 3, no prompt, no hang
         QVERIFY(!QFileInfo::exists(marker));
         QVERIFY2(r.err.contains(QStringLiteral("not available")), qPrintable(r.err));
+    }
+
+    void exeRunsOneSubTestAloneWithItsScoreAndNoTotal()
+    {
+        QTemporaryDir dir;
+        const QString data = dir.filePath(QStringLiteral("data")), ini = dir.filePath(QStringLiteral("s.ini"));
+        const QStringList smoke{QStringLiteral("SYNTHEON_SMOKE=1")};
+        // A sub-test that doesn't exist is a bad argument, before anything starts.
+        QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("cpu.nope")}, data, ini).code, int(cli::kBadArguments));
+        // On its own: exit 0, the sub-score, no total, the others "not selected", and no `subtests` key leaks into history options of a full run.
+        const QString out = dir.filePath(QStringLiteral("o.json"));
+        const Result r = runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("cpu.int"), QStringLiteral("-n"), QStringLiteral("-q"),
+                                 QStringLiteral("-j"), QStringLiteral("-o"), out}, data, ini, smoke);
+        QVERIFY2(r.code == 0, qPrintable(QString::number(r.code) + r.err));
+        QJsonParseError pe;
+        const QJsonDocument doc = QJsonDocument::fromJson(slurp(out), &pe);
+        QCOMPARE(pe.error, QJsonParseError::NoError);
+        const QJsonObject cpu = doc.object().value(QStringLiteral("tests")).toArray().at(0).toObject();
+        QCOMPARE(cpu.value(QStringLiteral("id")).toString(), QStringLiteral("cpu"));
+        QVERIFY(cpu.value(QStringLiteral("score")).isNull());
+        QCOMPARE(cpu.value(QStringLiteral("scoreComplete")).toBool(), false);
+        const QJsonObject subs = cpu.value(QStringLiteral("subtests")).toObject();
+        QVERIFY(subs.value(QStringLiteral("int")).toObject().value(QStringLiteral("score")).toDouble() > 0);
+        QCOMPARE(subs.value(QStringLiteral("fp")).toObject().value(QStringLiteral("status")).toString(), QStringLiteral("not_run"));
+        QCOMPARE(cpu.value(QStringLiteral("selection")).toArray().size(), 1);
+        // Named, but not there on this PC: not available, exit 3.
+        QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("npu.detect"), QStringLiteral("-q")}, data, ini, smoke).code,
+                 int(cli::kNotAvailable));
     }
 
     void exeWritesJsonToStdoutOrFileAndRefusesALinkedOutput()

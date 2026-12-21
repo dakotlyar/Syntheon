@@ -49,6 +49,9 @@ struct OptionDef {
     QVector<OptionItem> items;
     SelectPresentation presentation = SelectPresentation::Dropdown;
     int minSelected = 0;  // MultiSelect only
+    // Not drawn by the option tab, and not in a GUI run's saved values unless the command line sets it
+    // (the sub-test selection).
+    bool hidden = false;
 
     // Number
     double minimum = 0.0;

@@ -27,7 +27,7 @@ OptionValues OptionSchema::defaults() const
 {
     OptionValues v;
     for (const OptionDef &o : options) {
-        if (o.kind != OptionKind::Info && o.defaultValue.isValid())
+        if (o.kind != OptionKind::Info && !o.hidden && o.defaultValue.isValid())
             v.insert(o.key, o.defaultValue);
     }
     return v;

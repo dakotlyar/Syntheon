@@ -50,8 +50,29 @@ OptionSchema effectiveOptionSchema(const ITest &test, const ProbeContext &ctx, c
         }
         subTests.items.append(item);
     }
-    if (subTests.items.isEmpty())
+    if (subTests.items.isEmpty()) {
+        // Sub-tests that can run alone, picked from the command line: a hidden option the window never draws.
+        OptionDef alone;
+        alone.key = kSubTestsOptionKey;
+        alone.label = QStringLiteral("Sub-tests");
+        alone.kind = OptionKind::MultiSelect;
+        alone.hidden = true;
+        alone.minSelected = 0;  // none = every sub-test
+        for (const SubTestInfo &s : test.info().subTests) {
+            if (!s.runAlone)
+                continue;
+            OptionItem item{s.id, s.name};
+            const auto reason = availability.subTestUnavailable.constFind(s.id);
+            if (reason != availability.subTestUnavailable.cend()) {
+                item.enabled = false;
+                item.disabledReason = *reason;
+            }
+            alone.items.append(item);
+        }
+        if (!alone.items.isEmpty())
+            schema.options.append(alone);
         return schema;
+    }
 
     subTests.defaultValue = defaults;
     schema.options.prepend(subTests);

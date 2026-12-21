@@ -28,6 +28,9 @@
 #include <QDir>
 #include <QHash>
 #include <QJsonObject>
+#include <QMap>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QLoggingCategory>
@@ -232,6 +235,7 @@ private:
         OptionSchema schema;
         OptionValues values;
         QString droppedReason;  // set: not run, "not available"
+        QMap<QString, QString> unavailableSubs;  // named with -s but not runnable here: sub-test -> why
     };
 
     int usage(const QString &message);
@@ -259,6 +263,8 @@ private:
     WindowsInProcessOps m_winOps;
 #endif
     bool m_isTty = false;
+    QMutex m_rawMutex;
+    QMap<QString, QVector<RawMetric>> m_raw;  // --raw, from the worker thread
 };
 
 PrivilegedOps &Runner::ops()
@@ -449,6 +455,10 @@ int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, co
     in.requestedTests = requested;
     in.requestedSubtests = m_a.subtests;
     in.includeRaw = m_a.raw;
+    {
+        QMutexLocker lock(&m_rawMutex);
+        in.raw = m_raw;
+    }
     in.exitCode = exitCode;
     const QByteArray bytes = resultToJsonBytes(in);
     if (m_a.output.isEmpty()) {
@@ -476,8 +486,22 @@ int exitCodeFor(const Outcome &o)
         switch (t.status) {
         case Status::Ok:
         case Status::Partial:
-            if (!t.score)
-                error = true;  // a test that ran and has no score is a fault, never a 0
+            if (selectedSubTests(t.options).isEmpty()) {
+                if (!t.score)
+                    error = true;  // a test that ran and has no score is a fault, never a 0
+            } else {
+                // Only some sub-tests were asked for: no total, but every one that ran has its sub-score.
+                bool any = false;
+                for (const SubResult &sub : t.subResults) {
+                    if (sub.status == Status::NotRun || sub.status == Status::NotAvailable)
+                        continue;
+                    any = true;
+                    if (sub.status != Status::Ok || !sub.score)
+                        error = true;
+                }
+                if (!any)
+                    error = true;
+            }
             break;
         case Status::NotAvailable:
             notAvailable = true;
@@ -497,7 +521,7 @@ int exitCodeFor(const Outcome &o)
         return kInterrupted;
     if (error)
         return kError;
-    if (notAvailable)
+    if (notAvailable || !o.namedUnavailable.isEmpty())
         return kNotAvailable;
     return kOk;
 }
@@ -523,8 +547,23 @@ int Runner::run()
         if (!m_registry.find(id))
             return usage(QStringLiteral("There's no test called \"%1\". Tests: %2.").arg(id, m_registry.ids().join(QStringLiteral(", "))));
     }
-    if (!m_a.subtests.isEmpty())
-        return usage(QStringLiteral("Picking sub-tests (-s) isn't available in this build yet."));
+    for (const QString &st : m_a.subtests) {
+        const QString test = st.section(u'.', 0, 0), sub = st.section(u'.', 1);
+        const ITest *t = m_registry.find(test);
+        bool known = false;
+        if (t)
+            for (const SubTestInfo &i : t->info().subTests)
+                known = known || (i.id == sub && i.runAlone);
+        if (!known) {
+            QStringList have;
+            if (t)
+                for (const SubTestInfo &i : t->info().subTests)
+                    if (i.runAlone)
+                        have << i.id;
+            return usage(have.isEmpty() ? QStringLiteral("%1 has no sub-tests that can run alone.").arg(test)
+                                        : QStringLiteral("%1 has no sub-test \"%2\" (it has: %3).").arg(test, sub, have.join(QStringLiteral(", "))));
+        }
+    }
     for (const auto &p : m_a.sets) {
         const QString test = p.first.section(u'.', 0, 0);
         if (!requested.contains(test))
@@ -573,6 +612,35 @@ int Runner::run()
         if (s.availability.state == Availability::State::Unavailable)
             s.droppedReason = s.availability.reason.isEmpty() ? QStringLiteral("not available on this PC") : s.availability.reason;
         s.values = s.schema.defaults();
+        // -s: the sub-tests this test is limited to. One that this PC can't run is recorded as not available
+        // (and makes the exit code 3), never silently dropped; none left means the test isn't run.
+        QStringList selection;
+        for (const QString &st : m_a.subtests)
+            if (st.section(u'.', 0, 0) == id)
+                selection << st.section(u'.', 1);
+        if (!selection.isEmpty()) {
+            QStringList usable;
+            for (const QString &sub : std::as_const(selection)) {
+                const QString why = s.availability.subTestUnavailable.value(sub);
+                if (why.isEmpty() || s.availability.state == Availability::State::Unavailable)
+                    usable << sub;
+                else
+                    s.unavailableSubs.insert(sub, why);
+            }
+            selection = usable;
+            if (selection.isEmpty() && s.droppedReason.isEmpty())
+                s.droppedReason = s.unavailableSubs.constBegin().value();
+            int alone = 0;
+            for (const SubTestInfo &i : t->info().subTests)
+                alone += i.runAlone ? 1 : 0;
+            // Every sub-test named is the whole test: the same run as without -s (and it has its total).
+            if (selection.size() == alone)
+                selection.clear();
+            if (!selection.isEmpty() && s.droppedReason.isEmpty())
+                s.values.insert(QString(kSubTestsOptionKey), selection);
+            else if (selection.isEmpty() && s.droppedReason.isEmpty() && !s.unavailableSubs.isEmpty())
+                s.droppedReason = s.unavailableSubs.constBegin().value();
+        }
         for (const auto &p : m_a.sets) {
             if (p.first.section(u'.', 0, 0) != id)
                 continue;
@@ -626,6 +694,8 @@ int Runner::run()
         }
         if (!s.droppedReason.isEmpty()) {
             TestResult r = TestResult::notAvailable(s.droppedReason);
+            for (auto it = s.unavailableSubs.cbegin(); it != s.unavailableSubs.cend(); ++it)
+                r.subResults.append({it.key(), Status::NotAvailable, it.value(), {}});
             r.testId = s.id;
             r.testVersion = s.test->info().testVersion;
             r.formulaVersion = s.test->info().formulaVersion;
@@ -649,6 +719,9 @@ int Runner::run()
     QVector<TestResult> all;
     Outcome outcome;
     outcome.tests = dropped;
+    for (const Slot &s : picked)
+        if (!s.unavailableSubs.isEmpty())
+            outcome.namedUnavailable << s.id;
     // Nothing runs (every test was dropped, or a stop came first): the file still says why.
     const auto noRun = [&](const Outcome &o) {
         const int code = finish(o, dropped);
@@ -680,6 +753,11 @@ int Runner::run()
         const auto inhibitor = createSystemPowerInhibitor();
         Orchestrator::Config config;
         config.privileged = &ops();
+        if (m_a.raw)
+            config.rawSink = [this](const QString &testId, const QString &key, const QString &unit, const QVector<double> &windows) {
+                QMutexLocker lock(&m_rawMutex);
+                m_raw[testId].append({key, unit, windows});
+            };
         Orchestrator orchestrator(m_registry, sink, *inhibitor, config);
 
         const RunMeta meta = makeRunMeta(snapshot, m_store->npuPackSource(), m_storage->dataDir());
@@ -757,6 +835,20 @@ int Runner::run()
                 all.append(*ran);
             else if (const auto d = std::find_if(dropped.begin(), dropped.end(), [&](const TestResult &r) { return r.testId == id; }); d != dropped.end())
                 all.append(*d);
+        }
+        for (TestResult &t : all) {
+            const auto slot = std::find_if(picked.begin(), picked.end(), [&](const Slot &x) { return x.id == t.testId; });
+            if (slot == picked.end() || slot->unavailableSubs.isEmpty())
+                continue;
+            for (auto it = slot->unavailableSubs.cbegin(); it != slot->unavailableSubs.cend(); ++it) {
+                const auto sub = std::find_if(t.subResults.begin(), t.subResults.end(), [&](const SubResult &r) { return r.id == it.key(); });
+                if (sub != t.subResults.end()) {
+                    sub->status = Status::NotAvailable;
+                    sub->reason = it.value();
+                } else {
+                    t.subResults.append({it.key(), Status::NotAvailable, it.value(), {}});
+                }
+            }
         }
         outcome.tests.clear();
         outcome.tests = all;

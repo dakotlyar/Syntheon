@@ -498,6 +498,8 @@ private slots:
         const OptionSchema s = effectiveOptionSchema(t, ctx, a);
         QStringList keys;
         for (const OptionDef &o : s.options) {
+            if (o.hidden)
+                continue;  // the command line's sub-test selection: never drawn by the window
             keys << o.key;
             QCOMPARE(o.kind, OptionKind::Info);
         }

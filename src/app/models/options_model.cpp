@@ -105,6 +105,8 @@ QHash<int, QByteArray> OptionsModel::roleNames() const
 void OptionsModel::setSchema(OptionSchema schema)
 {
     beginResetModel();
+    // The window draws no hidden option (the command line's sub-test selection) and never sets one.
+    schema.options.removeIf([](const OptionDef &d) { return d.hidden; });
     m_schema = std::move(schema);
     // Keep the user's values that the new schema still accepts.
     for (auto it = m_values->begin(); it != m_values->end();) {

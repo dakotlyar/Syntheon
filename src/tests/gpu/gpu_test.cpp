@@ -1190,9 +1190,9 @@ GpuTest::GpuTest()
     m_info.testVersion = 1;     // anchors frozen at calibration (Phase 4a task 36)
     m_info.formulaVersion = 1;
     // D13: every run runs all three; none is selectable.
-    m_info.subTests = {{kScenes3dId, QStringLiteral("3D scenes"), false, true},
-                       {kNative2dId, QStringLiteral("Native 2D"), false, true},
-                       {kFill2dId, QStringLiteral("2D fill-rate"), false, true}};
+    m_info.subTests = {{kScenes3dId, QStringLiteral("3D scenes"), false, true, true},
+                       {kNative2dId, QStringLiteral("Native 2D"), false, true, true},
+                       {kFill2dId, QStringLiteral("2D fill-rate"), false, true, true}};
 }
 
 int GpuTest::estimateSeconds(int apis3d, int nativePaths)
@@ -1384,6 +1384,59 @@ std::chrono::seconds GpuTest::timeLimit(const OptionValues &o) const
     return std::chrono::seconds(std::max<long long>(floor, std::llround(secs)));
 }
 
+namespace {
+
+// Drops the parts of a finished GPU result that weren't picked, and ends it as the picked parts did.
+void keepSelectedParts(TestResult &r, const QStringList &selection)
+{
+    if (selection.isEmpty() || r.subResults.isEmpty() || r.status == Status::Cancelled)
+        return;  // the whole test, or nothing to cut
+    QStringList dropped;
+    for (SubResult &s : r.subResults) {
+        if (subTestSelected(selection, s.id))
+            continue;
+        dropped << s.id;
+        s.status = Status::NotRun;
+        s.reason = QStringLiteral("not selected");
+        s.score.reset();
+    }
+    r.metrics.removeIf([&](const Metric &m) {
+        if (!m.subTestId.isEmpty() && dropped.contains(m.subTestId))
+            return true;
+        // The combined scores need their parts: 3D needs scenes3d, 2D needs native2d and fill2d.
+        if (m.key == QLatin1StringView("score.3d"))
+            return dropped.contains(kScenes3dId);
+        if (m.key == QLatin1StringView("score.2d"))
+            return dropped.contains(kNative2dId) || dropped.contains(kFill2dId);
+        return false;
+    });
+    if (r.status == Status::NotAvailable)
+        return;  // no API ran at all: that stays the answer
+    int picked = 0, ok = 0;
+    QString firstProblem;
+    for (const SubResult &s : std::as_const(r.subResults)) {
+        if (s.status == Status::NotRun)
+            continue;
+        ++picked;
+        if (s.status == Status::Ok)
+            ++ok;
+        else if (firstProblem.isEmpty())
+            firstProblem = s.reason;
+    }
+    if (ok == picked) {
+        r.status = Status::Ok;
+        r.statusReason.clear();
+    } else if (ok > 0) {
+        r.status = Status::Partial;
+        r.statusReason = QStringLiteral("No GPU score: ") + firstProblem;
+    } else {
+        r.status = Status::Error;
+        r.statusReason = firstProblem;
+    }
+}
+
+} // namespace
+
 TestResult GpuTest::run(RunContext &ctx, const OptionValues &options)
 {
     QVector<GpuEntry> list = gpus();
@@ -1405,7 +1458,12 @@ TestResult GpuTest::run(RunContext &ctx, const OptionValues &options)
         at = *def;  // an unknown id falls back to the default (P11)
     }
     GpuRun run(ctx, list[at]);
-    return run.run();
+    TestResult result = run.run();
+    // `-s gpu.<id>`: the GPU test runs as one, as in the window (its parts share the APIs' start-up and the
+    // window's state, so the measurement is exactly the full run's), and the result keeps only the parts named.
+    // Not proven faster or alone-equal: that is a sub-test timing question for the parity runs, not a score change.
+    keepSelectedParts(result, selectedSubTests(options));
+    return result;
 }
 
 ScoreBreakdown GpuTest::score(const TestResult &result) const

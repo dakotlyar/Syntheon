@@ -42,6 +42,17 @@ void applyResultRules(const ITest &test, TestResult &r, const std::function<void
             return;
         }
         r.score = b.total;
+        // A test run with only some of its sub-tests has sub-scores but no total: the total is withheld here, never
+        // recomputed (same formula, same metrics, so no version changes). The rule lives in this one place.
+        const QStringList selection = selectedSubTests(r.options);
+        if (!selection.isEmpty()) {
+            bool coversAll = true;
+            for (const SubTestInfo &s : test.info().subTests)
+                if (s.runAlone && !selection.contains(s.id))
+                    coversAll = false;
+            if (!coversAll)
+                r.score.reset();
+        }
         for (SubResult &sub : r.subResults) {
             const auto it = b.subScores.constFind(sub.id);
             if (it != b.subScores.cend())

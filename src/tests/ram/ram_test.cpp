@@ -312,8 +312,9 @@ struct CorePick {
 class RamRun
 {
 public:
-    explicit RamRun(RunContext &ctx)
-        : m_ctx(ctx), m_allowed(isa::allowedLogicalCpus()),
+    // `selection`: the part ids to run (`-s ram.<id>`); empty = the whole test, the window's run.
+    explicit RamRun(RunContext &ctx, QStringList selection = {})
+        : m_ctx(ctx), m_selection(std::move(selection)), m_allowed(isa::allowedLogicalCpus()),
           m_threads(m_allowed.empty() ? cpu::logicalCpuCount() : int(m_allowed.size())),
           m_path(ram::chooseBandwidthPath(isa::detect())), m_variants(ram::bandwidthVariants(m_path)),
           m_readout(ram::memoryReadout(ctx.system(), kWindows))
@@ -324,6 +325,7 @@ public:
 
 private:
     bool cancelled() const { return m_ctx.cancelled(); }
+    bool wants(const QString &id) const { return subTestSelected(m_selection, id); }
     std::function<bool()> cancelFn() const
     {
         return [this] { return cancelled(); };
@@ -387,6 +389,7 @@ private:
     void finish(TestResult &r);
 
     RunContext &m_ctx;
+    QStringList m_selection;
     const std::vector<isa::CoreChoice> m_allowed;  // every logical CPU, for pinEach and the load (P11, P12)
     const int m_threads;
     const ram::BwPath m_path;
@@ -1039,6 +1042,12 @@ void RamRun::bandwidthStep(WorkerPool &pool, bool single)
         const QString key = (single ? QStringLiteral("bandwidth.st.") : QStringLiteral("bandwidth.")) + qs(v.key);
         m_r.metrics.append(number(key, kBandwidthId, variantLabel(v, single), gbs, QStringLiteral("GB/s"),
                                   v.scored ? Direction::HigherIsBetter : Direction::Neutral, !single && v.key == "read"));
+        {
+            QVector<double> windows;
+            for (const cpu::RepSample &rep : m.reps)
+                windows.append(rep.rate / 1e9);
+            m_ctx.rawWindows(key, QStringLiteral("GB/s"), windows);
+        }
         if (single)
             continue;
         // "Write 61.8 GB/s (non-temporal, spread 1.9%)" (the mockup's log).
@@ -1325,16 +1334,39 @@ TestResult RamRun::run()
     const cpu::ScopedProcessPowerThrottlingOptOut noEcoQos;
 
     prepare();
-    if (!m_stopped)
+    // Loaded latency is measured against the idle latency, so on its own it still runs the whole latency part
+    // first, by the same code as a full run; that part is then left out of the result (hiddenLatency).
+    const bool hiddenLatency = !wants(kLatency) && wants(kLoadedId);
+    if (!m_stopped && (wants(kLatency) || hiddenLatency)) {
         latency();
-    if (!m_stopped)
+        if (hiddenLatency)
+            m_worstSpread = 0;
+    }
+    if (!m_stopped && wants(kBandwidthId)) {
         bandwidth();
-    if (!m_stopped)
+    } else if (!m_stopped && wants(kLoadedId)) {
+        // The load threads stream the slices the bandwidth part builds (each first-touched by its own CPU): make them
+        // the same way, without measuring bandwidth. A failure shows as loaded's own "needs the bandwidth buffers".
+        prepareBandwidth();
+    }
+    if (!m_stopped && wants(kLoadedId))
         loaded();
 
     TestResult r = std::move(m_r);
     finish(r);
+    if (!wants(kLatency)) {
+        r.metrics.removeIf([](const Metric &m) { return m.subTestId == kLatency; });
+        r.series.removeIf([](const Series &s) { return s.key == QLatin1StringView("latency_curve"); });
+    }
+    if (!wants(kBandwidthId))
+        r.metrics.removeIf([](const Metric &m) { return m.subTestId == kBandwidthId; });
+    int picked = 0;
     for (const QString &id : {kLatency, kBandwidthId, kLoadedId}) {
+        if (!wants(id)) {
+            r.subResults.append({id, Status::NotRun, QStringLiteral("not selected"), {}});
+            continue;
+        }
+        ++picked;
         const auto it = m_groupStatus.find(id);
         if (it == m_groupStatus.end())
             continue;  // never started (Stop)
@@ -1347,12 +1379,14 @@ TestResult RamRun::run()
     int ok = 0;
     QString firstProblem;
     for (const SubResult &s : std::as_const(r.subResults)) {
+        if (s.status == Status::NotRun)
+            continue;  // not picked
         if (s.status == Status::Ok)
             ++ok;
         else if (firstProblem.isEmpty())
             firstProblem = s.reason;
     }
-    if (ok == 3) {
+    if (ok == picked) {
         r.status = Status::Ok;
     } else if (ok > 0) {
         r.status = Status::Partial;
@@ -1377,9 +1411,9 @@ RamTest::RamTest()
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
     // D15: every run runs all three; none is selectable.
-    m_info.subTests = {{kLatency, QStringLiteral("Latency"), false, true},
-                       {kBandwidthId, QStringLiteral("Bandwidth"), false, true},
-                       {kLoadedId, QStringLiteral("Loaded latency"), false, true}};
+    m_info.subTests = {{kLatency, QStringLiteral("Latency"), false, true, true},
+                       {kBandwidthId, QStringLiteral("Bandwidth"), false, true, true},
+                       {kLoadedId, QStringLiteral("Loaded latency"), false, true, true}};
 }
 
 Availability RamTest::probe(const ProbeContext &ctx) const
@@ -1453,9 +1487,9 @@ std::chrono::seconds RamTest::timeLimit(const OptionValues &o) const
     return std::chrono::seconds(std::max<long long>(floor, std::llround(secs)));
 }
 
-TestResult RamTest::run(RunContext &ctx, const OptionValues &)
+TestResult RamTest::run(RunContext &ctx, const OptionValues &options)
 {
-    RamRun run(ctx);
+    RamRun run(ctx, selectedSubTests(options));
     return run.run();
 }
 

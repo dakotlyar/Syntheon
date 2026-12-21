@@ -198,9 +198,10 @@ private slots:
             values << i.value;
         QCOMPARE(values, (QStringList{QStringLiteral("1g"), QStringLiteral("4g"), QStringLiteral("16g"), QStringLiteral("64g")}));
         QCOMPARE(size->defaultValue.toString(), QStringLiteral("4g"));
-        // The stub's target_folder option is retired (D5), and no subtests checklist.
+        // The stub's target_folder option is retired (D5), and no visible subtests checklist (the command line's
+        // selection is a hidden option the window never draws).
         QVERIFY(!s.find(QStringLiteral("target_folder")));
-        QVERIFY(!s.find(QStringLiteral("subtests")));
+        QVERIFY(!s.find(QStringLiteral("subtests")) || s.find(QStringLiteral("subtests"))->hidden);
         // The engine Info row names the compiled backend.
         QVERIFY(s.find(QStringLiteral("engine")));
     }

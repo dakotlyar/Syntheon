@@ -20,6 +20,9 @@ struct SubTestInfo {
     QString name;  // "Integer + FP + primes"
     bool userSelectable = false;  // shows as a checkbox in the option tab
     bool defaultOn = true;
+    // Can run on its own from the command line (`-s <test>.<sub>`). The window never shows this:
+    // the selection is a hidden option (kSubTestsOptionKey), so a full run is unchanged.
+    bool runAlone = false;
 };
 
 struct TestInfo {

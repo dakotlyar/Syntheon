@@ -252,6 +252,11 @@ public:
         }
     }
     void live(const LiveValue &value) override { m_s.live(m_index, value); }
+    void rawWindows(const QString &key, const QString &unit, const QVector<double> &windows) override
+    {
+        if (m_s.config.rawSink)
+            m_s.config.rawSink(m_testId, key, unit, windows);
+    }
     void log(LogLevel level, const QString &message) override { m_s.log(level, m_testId, message); }
     bool cancelled() const override { return m_s.cancelFlag.load(); }
 

@@ -11,6 +11,7 @@
 #include <QCborMap>
 #include <QList>
 #include <QString>
+#include <QVector>
 
 #include <chrono>
 
@@ -78,6 +79,15 @@ public:
     // only queues the value and never touches the disk. Values sent after a
     // Stop or a time limit are dropped. Safe from helper threads.
     virtual void live(const LiveValue &value) { (void)value; }
+    // The windows (repetitions) behind a metric, in the metric's own unit, before the test took their
+    // median: only for the command line's `--raw`, kept in memory and never stored. A test calls it right
+    // where it adds the metric. Optional, and a no-op unless the run asked for raw values.
+    virtual void rawWindows(const QString &metricKey, const QString &unit, const QVector<double> &windows)
+    {
+        (void)metricKey;
+        (void)unit;
+        (void)windows;
+    }
     virtual void log(LogLevel level, const QString &message) = 0;
     // Poll at least every 250 ms and return promptly once true.
     virtual bool cancelled() const = 0;
@@ -153,6 +163,17 @@ public:
 
 // Option key of the automatic "Sub-tests" MultiSelect. Stable forever.
 inline constexpr QLatin1StringView kSubTestsOptionKey("subtests");
+
+// The sub-tests a run was limited to (the hidden `subtests` option, set by `-s`); empty = every sub-test.
+inline QStringList selectedSubTests(const OptionValues &options)
+{
+    return options.value(QString(kSubTestsOptionKey)).toStringList();
+}
+// True if `id` is to run: no selection means all of them.
+inline bool subTestSelected(const QStringList &selection, const QString &id)
+{
+    return selection.isEmpty() || selection.contains(id);
+}
 
 // The schema the option tab shows: the test's own options plus, when it has
 // user-selectable sub-tests, an automatic "Sub-tests" MultiSelect (so every

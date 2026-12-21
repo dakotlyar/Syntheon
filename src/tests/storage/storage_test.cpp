@@ -289,6 +289,7 @@ class StorageRun
 public:
     StorageRun(RunContext &ctx, const OptionValues &o)
         : m_ctx(ctx)
+        , m_selection(selectedSubTests(o))
         , m_drive(o.value(QStringLiteral("drive")).toString())
         , m_fileSize(fileSizeBytes(o.value(QStringLiteral("file_size"), QStringLiteral("4g")).toString()))
         , m_offsetRng(kOffsetSeed)
@@ -304,6 +305,7 @@ public:
     ~StorageRun() { cleanup(); }   // a crash/early-exit safety net
 
     TestResult run();
+    void raw(const QString &key, const QString &unit, const std::vector<double> &windows);
 
 private:
     bool stopRequested()
@@ -368,6 +370,8 @@ private:
     }
 
     RunContext &m_ctx;
+    QStringList m_selection;  // `-s storage.<id>`; empty = every sub-test (the window's run)
+    bool wants(const QString &id) const { return subTestSelected(m_selection, id); }
     QString m_drive;
     std::uint64_t m_fileSize = 0;        // the declared size (guard + metric)
     std::uint64_t m_actualFileSize = 0;  // the file actually written
@@ -593,6 +597,12 @@ std::optional<Window> StorageRun::measureMixed(sb::storage::IStorageIoEngine &en
     return w;
 }
 
+// `--raw`: the three windows behind a median.
+void StorageRun::raw(const QString &key, const QString &unit, const std::vector<double> &windows)
+{
+    m_ctx.rawWindows(key, unit, QVector<double>(windows.begin(), windows.end()));
+}
+
 void StorageRun::runPattern(sb::storage::Pattern p)
 {
     const QString id = sb::storage::patternId(p);
@@ -621,6 +631,8 @@ void StorageRun::runPattern(sb::storage::Pattern p)
         if (m_status[id] == Status::Ok && mbps.size() == kRuns) {
             metric(sb::storage::key(p, sb::storage::Field::Throughput), id, sb::storage::label(p, sb::storage::Field::Throughput),
                    medianOf(mbps), QStringLiteral("MB/s"), Direction::HigherIsBetter, true);
+            raw(sb::storage::key(p, sb::storage::Field::Throughput), QStringLiteral("MB/s"), mbps);
+            raw(sb::storage::key(p, sb::storage::Field::Iops), QStringLiteral("IOPS"), iops);
             sendLive(p, sb::storage::Field::Throughput, medianOf(mbps));
             metric(sb::storage::key(p, sb::storage::Field::Iops), id, sb::storage::label(p, sb::storage::Field::Iops),
                    medianOf(iops), QStringLiteral("IOPS"));
@@ -668,6 +680,12 @@ void StorageRun::runPattern(sb::storage::Pattern p)
                medianOf(readMbps), QStringLiteral("MB/s"), Direction::HigherIsBetter, p == sb::storage::Pattern::Seq1mQ8T1);
         metric(sb::storage::key(p, sb::storage::Field::Write), id, sb::storage::label(p, sb::storage::Field::Write),
                medianOf(writeMbps), QStringLiteral("MB/s"));
+        raw(sb::storage::key(p, sb::storage::Field::Read), QStringLiteral("MB/s"), readMbps);
+        raw(sb::storage::key(p, sb::storage::Field::Write), QStringLiteral("MB/s"), writeMbps);
+        if (!isSequential(p)) {
+            raw(sb::storage::key(p, sb::storage::Field::ReadIops), QStringLiteral("IOPS"), readIops);
+            raw(sb::storage::key(p, sb::storage::Field::WriteIops), QStringLiteral("IOPS"), writeIops);
+        }
         sendLive(p, sb::storage::Field::Read, medianOf(readMbps));
         sendLive(p, sb::storage::Field::Write, medianOf(writeMbps));
         if (!isSequential(p)) {
@@ -788,12 +806,18 @@ TestResult StorageRun::run()
     const sb::storage::Pattern order[] = {sb::storage::Pattern::Seq1mQ8T1, sb::storage::Pattern::Seq1mQ1T1,
                                           sb::storage::Pattern::Rnd4kQ32T1, sb::storage::Pattern::Rnd4kQ1T1,
                                           sb::storage::Pattern::Mixed};
+    // The latency percentiles come from the rnd4k_q1t1 read samples: asking for latency alone runs that
+    // pattern too (the same code as in a full run) and leaves its own results out (hiddenRnd).
+    const QString rndId = sb::storage::patternId(sb::storage::Pattern::Rnd4kQ1T1);
+    const bool hiddenRnd = !wants(rndId) && wants(QStringLiteral("latency"));
     for (sb::storage::Pattern p : order) {
         if (stopRequested())
             break;
-        runPattern(p);
+        const QString id = sb::storage::patternId(p);
+        if (wants(id) || (hiddenRnd && id == rndId))
+            runPattern(p);
     }
-    if (!stopRequested()) {
+    if (!stopRequested() && wants(QStringLiteral("latency"))) {
         if (!m_latenciesUs.empty()) {
             latency();
         } else {
@@ -809,10 +833,18 @@ TestResult StorageRun::run()
 
     TestResult r = std::move(m_result);
     finish(r);
+    if (hiddenRnd)
+        r.metrics.removeIf([&](const Metric &m) { return m.subTestId == rndId; });
     // Sub-results in the canonical pattern order (§10 / kPatterns), not the
     // alphabetical order of the status map.
+    int picked = 0;
     for (sb::storage::Pattern p : sb::storage::kPatterns) {
         const QString id = sb::storage::patternId(p);
+        if (!wants(id)) {
+            r.subResults.append({id, Status::NotRun, QStringLiteral("not selected"), {}});
+            continue;
+        }
+        ++picked;
         const auto it = m_status.find(id);
         if (it == m_status.end())
             continue;   // never started (Stop)
@@ -826,7 +858,7 @@ TestResult StorageRun::run()
         for (const SubResult &s : std::as_const(r.subResults))
             if (s.status == Status::Ok)
                 ++ok;
-        if (ok == 6)
+        if (ok == picked)
             r.status = Status::Ok;
         else if (ok > 0) {
             r.status = Status::Partial;
@@ -856,12 +888,12 @@ StorageTest::StorageTest()
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
     // D15: every run runs all six; none is selectable.
-    m_info.subTests = {{QStringLiteral("seq1m_q8t1"), QStringLiteral("Seq 1M Q8T1"), false, true},
-                       {QStringLiteral("seq1m_q1t1"), QStringLiteral("Seq 1M Q1T1"), false, true},
-                       {QStringLiteral("rnd4k_q32t1"), QStringLiteral("Random 4K Q32T1"), false, true},
-                       {QStringLiteral("rnd4k_q1t1"), QStringLiteral("Random 4K Q1T1"), false, true},
-                       {QStringLiteral("latency"), QStringLiteral("Latency (4K Q1T1)"), false, true},
-                       {QStringLiteral("mixed"), QStringLiteral("Mixed 70/30 random"), false, true}};
+    m_info.subTests = {{QStringLiteral("seq1m_q8t1"), QStringLiteral("Seq 1M Q8T1"), false, true, true},
+                       {QStringLiteral("seq1m_q1t1"), QStringLiteral("Seq 1M Q1T1"), false, true, true},
+                       {QStringLiteral("rnd4k_q32t1"), QStringLiteral("Random 4K Q32T1"), false, true, true},
+                       {QStringLiteral("rnd4k_q1t1"), QStringLiteral("Random 4K Q1T1"), false, true, true},
+                       {QStringLiteral("latency"), QStringLiteral("Latency (4K Q1T1)"), false, true, true},
+                       {QStringLiteral("mixed"), QStringLiteral("Mixed 70/30 random"), false, true, true}};
 }
 
 Availability StorageTest::probe(const ProbeContext &ctx) const

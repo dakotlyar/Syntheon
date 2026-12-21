@@ -206,10 +206,11 @@ std::shared_ptr<tel::Source> makeSource()
 class CpuRun
 {
 public:
-    explicit CpuRun(RunContext &ctx)
+    // `selection`: the group ids to run (`-s cpu.<id>`); empty = the whole test, the window's run.
+    explicit CpuRun(RunContext &ctx, QStringList selection = {})
         // The sampler's 1 Hz follows the dev time scale (10 ms at 1%), so a
         // shortened run still has samples in its repetitions.
-        : m_ctx(ctx), m_source(makeSource()), m_sensor(m_source->temperatureLabel()),
+        : m_ctx(ctx), m_selection(std::move(selection)), m_source(makeSource()), m_sensor(m_source->temperatureLabel()),
           m_sampler(m_source, cpu::scaledWindow(1000ms)), m_threads(cpu::logicalCpuCount())
     {
     }
@@ -227,6 +228,15 @@ private:
     };
 
     bool cancelled() const { return m_ctx.cancelled(); }
+    // `--raw`: the repetitions behind a metric (work per second, scaled to the metric's unit by `divisor`).
+    void raw(const char *key, const QString &unit, double divisor, const Measurement &m)
+    {
+        QVector<double> windows;
+        for (const cpu::RepSample &r : m.reps)
+            windows.append(r.rate / divisor);
+        m_ctx.rawWindows(QLatin1StringView(key), unit, windows);
+    }
+    bool wants(int group) const { return subTestSelected(m_selection, QLatin1StringView(kGroups[group].id)); }
     double budget(const WindowSpec &spec, bool single) const
     {
         const WindowSpec s = cpu::scaled(spec);
@@ -267,6 +277,7 @@ private:
     void finish(TestResult &r);
 
     RunContext &m_ctx;
+    QStringList m_selection;
     // Read only by the sampler's thread once it has started (a Windows source
     // isn't thread-safe): the sensor name and the throttle counters are read
     // before, or after it has stopped.
@@ -717,6 +728,7 @@ void CpuRun::singleThread()
     if (!groupFailed(-1, s, QStringLiteral("Single-thread integer"))) {
         m_r.metrics.append(metric(QStringLiteral("single.int"), {}, QStringLiteral("Single-thread integer"),
                                   s.m.median / 1e6, QStringLiteral("MOps/s")));
+        raw("single.int", QStringLiteral("MOps/s"), 1e6, s.m);
         noteCores("integer", "single.int", s.m);
     }
     const cpu::FpKernel fk;
@@ -726,6 +738,7 @@ void CpuRun::singleThread()
     if (!groupFailed(-1, s, QStringLiteral("Single-thread floating point"))) {
         m_r.metrics.append(metric(QStringLiteral("single.fp"), {}, QStringLiteral("Single-thread floating point"),
                                   s.m.median / 1e6, QStringLiteral("MFLOPS")));
+        raw("single.fp", QStringLiteral("MFLOPS"), 1e6, s.m);
         noteCores("FP", "single.fp", s.m);
     }
     if (m_corpus && m_corpusProblem.isEmpty()) {
@@ -736,6 +749,7 @@ void CpuRun::singleThread()
         if (!groupFailed(-1, s, QStringLiteral("Single-thread compression"))) {
             m_r.metrics.append(metric(QStringLiteral("single.compress"), {}, QStringLiteral("Single-thread compression"),
                                       s.m.median / 1e6, QStringLiteral("MB/s")));
+        raw("single.compress", QStringLiteral("MB/s"), 1e6, s.m);
             noteCores("compression", "single.compress", s.m);
         }
         if (ck.sizeMismatches() > 0)
@@ -803,6 +817,7 @@ void CpuRun::integer()
     if (!groupFailed(0, s, QStringLiteral("Integer"))) {
         m_r.metrics.append(metric(QStringLiteral("int.rate"), QStringLiteral("int"), QStringLiteral("Integer"),
                                   s.m.median / 1e6, QStringLiteral("MOps/s")));
+        raw("int.rate", QStringLiteral("MOps/s"), 1e6, s.m);
         m_ctx.log(LogLevel::Info, QStringLiteral("Integer %1 (spread %2%)")
                                       .arg(number(s.m.median / 1e6, QStringLiteral("MOps/s")))
                                       .arg(s.m.spread * 100, 0, 'f', 1));
@@ -853,6 +868,7 @@ void CpuRun::simd()
     if (!groupFailed(2, s, QStringLiteral("SIMD"))) {
         m_r.metrics.append(metric(QStringLiteral("simd.rate"), QStringLiteral("simd"), QStringLiteral("SIMD"),
                                   s.m.median / 1e6, QStringLiteral("MOps/s")));
+        raw("simd.rate", QStringLiteral("MOps/s"), 1e6, s.m);
         m_ctx.log(LogLevel::Info, QStringLiteral("SIMD %1 (%2)")
                                       .arg(number(s.m.median / 1e6, QStringLiteral("MOps/s")),
                                            QString::fromLatin1(isa::simdPathName(m_simd.path)).section(QStringLiteral(" ("), 0, 0)));
@@ -1043,6 +1059,7 @@ void CpuRun::physics()
     if (!groupFailed(6, s, QStringLiteral("Physics"))) {
         m_r.metrics.append(metric(QStringLiteral("physics.nbody"), QStringLiteral("physics"), QStringLiteral("Physics (n-body)"),
                                   s.m.median / 1e6, QStringLiteral("MOps/s")));
+        raw("physics.nbody", QStringLiteral("MOps/s"), 1e6, s.m);
         m_ctx.log(LogLevel::Info, QStringLiteral("Physics %1").arg(number(s.m.median / 1e6, QStringLiteral("MOps/s"))));
         checkThrottle(s);
     }
@@ -1147,7 +1164,11 @@ TestResult CpuRun::run()
                                   .arg(QStringLiteral("4 min 30 s")));
 
     prepare();
-    if (!m_stopped)
+    // The single-thread mark belongs to the whole test: a run of only some groups doesn't have it.
+    bool fullRun = true;
+    for (int g = 0; g < int(std::size(kGroups)); ++g)
+        fullRun = fullRun && wants(g);
+    if (!m_stopped && fullRun)
         singleThread();
     if (!m_stopped) {
         WorkerPool::Options all;
@@ -1160,16 +1181,25 @@ TestResult CpuRun::run()
     using Body = void (CpuRun::*)();
     const Body groups[] = {&CpuRun::integer,     &CpuRun::floatingPoint, &CpuRun::simd,   &CpuRun::compression,
                            &CpuRun::encryption,  &CpuRun::sorting,       &CpuRun::physics};
+    int groupIndex = 0;
     for (const Body g : groups) {
+        const bool picked = wants(groupIndex++);
         if (m_stopped)
             break;
-        (this->*g)();
+        if (picked)
+            (this->*g)();
     }
     m_pool.reset();
 
     TestResult r = std::move(m_r);
     finish(r);
+    int picked = 0;
     for (int i = 0; i < int(std::size(kGroups)); ++i) {
+        if (!wants(i)) {
+            r.subResults.append({QLatin1StringView(kGroups[i].id), Status::NotRun, QStringLiteral("not selected"), {}});
+            continue;
+        }
+        ++picked;
         const auto it = m_groupStatus.find(i);
         if (it == m_groupStatus.end())
             continue;  // never started (Stop)
@@ -1182,12 +1212,14 @@ TestResult CpuRun::run()
     int ok = 0;
     QString firstProblem;
     for (const SubResult &s : std::as_const(r.subResults)) {
+        if (s.status == Status::NotRun)
+            continue;  // not picked
         if (s.status == Status::Ok)
             ++ok;
         else if (firstProblem.isEmpty())
             firstProblem = QStringLiteral("%1: %2").arg(groupName(s.id), s.reason);  // the display name, not the id
     }
-    if (ok == int(std::size(kGroups))) {
+    if (ok == picked) {
         r.status = Status::Ok;
     } else if (ok > 0) {
         r.status = Status::Partial;
@@ -1232,7 +1264,7 @@ CpuTest::CpuTest()
     m_info.testVersion = 1;
     m_info.formulaVersion = 1;
     for (const Group &g : kGroups)
-        m_info.subTests.append({QLatin1StringView(g.id), QLatin1StringView(g.name), false, true});
+        m_info.subTests.append({QLatin1StringView(g.id), QLatin1StringView(g.name), false, true, true});
 }
 
 Availability CpuTest::probe(const ProbeContext &) const
@@ -1330,9 +1362,9 @@ std::chrono::seconds CpuTest::timeLimit(const OptionValues &o) const
     return std::chrono::seconds(std::max<long long>(floor, std::llround(secs)));
 }
 
-TestResult CpuTest::run(RunContext &ctx, const OptionValues &)
+TestResult CpuTest::run(RunContext &ctx, const OptionValues &options)
 {
-    CpuRun run(ctx);
+    CpuRun run(ctx, selectedSubTests(options));
     return run.run();
 }
 

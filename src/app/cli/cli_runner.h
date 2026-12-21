@@ -16,6 +16,8 @@ struct Outcome {
     RunStatus runStatus = RunStatus::Completed;
     bool ran = false;           // an orchestrated run took place
     bool interrupted = false;   // a signal or a close event asked to stop
+    // Tests with a sub-test that was named with -s and can't run on this PC: not available, so exit 3.
+    QStringList namedUnavailable;
 };
 int exitCodeFor(const Outcome &outcome);
 

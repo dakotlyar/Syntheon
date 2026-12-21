@@ -14,6 +14,7 @@
 #include <QVector>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <thread>
 
@@ -87,6 +88,8 @@ public:
         // outlive the orchestrator; null = every privileged call fails with
         // Unavailable.
         PrivilegedOps *privileged = nullptr;
+        // `--raw`: receives RunContext::rawWindows() from the worker thread (so it must lock). Null = dropped.
+        std::function<void(const QString &testId, const QString &key, const QString &unit, const QVector<double> &windows)> rawSink;
     };
 
     struct StartResult {
