@@ -1,0 +1,219 @@
+{
+  "schema": "syntheon-result",
+  "schemaVersion": "1.0",
+  "run": {
+    "id": "6f1c2a7e-3b9d-4c51-9a0e-2d8f4b7c1e55",
+    "source": "cli",
+    "status": "completed",
+    "startedAt": "2026-12-28T14:02:11Z",
+    "finishedAt": "2026-12-28T14:19:40Z",
+    "app": {
+      "version": "0.8.0",
+      "build": "linux-x64 abc1234"
+    },
+    "requested": {
+      "tests": [
+        "cpu",
+        "storage",
+        "npu"
+      ],
+      "subtests": [
+        "storage.rnd4k_q1t1"
+      ],
+      "raw": false
+    },
+    "busy": {
+      "checked": true,
+      "busy": false,
+      "sources": []
+    },
+    "overall": 21345.0,
+    "overallPartial": false,
+    "exitCode": 3
+  },
+  "system": {
+    "sysinfoVersion": 1,
+    "machineLabel": "Example Desktop",
+    "machine": {
+      "maker": "Example Corp",
+      "model": "Desktop 1",
+      "family": null,
+      "bios_vendor": "Example BIOS",
+      "bios_version": "1.0",
+      "bios_date": "01/01/2026",
+      "hostname": "bench-01"
+    },
+    "os": {
+      "name": "Ubuntu 24.04",
+      "version": "24.04",
+      "kernel": "6.8.0",
+      "arch": "x86_64",
+      "build": null,
+      "session": "x11"
+    },
+    "cpu": {
+      "name": "Example 16-Core Processor",
+      "vendor": "ExampleCPU",
+      "arch": "x86_64",
+      "packages": 1,
+      "cores": 16,
+      "threads": 32,
+      "features": [
+        "sse4.2",
+        "avx2"
+      ]
+    },
+    "memory": {
+      "total_bytes": 68719476736,
+      "modules_known": false,
+      "modules": [],
+      "modules_source": "not read: needs administrator",
+      "channels": null
+    },
+    "gpus": [],
+    "storage": [
+      {
+        "bus": "NVMe",
+        "kind": "SSD",
+        "model": "Example NVMe 1TB",
+        "mount": "/",
+        "file_system": "ext4",
+        "total_bytes": 1000204886016,
+        "free_bytes": 500102443008
+      }
+    ],
+    "npus": [],
+    "battery": {
+      "present": false
+    },
+    "emulated": false,
+    "native_arch": null,
+    "app": {
+      "version": "0.8.0",
+      "build": "linux-x64 abc1234",
+      "qt_version": "6.12.0"
+    }
+  },
+  "tests": [
+    {
+      "id": "cpu",
+      "name": "CPU",
+      "testVersion": 1,
+      "formulaVersion": 1,
+      "status": "ok",
+      "reason": null,
+      "score": 21345.0,
+      "scoreComplete": true,
+      "selection": null,
+      "startedAt": "2026-12-28T14:02:15Z",
+      "durationMs": 252000,
+      "options": {},
+      "subtests": {
+        "int": {
+          "status": "ok",
+          "reason": null,
+          "score": 22010.4
+        },
+        "fp": {
+          "status": "ok",
+          "reason": null,
+          "score": 20877.1
+        }
+      },
+      "metrics": [
+        {
+          "key": "int.rate",
+          "subtest": "int",
+          "label": "Integer",
+          "value": 268141.0,
+          "unit": "MOps/s",
+          "direction": "higher",
+          "headline": false
+        },
+        {
+          "key": "single.mark",
+          "subtest": null,
+          "label": "Single-thread mark",
+          "value": 4120.0,
+          "unit": "points",
+          "direction": "higher",
+          "headline": true
+        },
+        {
+          "key": "simd.path",
+          "subtest": "simd",
+          "label": "SIMD path",
+          "value": "AVX2",
+          "unit": "",
+          "direction": "neutral",
+          "headline": false
+        }
+      ],
+      "series": []
+    },
+    {
+      "id": "storage",
+      "name": "Storage",
+      "testVersion": 1,
+      "formulaVersion": 1,
+      "status": "ok",
+      "reason": null,
+      "score": null,
+      "scoreComplete": false,
+      "selection": [
+        "rnd4k_q1t1"
+      ],
+      "startedAt": "2026-12-28T14:06:30Z",
+      "durationMs": 61000,
+      "options": {
+        "drive": "/",
+        "file_size": "4g",
+        "subtests": [
+          "rnd4k_q1t1"
+        ]
+      },
+      "subtests": {
+        "rnd4k_q1t1": {
+          "status": "ok",
+          "reason": null,
+          "score": 2140.0
+        },
+        "seq1m_q8t1": {
+          "status": "not_run",
+          "reason": "not selected",
+          "score": null
+        }
+      },
+      "metrics": [
+        {
+          "key": "rnd4k_q1t1.read_iops",
+          "subtest": "rnd4k_q1t1",
+          "label": "Random 4K Q1T1 read",
+          "value": 18250.0,
+          "unit": "IOPS",
+          "direction": "higher",
+          "headline": true
+        }
+      ],
+      "series": []
+    },
+    {
+      "id": "npu",
+      "name": "NPU",
+      "testVersion": 2,
+      "formulaVersion": 2,
+      "status": "not_available",
+      "reason": "No supported NPU found",
+      "score": null,
+      "scoreComplete": false,
+      "selection": null,
+      "startedAt": null,
+      "durationMs": 0,
+      "options": {},
+      "subtests": {},
+      "metrics": [],
+      "series": [],
+      "engine": null
+    }
+  ]
+}

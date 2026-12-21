@@ -164,6 +164,7 @@ if(TARGET syntheon_app)
     add_dependencies(tst_single_instance syntheon_app)
 endif()
 
+syntheon_add_unit_test(tst_result_json SOURCES tst_result_json.cpp LIBS syntheon_core)
 syntheon_add_unit_test(tst_cli SOURCES tst_cli.cpp dir_link.h LIBS syntheon_appcore)
 if(TARGET syntheon_app)
     target_compile_definitions(tst_cli PRIVATE SYNTHEON_EXE="$<TARGET_FILE:syntheon_app>")

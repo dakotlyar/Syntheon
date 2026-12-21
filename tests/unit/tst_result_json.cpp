@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/redact.h"
+#include "core/result_json.h"
+
+#include <QDir>
+#include <QJsonArray>
+#include <QTest>
+
+#include <cmath>
+
+using namespace sb;
+
+namespace {
+
+ResultJson sample()
+{
+    ResultJson in;
+    in.run.uuid = QUuid::createUuid();
+    in.run.status = RunStatus::Completed;
+    in.run.startedAt = QDateTime::currentDateTimeUtc();
+    in.run.finishedAt = in.run.startedAt.addSecs(10);
+    in.run.appVersion = QStringLiteral("0.8.0");
+    in.run.appBuild = QStringLiteral("linux-x64 abc1234");
+    in.run.system.machineLabel = QStringLiteral("Example PC");
+    in.run.system.data = QJsonObject{
+        {QStringLiteral("machine"), QJsonObject{{QStringLiteral("hostname"), QStringLiteral("bench-01")},
+                                                 {QStringLiteral("serial_number"), QStringLiteral("SN123")},
+                                                 {QStringLiteral("system_uuid"), QStringLiteral("u")},
+                                                 {QStringLiteral("model"), QStringLiteral("Desktop")}}},
+        {QStringLiteral("nics"), QJsonArray{QJsonObject{{QStringLiteral("mac_address"), QStringLiteral("aa:bb")}, {QStringLiteral("name"), QStringLiteral("eth0")}}}},
+        {QStringLiteral("serialNumber"), QStringLiteral("SN9")}};
+
+    TestResult cpu;
+    cpu.testId = QStringLiteral("cpu");
+    cpu.status = Status::Ok;
+    cpu.score = 1000.0;
+    cpu.metrics.append({QStringLiteral("latency.p99"), {}, QStringLiteral("p99"), 3.5, QStringLiteral("ms"), Direction::LowerIsBetter, true});
+    cpu.metrics.append({QStringLiteral("bad"), {}, QStringLiteral("nan"), std::nan(""), QStringLiteral("x"), Direction::Neutral, false});
+    cpu.subResults.append({QStringLiteral("int"), Status::Ok, {}, 1100.0});
+    cpu.options.insert(QStringLiteral("drive"), QDir::homePath() + QStringLiteral("/scratch"));
+
+    TestResult npu = TestResult::notAvailable(QStringLiteral("runtime missing in %1/.local/share/Syntheon (see https://user:pw@example.org/p?token=abc)").arg(QDir::homePath()));
+    npu.testId = QStringLiteral("npu");
+    in.tests = {cpu, npu};
+    return in;
+}
+
+} // namespace
+
+class TestResultJson : public QObject
+{
+    Q_OBJECT
+private slots:
+    void aTestWithNoScoreHasNullNeverZero()
+    {
+        const QJsonObject o = resultToJson(sample());
+        const QJsonObject npu = o.value(QStringLiteral("tests")).toArray().at(1).toObject();
+        QCOMPARE(npu.value(QStringLiteral("status")).toString(), QStringLiteral("not_available"));
+        QVERIFY(npu.value(QStringLiteral("score")).isNull());
+        QCOMPARE(npu.value(QStringLiteral("scoreComplete")).toBool(), false);
+        const QJsonObject cpu = o.value(QStringLiteral("tests")).toArray().at(0).toObject();
+        QCOMPARE(cpu.value(QStringLiteral("score")).toDouble(), 1000.0);
+        QCOMPARE(cpu.value(QStringLiteral("subtests")).toObject().value(QStringLiteral("int")).toObject().value(QStringLiteral("score")).toDouble(), 1100.0);
+    }
+
+    void everyStringIsRedactedOfHomeFolderAndUrlSecrets()
+    {
+        const QByteArray bytes = resultToJsonBytes(sample());
+        const QString home = QDir::homePath();
+        QVERIFY2(home.size() > 3, "the test home must be a real folder");
+        QVERIFY2(!bytes.contains(home.toUtf8()), "the home folder leaked");
+        QVERIFY(!bytes.contains("user:pw"));
+        QVERIFY(!bytes.contains("token=abc"));
+        QVERIFY(bytes.contains("~/.local/share/Syntheon"));
+        QVERIFY(bytes.contains("~/scratch"));  // an option value too
+        // A folder that only starts with the home folder's name is not the home folder.
+        QCOMPARE(redactPaths(QStringLiteral("/home/ann/x and /home/annabel/y"), QStringLiteral("/home/ann")), QStringLiteral("~/x and /home/annabel/y"));
+    }
+
+    void serialsUuidsAndMacsNeverAppearButHostnameAndRunIdStay()
+    {
+        const ResultJson in = sample();
+        const QByteArray bytes = resultToJsonBytes(in);
+        QVERIFY(!bytes.contains("SN123"));
+        QVERIFY(!bytes.contains("SN9"));
+        QVERIFY(!bytes.contains("aa:bb"));
+        QVERIFY(!bytes.contains("system_uuid"));
+        QVERIFY(bytes.contains("bench-01"));
+        QVERIFY(bytes.contains("machineLabel"));
+        QVERIFY(bytes.contains(in.run.uuid.toString(QUuid::WithoutBraces).toUtf8()));
+        QVERIFY(isSensitiveSystemKey(QStringLiteral("Serial")));
+        QVERIFY(isSensitiveSystemKey(QStringLiteral("mac")));
+        QVERIFY(!isSensitiveSystemKey(QStringLiteral("machine")));
+        QVERIFY(!isSensitiveSystemKey(QStringLiteral("machineLabel")));
+        QVERIFY(!isSensitiveSystemKey(QStringLiteral("macros")));
+    }
+
+    void metricsKeepTheirDottedKeysAndNumbersStayFinite()
+    {
+        const QJsonObject cpu = resultToJson(sample()).value(QStringLiteral("tests")).toArray().at(0).toObject();
+        const QJsonArray metrics = cpu.value(QStringLiteral("metrics")).toArray();
+        QCOMPARE(metrics.at(0).toObject().value(QStringLiteral("key")).toString(), QStringLiteral("latency.p99"));
+        QCOMPARE(metrics.at(0).toObject().value(QStringLiteral("direction")).toString(), QStringLiteral("lower"));
+        QVERIFY(metrics.at(1).toObject().value(QStringLiteral("value")).isNull());  // NaN is null, not an invalid file
+    }
+
+    void rawOnlyWithTheSwitch()
+    {
+        ResultJson in = sample();
+        in.raw[QStringLiteral("cpu")] = {{QStringLiteral("int.rate"), QStringLiteral("MOps/s"), {1.0, 2.0, 3.0}}};
+        QVERIFY(!resultToJson(in).value(QStringLiteral("tests")).toArray().at(0).toObject().contains(QStringLiteral("raw")));
+        in.includeRaw = true;
+        const QJsonArray raw = resultToJson(in).value(QStringLiteral("tests")).toArray().at(0).toObject().value(QStringLiteral("raw")).toArray();
+        QCOMPARE(raw.size(), 1);
+        QCOMPARE(raw.at(0).toObject().value(QStringLiteral("windows")).toArray().size(), 3);
+    }
+};
+
+QTEST_MAIN(TestResultJson)
+#include "tst_result_json.moc"

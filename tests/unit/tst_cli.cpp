@@ -8,6 +8,9 @@
 #include "storage/storage.h"
 
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFile>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -257,6 +260,40 @@ private slots:
         QCOMPARE(r.code, int(cli::kNotAvailable));  // nothing was available to run: exit 3, no prompt, no hang
         QVERIFY(!QFileInfo::exists(marker));
         QVERIFY2(r.err.contains(QStringLiteral("not available")), qPrintable(r.err));
+    }
+
+    void exeWritesJsonToStdoutOrFileAndRefusesALinkedOutput()
+    {
+        QTemporaryDir dir;
+        const QString data = dir.filePath(QStringLiteral("data")), ini = dir.filePath(QStringLiteral("s.ini"));
+        // To the screen: stdout holds only the JSON, the human lines went to stderr.
+        const Result r = runExe({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("ai"), QStringLiteral("-j"), QStringLiteral("-q")}, data, ini);
+        QCOMPARE(r.code, int(cli::kNotAvailable));
+        QJsonParseError pe;
+        const QJsonDocument doc = QJsonDocument::fromJson(r.out.toUtf8(), &pe);
+        QVERIFY2(pe.error == QJsonParseError::NoError, qPrintable(pe.errorString() + r.out.left(200)));
+        const QJsonObject test = doc.object().value(QStringLiteral("tests")).toArray().at(0).toObject();
+        QCOMPARE(test.value(QStringLiteral("status")).toString(), QStringLiteral("not_available"));
+        QVERIFY(test.value(QStringLiteral("score")).isNull());
+        QCOMPARE(doc.object().value(QStringLiteral("run")).toObject().value(QStringLiteral("exitCode")).toInt(), int(cli::kNotAvailable));
+
+        // To a file.
+        const QString out = dir.filePath(QStringLiteral("out.json"));
+        QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("ai"), QStringLiteral("-j"), QStringLiteral("-o"), out, QStringLiteral("-q")}, data, ini).code,
+                 int(cli::kNotAvailable));
+        QVERIFY(QFileInfo(out).size() > 100);
+
+        // A linked output path is refused before anything runs: exit 6, victim untouched.
+        const QString victim = dir.filePath(QStringLiteral("victim"));
+        QFile v(victim);
+        QVERIFY(v.open(QIODevice::WriteOnly));
+        v.write("precious");
+        v.close();
+        const QString link = dir.filePath(QStringLiteral("link.json"));
+        QVERIFY(QFile::link(victim, link));
+        QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("ai"), QStringLiteral("-j"), QStringLiteral("-o"), link}, data, ini).code,
+                 int(cli::kCannotWriteOutput));
+        QCOMPARE(slurp(victim), QByteArray("precious"));
     }
 #endif
 };

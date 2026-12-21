@@ -9,6 +9,7 @@
 #include "core/orchestrator.h"
 #include "core/power_inhibitor.h"
 #include "core/registry.h"
+#include "core/result_json.h"
 #include "core/safe_output.h"
 #include "privileged/privileged_ops.h"
 #include "storage/legacy_migration.h"
@@ -243,6 +244,8 @@ private:
     void collectSystem();
     QString busyCheck(QJsonObject *recordedInto);
     int finish(const Outcome &outcome, const QVector<TestResult> &all);
+    // The JSON, to -o (temp file then rename) or to stdout. 0 or the exit code that replaces the run's.
+    int writeJson(const RunRecord &run, const QVector<TestResult> &tests, const QStringList &requested, int exitCode);
 
     const Args &m_a;
     bool m_noDisplay;
@@ -433,6 +436,36 @@ int Runner::finish(const Outcome &outcome, const QVector<TestResult> &all)
     return code;
 }
 
+int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, const QStringList &requested, int exitCode)
+{
+    ResultJson in;
+    in.source = QStringLiteral("cli");
+    in.run = run;
+    in.tests = tests;
+    in.testName = [this](const QString &id) {
+        const ITest *t = m_registry.find(id);
+        return t ? t->info().name : id;
+    };
+    in.requestedTests = requested;
+    in.requestedSubtests = m_a.subtests;
+    in.includeRaw = m_a.raw;
+    in.exitCode = exitCode;
+    const QByteArray bytes = resultToJsonBytes(in);
+    if (m_a.output.isEmpty()) {
+        std::fwrite(bytes.constData(), 1, size_t(bytes.size()), stdout);
+        std::fflush(stdout);
+        return kOk;
+    }
+    const QString err = fs::writeOutputFile(m_a.output, bytes);
+    if (!err.isEmpty()) {
+        say(QStringLiteral("Syntheon: ") + err + QStringLiteral(" The run is kept in the history."));
+        return kCannotWriteOutput;
+    }
+    if (!m_a.quiet)
+        say(QStringLiteral("Wrote ") + m_a.output);
+    return kOk;
+}
+
 } // namespace
 
 int exitCodeFor(const Outcome &o)
@@ -492,8 +525,6 @@ int Runner::run()
     }
     if (!m_a.subtests.isEmpty())
         return usage(QStringLiteral("Picking sub-tests (-s) isn't available in this build yet."));
-    if (m_a.json)
-        return usage(QStringLiteral("JSON output (-j) isn't available in this build yet."));
     for (const auto &p : m_a.sets) {
         const QString test = p.first.section(u'.', 0, 0);
         if (!requested.contains(test))
@@ -618,6 +649,21 @@ int Runner::run()
     QVector<TestResult> all;
     Outcome outcome;
     outcome.tests = dropped;
+    // Nothing runs (every test was dropped, or a stop came first): the file still says why.
+    const auto noRun = [&](const Outcome &o) {
+        const int code = finish(o, dropped);
+        if (!m_a.json)
+            return code;
+        RunRecord rec;
+        rec.uuid = QUuid::createUuid();
+        rec.status = o.interrupted ? RunStatus::Stopped : RunStatus::Completed;
+        rec.startedAt = rec.finishedAt = QDateTime::currentDateTimeUtc();
+        rec.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
+        rec.appBuild = QStringLiteral(SYNTHEON_BUILD_ID);
+        rec.system = m_snapshot;
+        const int w = writeJson(rec, dropped, requested, code);
+        return w != kOk ? w : code;
+    };
 
     if (!plan.isEmpty()) {
         QString busyWarning;
@@ -627,7 +673,7 @@ int Runner::run()
             say(QStringLiteral("Warning: ") + busyWarning);
         if (stopRequested()) {
             outcome.interrupted = true;
-            return finish(outcome, dropped);
+            return noRun(outcome);
         }
 
         SqliteRunSink sink([this] { return m_storage->dbPath(); });
@@ -714,10 +760,20 @@ int Runner::run()
         }
         outcome.tests.clear();
         outcome.tests = all;
-        const int code = finish(outcome, all);
+        int code = finish(outcome, all);
+        bool written = true;
+        if (m_a.json) {
+            RunRecord rec = finished;
+            rec.tests = all;
+            const int w = writeJson(rec, all, requested, code);
+            if (w != kOk) {
+                written = false;
+                code = w;
+            }
+        }
         // --no-history: the run was in the history while it ran (so a killed run is still recovered);
         // only a run that ended cleanly is removed, and only this process's own run.
-        if (m_a.noHistory && finished.status == RunStatus::Completed) {
+        if (m_a.noHistory && written && finished.status == RunStatus::Completed) {
             QString err;
             if (!m_storage->deleteRun(started.runId, &err))
                 say(QStringLiteral("Syntheon: couldn't remove the run from the history: ") + err);
@@ -729,7 +785,7 @@ int Runner::run()
         return code;
     }
 
-    return finish(outcome, dropped);
+    return noRun(outcome);
 }
 
 int run(const Args &args, bool noDisplay)

@@ -1,8 +1,9 @@
 name: Release
 
 # A tag v<VERSION> (for example v0.4.3) builds and tests everything with
-# the CI workflow, then opens a DRAFT GitHub release with the five release
-# files. A person looks at the draft and publishes it. N1: the Linux ARM64
+# the CI workflow, then opens a DRAFT GitHub release with the release files:
+# the installers and the AppImage, the two portable zips, the result schema
+# and SHA256SUMS. A person looks at the draft and publishes it. N1: the Linux ARM64
 # AppImage is built and statically checked but stays a CI artifact: it has
 # never been run anywhere, so it is not part of a release.
 
@@ -41,7 +42,7 @@ jobs:
           pattern: Syntheon-*
           merge-multiple: false
 
-      - name: Collect exactly the five release files
+      - name: Collect exactly the release files
         run: |
           mkdir release
           cp "artifacts/Syntheon-windows-x64-installers/Syntheon-$VERSION-windows-x64-setup.exe" release/
@@ -49,7 +50,13 @@ jobs:
           cp "artifacts/Syntheon-windows-arm64-installers/Syntheon-$VERSION-windows-arm64-setup.exe" release/
           cp "artifacts/Syntheon-windows-arm64-installers/Syntheon-$VERSION-windows-arm64.msi" release/
           cp "artifacts/Syntheon-linux-x86_64-AppImage/Syntheon-$VERSION-x86_64.AppImage" release/
-          test "$(find release -type f | wc -l)" -eq 5
+          # Phase 5: the portable zips (what Benchy extracts) and the result file's schema.
+          cp "artifacts/Syntheon-windows-x64-zip/Syntheon-$VERSION-windows-x64.zip" release/
+          cp "artifacts/Syntheon-windows-arm64-zip/Syntheon-$VERSION-windows-arm64.zip" release/
+          cp docs/schema/syntheon-result-1.0.schema.json release/
+          (cd release && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          test "$(find release -type f | wc -l)" -eq 9
+          cat release/SHA256SUMS
           find release -type f -exec ls -l {} +
 
       - name: Create the draft release

@@ -164,6 +164,14 @@ jobs:
           SYNTHEON_GPU_WORKER_ENV: "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json|VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json|LIBGL_ALWAYS_SOFTWARE=1|__GLX_VENDOR_LIBRARY_NAME=mesa|__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json"
         run: xvfb-run -a build/linux-x64-release/bin/Syntheon
 
+      # Phase 5: the command line on the developer-hooks build (the packaged build
+      # reads no environment variable, so the stubs' fast time scale is only here):
+      # no display, the real CPU and RAM tests, the exit codes, and the JSON against
+      # the published schema (and the sample in the repo).
+      - name: CLI smoke (no display, JSON, schema)
+        timeout-minutes: 8
+        run: bash packaging/checks/cli-smoke.sh build/linux-x64-release/bin/Syntheon docs/schema/syntheon-result-1.0.schema.json devhooks
+
       # A failing (or crashing) test must leave something to read: the tail of
       # every test log, the failed tests re-run verbosely, and the logs as an
       # artifact.
@@ -318,6 +326,13 @@ jobs:
           # As on Linux: §9's 20-frame floor is lowered to 1 for the smoke's 0.03x windows only (dev hook).
           SYNTHEON_GPU_MIN_FRAMES: "1"
         run: ./packaging/checks/run-smoke.ps1 -Exe build/windows-x64-release/bin/Syntheon.exe -TimeoutSeconds 150
+
+      # Phase 5: the command line on the developer-hooks build, as Benchy starts it
+      # (a pipe for the output, the exit code read from the process).
+      - name: CLI smoke (JSON, schema)
+        timeout-minutes: 8
+        shell: pwsh
+        run: ./packaging/checks/cli-smoke.ps1 -Exe build/windows-x64-release/bin/Syntheon.exe -Schema docs/schema/syntheon-result-1.0.schema.json -Mode devhooks
 
       # A failing (or crashing) test must leave something to read: the tail of
       # every test log, the failed tests re-run verbosely, and the logs as an
@@ -607,6 +622,12 @@ jobs:
           code=$?
           [ "$code" -eq 124 ] || { echo "::error::Syntheon exited with $code within 15 s"; exit 1; }
 
+      # Phase 5: the packaged AppImage on the command line (it reads no environment
+      # hooks, so: -V, -l, the exit codes and one short real sub-test, --no-history).
+      - name: The AppImage's command line (no display, JSON, schema)
+        timeout-minutes: 8
+        run: bash packaging/checks/cli-smoke.sh "$APPIMAGE_FILE" docs/schema/syntheon-result-1.0.schema.json packaged
+
       - name: A first launch copies the history from before the rename
         run: bash packaging/checks/test-migration-linux.sh "$APPIMAGE_FILE"
 
@@ -813,6 +834,34 @@ jobs:
           path: ${{ runner.temp }}/install-logs
           if-no-files-found: ignore
 
+      # Phase 5: a portable zip of the same stage tree the installers carry (Benchy
+      # extracts it; it is not code-signed, so it cannot be a machine install).
+      - name: Zip the stage tree
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path zip-out | Out-Null
+          Compress-Archive -Path stage/* -DestinationPath "zip-out/Syntheon-$env:SYNTHEON_VERSION-windows-x64.zip"
+
+      - name: Static checks on the zip's contents
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "zip-out/Syntheon-$env:SYNTHEON_VERSION-windows-x64.zip" -DestinationPath zip-check
+          ./packaging/checks/windows-static-checks.ps1 -Tree zip-check -Arch x64
+
+      - name: The packaged exe's command line, from the zip
+        timeout-minutes: 8
+        shell: pwsh
+        run: ./packaging/checks/cli-smoke.ps1 -Exe zip-check/Syntheon.exe -Schema docs/schema/syntheon-result-1.0.schema.json -Mode packaged
+
+      - name: Upload the zip
+        uses: actions/upload-artifact@v6
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: Syntheon-windows-x64-zip
+          path: zip-out/*
+          if-no-files-found: error
+
       - name: Upload the installers
         uses: actions/upload-artifact@v6
         continue-on-error: true
@@ -986,6 +1035,29 @@ jobs:
             -d "UpgradeCode={A3D49B72-6E0F-4F1D-B6A8-7C1E5F90D2B4}" `
             -o "out\Syntheon-$env:SYNTHEON_VERSION-windows-arm64.msi" packaging\windows\wix\Package.wxs
           if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
+
+      # Phase 5: a portable zip of the same stage tree the installers carry (Benchy
+      # extracts it; it is not code-signed, so it cannot be a machine install).
+      - name: Zip the stage tree
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path zip-out | Out-Null
+          Compress-Archive -Path stage/* -DestinationPath "zip-out/Syntheon-$env:SYNTHEON_VERSION-windows-arm64.zip"
+
+      - name: Static checks on the zip's contents
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "zip-out/Syntheon-$env:SYNTHEON_VERSION-windows-arm64.zip" -DestinationPath zip-check
+          ./packaging/checks/windows-static-checks.ps1 -Tree zip-check -Arch arm64
+
+      - name: Upload the zip
+        uses: actions/upload-artifact@v6
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: Syntheon-windows-arm64-zip
+          path: zip-out/*
+          if-no-files-found: error
 
       - name: Upload the installers
         uses: actions/upload-artifact@v6

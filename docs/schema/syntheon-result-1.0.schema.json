@@ -1,0 +1,515 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dakotlyar/Syntheon/releases/syntheon-result-1.0.schema.json",
+  "title": "Syntheon result, schema 1.0",
+  "description": "One benchmark run written by Syntheon (-j / --json, or Export JSON). Readers ignore fields they don't know. schemaVersion is major.minor: new optional fields, tests or metric keys bump the minor; renaming, removing or retyping a field bumps the major.",
+  "type": "object",
+  "required": [
+    "schema",
+    "schemaVersion",
+    "run",
+    "system",
+    "tests"
+  ],
+  "properties": {
+    "schema": {
+      "const": "syntheon-result"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$"
+    },
+    "run": {
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "status",
+        "startedAt",
+        "finishedAt",
+        "app",
+        "requested",
+        "busy",
+        "overall",
+        "overallPartial"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "cli",
+            "gui"
+          ]
+        },
+        "status": {
+          "enum": [
+            "running",
+            "completed",
+            "stopped",
+            "interrupted",
+            "recovered"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "finishedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "app": {
+          "type": "object",
+          "required": [
+            "version",
+            "build"
+          ],
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "build": {
+              "type": "string"
+            }
+          }
+        },
+        "requested": {
+          "type": "object",
+          "required": [
+            "tests",
+            "subtests",
+            "raw"
+          ],
+          "properties": {
+            "tests": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "subtests": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "raw": {
+              "type": "boolean"
+            }
+          }
+        },
+        "busy": {
+          "type": "object",
+          "required": [
+            "checked",
+            "busy",
+            "sources"
+          ],
+          "properties": {
+            "checked": {
+              "type": "boolean"
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "cpu",
+                  "disk"
+                ]
+              }
+            }
+          }
+        },
+        "overall": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "overallPartial": {
+          "type": "boolean"
+        },
+        "exitCode": {
+          "type": "integer",
+          "description": "The command line's exit code. Not present in a window export."
+        }
+      }
+    },
+    "system": {
+      "$ref": "#/$defs/systemObject"
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/test"
+      }
+    }
+  },
+  "$defs": {
+    "sysValue": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sysValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/sysObject"
+        }
+      ]
+    },
+    "systemObject": {
+      "type": "object",
+      "description": "What was read about the PC. Keys naming a serial number, a UUID or a MAC address never appear, at any depth.",
+      "required": [
+        "sysinfoVersion",
+        "machineLabel"
+      ],
+      "properties": {
+        "sysinfoVersion": {
+          "type": "integer"
+        },
+        "machineLabel": {
+          "type": "string"
+        }
+      },
+      "propertyNames": {
+        "not": {
+          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll][Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/sysValue"
+      }
+    },
+    "test": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "testVersion",
+        "formulaVersion",
+        "status",
+        "reason",
+        "score",
+        "scoreComplete",
+        "selection",
+        "startedAt",
+        "durationMs",
+        "options",
+        "subtests",
+        "metrics",
+        "series"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "testVersion": {
+          "type": "integer"
+        },
+        "formulaVersion": {
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "partial",
+            "not_available",
+            "error",
+            "cancelled",
+            "timed_out",
+            "interrupted",
+            "not_run"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "null when the test has no score. Never 0 for a test that didn't run."
+        },
+        "scoreComplete": {
+          "type": "boolean",
+          "description": "False when only some sub-tests ran (no total) or there is no score."
+        },
+        "selection": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The sub-tests the run was limited to, or null for the whole test."
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "options": {
+          "type": "object"
+        },
+        "subtests": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status",
+              "reason",
+              "score"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "not_available",
+                  "error",
+                  "cancelled",
+                  "timed_out",
+                  "interrupted",
+                  "not_run"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "score": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "metrics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "subtest",
+              "label",
+              "value",
+              "unit",
+              "direction",
+              "headline"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "subtest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "label": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "higher",
+                  "lower",
+                  "neutral"
+                ]
+              },
+              "headline": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "label",
+              "x",
+              "yUnit",
+              "points"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "x": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "unit"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "type": "string"
+                  }
+                }
+              },
+              "yUnit": {
+                "type": "string"
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            }
+          }
+        },
+        "engine": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "NPU tests only.",
+          "properties": {
+            "runtime": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "packVersion": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "perfRequest": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "llmRateBasis": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "raw": {
+          "type": "array",
+          "description": "Only with -r.",
+          "items": {
+            "type": "object",
+            "required": [
+              "metric",
+              "unit",
+              "windows"
+            ],
+            "properties": {
+              "metric": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "windows": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sysObject": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll][Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/sysValue"
+      }
+    }
+  }
+}

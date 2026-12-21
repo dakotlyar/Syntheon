@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tests/npu/models/packs.h"
+#include "core/redact.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -111,9 +112,7 @@ QString redactedUrl(const QUrl &url)
 
 QString redactUrls(const QString &text)
 {
-    static const QRegularExpression re(QStringLiteral("([A-Za-z][A-Za-z0-9+.-]*://)(?:[^/\\s@]*@)?([^\\s?#'\"]*)(?:[?#][^\\s'\"]*)?"));
-    QString out = text;
-    return out.replace(re, QStringLiteral("\\1\\2"));
+    return sb::redactUrls(text);  // one implementation, in core
 }
 
 QString defaultPackBase()
