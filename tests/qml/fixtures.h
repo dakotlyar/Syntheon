@@ -216,6 +216,8 @@ public:
             t.status = sb::Status(m.value("status", int(sb::Status::Ok)).toInt());
             t.testVersion = m.value("testVersion", 1).toInt();
             t.formulaVersion = 1;
+            if (m.contains(QStringLiteral("subtests")))
+                t.options.insert(QStringLiteral("subtests"), m.value(QStringLiteral("subtests")).toStringList());
             if (const double score = m.value("score", -1).toDouble(); score >= 0) {
                 t.score = score;
                 if (t.testId != QLatin1String("battery"))

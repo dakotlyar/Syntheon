@@ -5,13 +5,18 @@
 #include "app/models/history_model.h"
 #include "app/models/log_filter_model.h"
 #include "app/models/log_model.h"
+#include "core/itest.h"
 #include "core/units.h"
 #include "storage/database.h"
 #include "storage/run_repository.h"
 #include "tests/common/stub_clock.h"
 #include "tests/gpu/client/gpu_client.h"
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QSignalSpy>
+#include <QUrl>
 #include <cmath>
 #include <limits>
 #include <QTemporaryDir>
@@ -816,6 +821,37 @@ private slots:
         QCOMPARE(overallCells().at(1).toMap().value(QStringLiteral("changeText")).toString(), QString());
         c.setBaseline(interrupted.uuid.toString(QUuid::WithoutBraces));
         QCOMPARE(overallCells().at(0).toMap().value(QStringLiteral("changeText")).toString(), QString());
+    }
+
+    void jsonExportUsesSavedSelection()
+    {
+        startRuntime();
+        TestResult cpu = cpuResult(1000);
+        cpu.subResults = {{QStringLiteral("int"), Status::Ok, {}, 500}};
+        TestResult storage = TestResult::withStatus(Status::NotRun);
+        storage.testId = QStringLiteral("storage");
+        storage.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1"), QStringLiteral("latency")});
+        TestResult npu = TestResult::notAvailable();
+        npu.testId = QStringLiteral("npu");
+        npu.subResults = {{QStringLiteral("detect"), Status::NotAvailable, {}, {}}};
+        const auto run = seed(RunStatus::Stopped, QDateTime::currentDateTimeUtc(), {cpu, npu, storage});
+        ResultsController &res = m_rt->results();
+        QVERIFY(res.openRun(run.uuid.toString(QUuid::WithoutBraces)));
+
+        const QString path = m_dir->filePath(QStringLiteral("result.json"));
+        const QVariantMap outcome = res.exportJson(QUrl::fromLocalFile(path));
+        QVERIFY2(outcome.value(QStringLiteral("ok")).toBool(), qPrintable(outcome.value(QStringLiteral("text")).toString()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonObject exported = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("run")).toObject();
+        const QJsonObject requested = exported.value(QStringLiteral("requested")).toObject();
+        const QJsonArray expectedTests{QStringLiteral("cpu"), QStringLiteral("npu"), QStringLiteral("storage")};
+        const QJsonArray expectedSubtests{QStringLiteral("storage.rnd4k_q1t1"), QStringLiteral("storage.latency")};
+        QCOMPARE(requested.value(QStringLiteral("tests")).toArray(), expectedTests);
+        QCOMPARE(requested.value(QStringLiteral("subtests")).toArray(), expectedSubtests);
+        QCOMPARE(requested.value(QStringLiteral("raw")), QJsonValue(false));
+        QCOMPARE(exported.value(QStringLiteral("source")).toString(), QStringLiteral("gui"));
+        QVERIFY(!exported.contains(QStringLiteral("exitCode")));
     }
 
     // --- History and Compare (task 16) ---

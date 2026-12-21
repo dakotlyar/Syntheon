@@ -228,6 +228,40 @@ TestCase {
         compare(cells[3].changeText, "")        // the baseline itself
     }
 
+    function test_3h_storageComparesOnlyMatchingSelections() {
+        const c = createTemporaryObject(compareComponent, test)
+        const metric = (value) => [{ key: "rnd4k_q1t1.read_iops", label: "Random read", value: value, unit: "IOPS" }]
+        const full = Fixtures.saveRun([{ id: "storage", score: 1000, metrics: metric(100) }], 1, 400, "Storage example")
+        const otherFull = Fixtures.saveRun([{ id: "storage", score: 1200, metrics: metric(120) }], 1, 300, "Storage example")
+        const selected = ["rnd4k_q1t1"]
+        const alone = Fixtures.saveRun([{ id: "storage", subtests: selected, metrics: metric(150) }], 1, 200, "Storage example")
+        const otherAlone = Fixtures.saveRun([{ id: "storage", subtests: selected, metrics: metric(165) }], 1, 100, "Storage example")
+        compare(Compare.setRuns([full, otherFull, alone, otherAlone]), true)
+        tick()
+        let cells = Compare.rawRows[0].cells  // newest first, full baseline last
+        compare(cells[2].changeText, "+20%")
+        compare(cells[2].direction, "good")
+        compare(cells[0].changeText, "")
+        compare(cells[0].direction, "none")
+        verify(cells[0].text !== "—")
+        verify(findChild(c, "rawComparisonNote").visible)
+        compare(allNamed(c, "rawNotComparable").length, 2)
+
+        Compare.setBaseline(alone)
+        tick()
+        cells = Compare.rawRows[0].cells
+        compare(cells[0].changeText, "+10%")
+        compare(cells[0].direction, "good")
+        compare(cells[3].changeText, "")
+        compare(cells[3].direction, "none")
+        compare(allNamed(c, "rawNotComparable").length, 2)
+
+        compare(Compare.setRuns([alone, otherAlone]), true)
+        tick()
+        verify(!findChild(c, "rawComparisonNote").visible)
+        compare(allNamed(c, "rawNotComparable").length, 0)
+    }
+
     function metricRuns(scoringV) {
         const m = (key, label, v) => ({ key: key, label: label, value: v, unit: "MOps/s" })
         const a = Fixtures.saveRun([{ id: "cpu", score: 1000, metrics: [m("int.rate", "Integer", 100), m("odd.key", "odd.key", 5), m("empty.label", "", 7)] }], 1, 200, "metric pc")

@@ -7,6 +7,7 @@
 #include "app/models/detail_blocks.h"
 #include "app/models/log_filter_model.h"
 #include "app/models/log_model.h"
+#include "core/itest.h"
 #include "core/result_json.h"
 #include "core/results_view.h"
 #include "core/safe_output.h"
@@ -308,6 +309,13 @@ QVariantMap ResultsController::exportJson(const QUrl &file) const
     in.source = QStringLiteral("gui");
     in.run = *m_run;
     in.tests = m_run->tests;
+    // History keeps plan rows (even for tests that didn't start) and their
+    // effective options, not the original CLI arguments.
+    for (const TestResult &t : m_run->tests) {
+        in.requestedTests.append(t.testId);
+        for (const QString &subId : selectedSubTests(t.options))
+            in.requestedSubtests.append(t.testId + u'.' + subId);
+    }
     in.testName = [this](const QString &id) { return m_runController.testName(id); };
     const QString err = fs::writeOutputFile(path, resultToJsonBytes(in));
     if (!err.isEmpty())

@@ -376,6 +376,17 @@ ScreenFrame {
                     onChosen: value => Compare.setRawTest(value)
                 }
             }
+            SbText {
+                objectName: "rawComparisonNote"
+                visible: text.length > 0
+                text: Compare.rawComparisonNote
+                kind: "small"
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+                Layout.leftMargin: 14
+                Layout.rightMargin: 14
+                Layout.bottomMargin: 12
+            }
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.line }
 
             GridLayout {
@@ -449,6 +460,14 @@ ScreenFrame {
                             RowLayout {
                                 Layout.alignment: Qt.AlignRight
                                 spacing: 6
+                                SbText {
+                                    objectName: "rawNotComparable"
+                                    visible: rcell.modelData.kind === "value" && rcell.modelData.cell.notComparable
+                                    text: qsTr("Not comparable")
+                                    kind: "caption"
+                                    Layout.maximumWidth: Math.max(0, rcell.width - 28)
+                                    elide: Text.ElideRight
+                                }
                                 // Across another test or formula version (two scored results) the marker is shown and no difference is.
                                 Pill {
                                     objectName: "rawScoringChanged"

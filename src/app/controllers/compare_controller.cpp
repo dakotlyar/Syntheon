@@ -6,12 +6,14 @@
 #include "app/controllers/storage_controller.h"
 #include "app/models/detail_blocks.h"
 #include "app/models/plain_names.h"
+#include "core/itest.h"
 #include "core/results_view.h"
 #include "core/units.h"
 #include "storage/run_repository.h"
 #include "storage/storage.h"
 
 #include <QLocale>
+#include <QSet>
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +47,12 @@ QString dir(double pct, bool lowerIsBetter, bool neutral)
         return QStringLiteral("none");
     const bool up = pct > 0;
     return up != lowerIsBetter ? QStringLiteral("good") : QStringLiteral("bad");
+}
+
+QSet<QString> selectionOf(const TestResult &result)
+{
+    const QStringList ids = selectedSubTests(result.options);
+    return QSet<QString>(ids.cbegin(), ids.cend());
 }
 
 } // namespace
@@ -180,6 +188,7 @@ void CompareController::rebuild()
     m_scoringChanged.clear();
     m_rawTests.clear();
     m_rawRows.clear();
+    m_rawComparisonNote.clear();
     if (m_runs.isEmpty())
         return;
 
@@ -335,6 +344,7 @@ void CompareController::rebuild()
 void CompareController::rebuildRaw()
 {
     m_rawRows.clear();
+    m_rawComparisonNote.clear();
     if (m_runs.isEmpty() || m_rawTestId.isEmpty())
         return;
     // Metric keys in order of first appearance, baseline run first.
@@ -357,6 +367,16 @@ void CompareController::rebuildRaw()
         }
     }
     const TestResult *base = resultOf(m_runs[m_baseline], m_rawTestId);
+    // Earlier Storage sub-tests can change drive state. Only compare like-for-like
+    // selections; the CLI stores a full run (including an explicit select-all) as empty.
+    QVector<bool> storageSelectionMismatch(m_runs.size(), false);
+    if (base && m_rawTestId == QLatin1StringView("storage")) {
+        const auto baseSelection = selectionOf(*base);
+        for (int i = 0; i < m_runs.size(); ++i) {
+            const TestResult *t = resultOf(m_runs[i], m_rawTestId);
+            storageSelectionMismatch[i] = t && selectionOf(*t) != baseSelection;
+        }
+    }
     for (const QString &key : std::as_const(keys)) {
         const Metric *proto = firstSeen.value(key);
         const bool lower = proto->direction == Direction::LowerIsBetter;
@@ -369,8 +389,14 @@ void CompareController::rebuildRaw()
             QVariantMap cell{{QStringLiteral("text"), t && m ? formatMetric(*t, key) : QStringLiteral("—")},
                              {QStringLiteral("changeText"), QString()},
                              {QStringLiteral("direction"), QStringLiteral("none")},
+                             {QStringLiteral("notComparable"), false},
                              {QStringLiteral("scoringChanged"), false}};
-            if (i != m_baseline && m && bm && m->isNumeric() && bm->isNumeric() && std::get<double>(bm->value) != 0) {
+            const bool numericPair = i != m_baseline && m && bm && m->isNumeric() && bm->isNumeric();
+            if (numericPair && storageSelectionMismatch[i]) {
+                cell.insert(QStringLiteral("notComparable"), true);
+                if (m_rawComparisonNote.isEmpty())
+                    m_rawComparisonNote = tr("Storage runs with different selections aren't comparable. Earlier parts of the test can change drive performance.");
+            } else if (numericPair && std::get<double>(bm->value) != 0) {
                 // A stopped or partial test keeps the measurements it made, but they are only compared when both tests ended
                 // Ok (the same rule as the score rows). Across another test or formula version (and only between two
                 // scored results) the "scoring changed" marker stands in for the difference. Text rows get neither.

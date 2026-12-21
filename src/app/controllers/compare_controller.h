@@ -31,6 +31,7 @@ class CompareController : public QObject
     Q_PROPERTY(QString rawTestId READ rawTestId NOTIFY rawChanged)
     Q_PROPERTY(QString rawTestName READ rawTestName NOTIFY rawChanged)
     Q_PROPERTY(QVariantList rawRows READ rawRows NOTIFY rawChanged)
+    Q_PROPERTY(QString rawComparisonNote READ rawComparisonNote NOTIFY rawChanged)
     // The tests whose scores were made with another version than the baseline's: those scores can't be compared.
     Q_PROPERTY(QStringList scoringChangedTests READ scoringChangedTests NOTIFY changed)
 
@@ -46,6 +47,7 @@ public:
     QString rawTestId() const { return m_rawTestId; }
     QString rawTestName() const;
     QVariantList rawRows() const { return m_rawRows; }
+    QString rawComparisonNote() const { return m_rawComparisonNote; }
     QStringList scoringChangedTests() const { return m_scoringChanged; }
 
     // Loads the runs (uuids, any order; they're shown newest first). False if
@@ -73,7 +75,7 @@ private:
     QVector<RunRecord> m_runs;  // newest first
     int m_baseline = 0;         // index into m_runs
     QVariantList m_runColumns, m_scoreRows, m_rawTests, m_rawRows;
-    QString m_rawTestId;
+    QString m_rawTestId, m_rawComparisonNote;
     QStringList m_scoringChanged;
 };
 
