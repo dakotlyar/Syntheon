@@ -418,6 +418,18 @@ private slots:
         QCOMPARE(installs, 0);
     }
 
+    void aPartialStorageResultSaysItWasMeasuredOnItsOwn()
+    {
+        TestResult storage;
+        storage.testId = QStringLiteral("storage");
+        QVERIFY(partialSelectionNote(storage).isEmpty());  // a full run: no note
+        storage.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1")});
+        QVERIFY(partialSelectionNote(storage).contains(QStringLiteral("isn't comparable")));
+        TestResult cpu = storage;
+        cpu.testId = QStringLiteral("cpu");
+        QVERIFY(partialSelectionNote(cpu).isEmpty());
+    }
+
     void outputFileIsNeverWrittenThroughALink()
     {
         QTemporaryDir dir;
@@ -595,6 +607,7 @@ private slots:
         QVERIFY(subs.value(QStringLiteral("int")).toObject().value(QStringLiteral("score")).toDouble() > 0);
         QCOMPARE(subs.value(QStringLiteral("fp")).toObject().value(QStringLiteral("status")).toString(), QStringLiteral("not_run"));
         QCOMPARE(cpu.value(QStringLiteral("selection")).toArray().size(), 1);
+        QVERIFY(cpu.value(QStringLiteral("note")).isNull());  // only Storage carries the "measured on its own" note
         // Named, but not there on this PC: not available, exit 3.
         QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("npu.detect"), QStringLiteral("-q")}, data, ini, smoke).code,
                  int(cli::kNotAvailable));

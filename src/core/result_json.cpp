@@ -4,6 +4,7 @@
 #include "core/busy_monitor.h"
 #include "core/itest.h"
 #include "core/redact.h"
+#include "core/result_rules.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -143,6 +144,7 @@ QJsonObject testJson(const ResultJson &in, const TestResult &t)
     const QStringList selected = t.options.value(QString(kSubTestsOptionKey)).toStringList();
     // The sub-tests the run was limited to (empty = the test's whole run).
     const QStringList selection = selected;
+    o.insert(QStringLiteral("note"), nullable(partialSelectionNote(t)));
     o.insert(QStringLiteral("scoreComplete"), t.score.has_value());
     o.insert(QStringLiteral("selection"), selection.isEmpty() ? QJsonValue() : QJsonValue(QJsonArray::fromStringList(selection)));
     o.insert(QStringLiteral("startedAt"), timeOrNull(t.startedAt));

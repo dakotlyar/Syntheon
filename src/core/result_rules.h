@@ -21,4 +21,9 @@ class ITest;
 void applyResultRules(const ITest &test, TestResult &result,
                       const std::function<void(const QString &message)> &onError);
 
+// The note a result carries when only some of its sub-tests were run (`-s`). Storage reads faster on its own than after the
+// full test's ~60 GB of writes, so a partial Storage result says it isn't comparable with the same part in a full run.
+// "" for anything else. Words only: no score or measurement depends on it.
+QString partialSelectionNote(const TestResult &result);
+
 } // namespace sb

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/itest.h"
 #include "core/redact.h"
+#include "core/result_rules.h"
 #include "core/result_json.h"
 
 #include <QDir>
@@ -105,6 +107,17 @@ private slots:
         QCOMPARE(metrics.at(0).toObject().value(QStringLiteral("key")).toString(), QStringLiteral("latency.p99"));
         QCOMPARE(metrics.at(0).toObject().value(QStringLiteral("direction")).toString(), QStringLiteral("lower"));
         QVERIFY(metrics.at(1).toObject().value(QStringLiteral("value")).isNull());  // NaN is null, not an invalid file
+    }
+
+    void aPartialStorageResultCarriesTheNoteInTheFile()
+    {
+        ResultJson in = sample();
+        in.tests[0].testId = QStringLiteral("storage");
+        QVERIFY(resultToJson(in).value(QStringLiteral("tests")).toArray().at(0).toObject().value(QStringLiteral("note")).isNull());
+        in.tests[0].options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1")});
+        const QJsonObject t = resultToJson(in).value(QStringLiteral("tests")).toArray().at(0).toObject();
+        QVERIFY(t.value(QStringLiteral("note")).toString().contains(QStringLiteral("not after the full Storage test's writes")));
+        QVERIFY(t.value(QStringLiteral("score")).toDouble() == 1000.0);  // the score is untouched
     }
 
     void rawOnlyWithTheSwitch()

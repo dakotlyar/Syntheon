@@ -67,4 +67,11 @@ void applyResultRules(const ITest &test, TestResult &r, const std::function<void
     }
 }
 
+QString partialSelectionNote(const TestResult &r)
+{
+    if (r.testId != QLatin1StringView("storage") || selectedSubTests(r.options).isEmpty())
+        return {};
+    return QStringLiteral("Measured on its own, not after the full Storage test's writes, so it isn't comparable with the same part in a full Storage run.");
+}
+
 } // namespace sb

@@ -497,6 +497,13 @@
               }
             }
           }
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "A line to show with the result. Today: a Storage result from a partial sub-test selection says it was measured on its own, so it isn't comparable with the same part in a full Storage run."
         }
       }
     },

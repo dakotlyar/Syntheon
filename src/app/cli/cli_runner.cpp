@@ -11,6 +11,7 @@
 #include "core/orchestrator.h"
 #include "core/power_inhibitor.h"
 #include "core/registry.h"
+#include "core/result_rules.h"
 #include "core/result_json.h"
 #include "core/safe_output.h"
 #include "privileged/privileged_ops.h"
@@ -439,6 +440,8 @@ int Runner::finish(const Outcome &outcome, const QVector<TestResult> &all)
                     .arg(what, -14)
                     .arg(detail, -28)
                     .arg(t.durationMs > 0 ? durationWord(t.durationMs) : QString()));
+            if (const QString own = partialSelectionNote(t); !own.isEmpty())
+                say(QStringLiteral("            Note: ") + own);
         }
     }
     return code;
