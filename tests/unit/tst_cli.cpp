@@ -320,6 +320,116 @@ private slots:
         QCOMPARE(installs, 0);
     }
 
+    // `-f` with a planted link in the machine's runtime folder is refused, and nothing is installed through it.
+    // The real RuntimeInstaller runs here, but with a fake archiver and a download address that is never opened.
+    void fetchNpuRefusesALinkInTheRuntimeFolderAndInstallsNothing()  // EC-P5 (+2 security) -> 7
+    {
+        struct CountingArchiver : npu::Archiver {
+            int calls = 0;
+            bool list(const QString &, const QString &, QStringList *, QString *, const npu::CancelFn &) override { ++calls; return false; }
+            bool extract(const QString &, const QString &, const QString &, const QStringList &, QString *, const npu::CancelFn &) override { ++calls; return false; }
+        };
+        QTemporaryDir root, elsewhere;
+        QVERIFY(root.isValid() && elsewhere.isValid());
+        npu::RuntimePin pin;
+        pin.vendor = npu::NpuVendor::Intel;
+        pin.os = QStringLiteral("linux");
+        pin.arch = QStringLiteral("x86_64");
+        pin.id = QStringLiteral("linkrt");
+        pin.version = QStringLiteral("1.0");
+        pin.engineDir = QStringLiteral("lib");
+        pin.archives = {{QStringLiteral("a.tar.gz"), QStringLiteral("https://example.invalid/a.tar.gz"), QStringLiteral("tgz"), QString(64, QLatin1Char('0')), 100}};
+        pin.files = {{0, QStringLiteral("a/x"), QStringLiteral("lib/x"), QString(64, QLatin1Char('1')), 10}};
+        // The planted link: the vendor's folder under the machine's runtimes folder is a link to somewhere else.
+        QVERIFY(QDir().mkpath(npu::runtimesRoot(root.path())));
+        if (!sb::testing::makeDirLink(elsewhere.path(), npu::runtimesRoot(root.path()) + QStringLiteral("/intel")))
+            QSKIP("this platform won't make a link here");
+
+        CountingArchiver tar;
+        int downloads = 0, models = 0;
+        cli::NpuFetchRequest rq;
+        rq.backend.root = root.path();
+        rq.backend.pinFor = [&pin](npu::NpuVendor) { return &pin; };
+        rq.backend.vcMissing = [](const QString &) { return false; };
+        rq.backend.detect = [&] {
+            npu::NpuDetect d;
+            d.vendor = npu::NpuVendor::Intel;
+            d.reason = npu::checkInstalledRuntime(pin, root.path(), false).state == npu::RuntimeState::Ready ? npu::NaReason::None : npu::NaReason::RuntimeDamaged;
+            return d;
+        };
+        rq.backend.install = [&](const npu::RuntimePin &p, bool vcOnly, const npu::CancelFn &c, const std::function<void(const npu::InstallProgress &)> &prog) {
+            npu::InstallOptions o;
+            o.root = root.path();
+            o.archiver = &tar;
+            o.urlFor = [&downloads](const npu::RuntimeArchive &) { ++downloads; return QUrl::fromLocalFile(QStringLiteral("/nonexistent/never-opened")); };
+            npu::RuntimeInstaller installer(p, o);
+            return vcOnly ? installer.installVcRuntime(c, prog) : installer.install(c, prog);
+        };
+        rq.backend.models = [&models](const npu::Pack &, const QString &, const QString &, const QString &, const npu::CancelFn &,
+                                      const std::function<void(const npu::FetchProgress &)> &) {
+            ++models;
+            return npu::FetchResult{};
+        };
+        rq.backend.check = [](npu::NpuVendor, const npu::CancelFn &) { return QString(); };
+        rq.cacheRoot = root.filePath(QStringLiteral("cache"));
+        const cli::NpuFetchOutcome out = cli::fetchNpu(rq);
+        QVERIFY2(!out.note.isEmpty(), "a refused install must say why");
+        QVERIFY(QDir(elsewhere.path()).isEmpty());   // nothing was written through the link
+        QCOMPARE(downloads, 0);
+        QCOMPARE(tar.calls, 0);
+        QCOMPARE(models, 0);                          // and the run stopped before the model pack
+    }
+
+    // The same for a planted link at the model cache (npu-cache) folder, with the real model fetcher on a
+    // `file://` source that doesn't exist (so no network contact is possible either way).
+    void fetchNpuRefusesALinkAtTheModelCacheAndWritesNothingThroughIt()  // EC-P5 (+2 security) -> 7
+    {
+        QTemporaryDir base, elsewhere;
+        QVERIFY(base.isValid() && elsewhere.isValid());
+        const QString cache = base.filePath(QStringLiteral("data"));
+        QVERIFY(QDir().mkpath(cache));
+        if (!sb::testing::makeDirLink(elsewhere.path(), cache + QStringLiteral("/npu-models")))
+            QSKIP("this platform won't make a link here");
+        npu::RuntimePin pin;
+        pin.vendor = npu::NpuVendor::Amd;
+        pin.arch = QStringLiteral("x86_64");
+        cli::NpuFetchRequest rq;
+        rq.backend = realNpuSetupBackend();           // the real model fetcher; install and check stay fake
+        rq.backend.pinFor = [&pin](npu::NpuVendor) { return &pin; };
+        rq.backend.vcMissing = [](const QString &) { return false; };
+        rq.backend.detect = [] {
+            npu::NpuDetect d;
+            d.vendor = npu::NpuVendor::Amd;
+            d.reason = npu::NaReason::None;           // the runtime is in; only the model pack is missing
+            return d;
+        };
+        int installs = 0;
+        rq.backend.install = [&installs](const npu::RuntimePin &, bool, const npu::CancelFn &, const std::function<void(const npu::InstallProgress &)> &) {
+            ++installs;
+            return npu::InstallResult{};
+        };
+        rq.backend.check = [](npu::NpuVendor, const npu::CancelFn &) { return QString(); };
+        rq.cacheRoot = cache;
+        rq.packSource = QStringLiteral("file:///nonexistent-pack-source");
+        rq.acceptAmd = true;
+        const cli::NpuFetchOutcome out = cli::fetchNpu(rq);
+        QVERIFY2(!out.note.isEmpty(), "a refused model download must say why");
+        QVERIFY(QDir(elsewhere.path()).isEmpty());
+        QCOMPARE(installs, 0);
+    }
+
+    void aPartialStorageResultSaysItWasMeasuredOnItsOwn()
+    {
+        TestResult storage;
+        storage.testId = QStringLiteral("storage");
+        QVERIFY(partialSelectionNote(storage).isEmpty());  // a full run: no note
+        storage.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1")});
+        QVERIFY(partialSelectionNote(storage).contains(QStringLiteral("isn't comparable")));
+        TestResult cpu = storage;
+        cpu.testId = QStringLiteral("cpu");
+        QVERIFY(partialSelectionNote(cpu).isEmpty());
+    }
+
     void outputFileIsNeverWrittenThroughALink()
     {
         QTemporaryDir dir;
@@ -448,6 +558,32 @@ private slots:
         QVERIFY2(r.err.contains(QStringLiteral("not available")), qPrintable(r.err));
     }
 
+    void exeRamRunNeverReachesPkexecAndSaysModuleDetailsWereNotRead()  // EC-P5 (+2 security) -> 7
+    {
+        QTemporaryDir dir;
+        const QString bin = dir.filePath(QStringLiteral("bin"));
+        QVERIFY(QDir().mkpath(bin));
+        const QString marker = dir.filePath(QStringLiteral("pkexec-was-run"));
+        QFile fake(bin + QStringLiteral("/pkexec"));
+        QVERIFY(fake.open(QIODevice::WriteOnly));
+        fake.write("#!/bin/sh\ntouch '" + marker.toLocal8Bit() + "'\nexit 1\n");
+        fake.close();
+        fake.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        const QString out = dir.filePath(QStringLiteral("o.json"));
+        // RAM is the test that wants the privileged SMBIOS read for the module list.
+        const Result r = runExe({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("ram"), QStringLiteral("-s"), QStringLiteral("ram.latency"),
+                                 QStringLiteral("-n"), QStringLiteral("-q"), QStringLiteral("-j"), QStringLiteral("-o"), out},
+                                dir.filePath(QStringLiteral("data")), dir.filePath(QStringLiteral("s.ini")), {QStringLiteral("SYNTHEON_SMOKE=1")}, bin);
+        QVERIFY2(r.code == 0 || r.code == int(cli::kNotAvailable), qPrintable(QString::number(r.code) + r.err));
+        QVERIFY2(!QFileInfo::exists(marker), "the command line must never start pkexec");
+        const QJsonObject mem = QJsonDocument::fromJson(slurp(out)).object().value(QStringLiteral("system")).toObject().value(QStringLiteral("memory")).toObject();
+        QVERIFY(mem.contains(QStringLiteral("modules_known")));
+        // Module details come from udev or are not read: never from the privileged helper's SMBIOS read.
+        QVERIFY2(mem.value(QStringLiteral("modules_source")).toString() != QStringLiteral("smbios"), "SMBIOS needs the helper");
+        if (mem.value(QStringLiteral("modules")).toArray().isEmpty())
+            QVERIFY(!mem.value(QStringLiteral("modules_known")).toBool());   // "not read", not an empty list claimed as known
+    }
+
     void exeRunsOneSubTestAloneWithItsScoreAndNoTotal()
     {
         QTemporaryDir dir;
@@ -471,6 +607,7 @@ private slots:
         QVERIFY(subs.value(QStringLiteral("int")).toObject().value(QStringLiteral("score")).toDouble() > 0);
         QCOMPARE(subs.value(QStringLiteral("fp")).toObject().value(QStringLiteral("status")).toString(), QStringLiteral("not_run"));
         QCOMPARE(cpu.value(QStringLiteral("selection")).toArray().size(), 1);
+        QVERIFY(cpu.value(QStringLiteral("note")).isNull());  // only Storage carries the "measured on its own" note
         // Named, but not there on this PC: not available, exit 3.
         QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("npu.detect"), QStringLiteral("-q")}, data, ini, smoke).code,
                  int(cli::kNotAvailable));

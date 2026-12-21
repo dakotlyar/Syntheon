@@ -12,6 +12,7 @@
 #include "tests/storage/storage_test.h"
 #include "tests/common/stub_test.h"
 
+#include "core/result_rules.h"
 #include "core/units.h"
 
 namespace sb::tests {
@@ -218,6 +219,8 @@ DetailLayout StorageTest::detail(const TestResult &r) const
         note += QStringLiteral("; writes about %1 GB").arg(wearGb);
     note += QStringLiteral(".");
     d.blocks.append({{}, NoteBlock{note, Tone::Good}});
+    if (const QString own = partialSelectionNote(r); !own.isEmpty())
+        d.blocks.append({{}, NoteBlock{own, Tone::Warn}});
     if (kind == QLatin1StringView("HDD"))
         d.blocks.append({{}, NoteBlock{QStringLiteral("The sequential patterns dominate on a spinning disk; for 4 KiB "
                                                        "random I/O, an SSD is the meaningful comparison."),
