@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# The command line on Windows, the way Benchy runs it: a pipe for stdout and stderr, no
-# terminal, the exit code read from the process. The exe is a windowed program (it asks
+# The command line on Windows: redirected stdout and stderr, with the exit code read
+# from the process. The exe is a windowed program (it asks
 # for administrator rights through its manifest, which the runner has), so a terminal
 # would not wait for it; Start-Process -Wait does.
 #
@@ -40,11 +40,15 @@ function Invoke-Syntheon([string]$Arguments) {
 }
 
 if ((Invoke-Syntheon '-V') -ne 0) { throw '-V did not exit 0' }
+if ((Get-Content (Join-Path $work 'stdout.txt') -Raw) -notmatch '(?m)^Syntheon \S+ \([^\r\n]+\), result schema 1\.0\r?$') {
+    throw '-V did not print the version and schema to redirected stdout'
+}
 if ((Invoke-Syntheon '-h') -ne 0) { throw '-h did not exit 0' }
 if ((Invoke-Syntheon '-c -t bogus') -ne 2) { throw 'a bad test name did not exit 2' }
 if ((Invoke-Syntheon '-l') -ne 0) { throw '-l did not exit 0' }
 
-$json = Join-Path $work 'out.json'
+# Exercise quoting and Unicode on the same run, rather than defaulting to ASCII paths.
+$json = Join-Path $work ("result " + [char]0x6E2C + ".json")
 if ($Mode -eq 'devhooks') {
     $code = Invoke-Syntheon "-c -t cpu ram -j -o `"$json`" -q"
 } else {

@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #ifdef Q_OS_LINUX
@@ -36,20 +37,26 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include <stdlib.h>
+#include <shellapi.h>
 #endif
 
 namespace {
 
-// argv as Qt strings. On Windows the wide argv, so a path with accents or a
-// non-Latin name arrives as typed.
-QStringList commandLineArguments(int argc, char *argv[])
+std::optional<QStringList> commandLineArguments(int argc, char *argv[])
 {
     QStringList args;
 #ifdef Q_OS_WIN
+    Q_UNUSED(argc)
     Q_UNUSED(argv)
-    for (int i = 1; i < __argc && i < argc + 0x7fff; ++i)
-        args << QString::fromWCharArray(__wargv[i]);
+    // The windowed Qt entry point supplies narrow argv; the CRT need not
+    // initialise __wargv. Parse the OS command line directly to keep Unicode paths.
+    int count = 0;
+    wchar_t **wideArgs = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!wideArgs)
+        return std::nullopt;
+    for (int i = 1; i < count; ++i)
+        args << QString::fromWCharArray(wideArgs[i]);
+    LocalFree(wideArgs);
 #else
     for (int i = 1; i < argc; ++i)
         args << QString::fromLocal8Bit(argv[i]);
@@ -94,14 +101,21 @@ int main(int argc, char *argv[])
     // anything unknown is an error (exit 2), so a mis-typed or mis-quoted call never
     // starts a window or runs something else. This is before anything touches data
     // or loads a plugin, so --help and --version touch nothing.
-    const QStringList cliArgs = commandLineArguments(argc, argv);
-    const bool cliMode = !cliArgs.isEmpty();
+    const auto cliArgs = commandLineArguments(argc, argv);
+    if (!cliArgs) {
+#ifdef Q_OS_WIN
+        prepareWindowsCli();
+#endif
+        std::fputs("Syntheon: could not read the command line.\n", stderr);
+        return sb::cli::kError;
+    }
+    const bool cliMode = !cliArgs->isEmpty();
     sb::cli::ParseResult parsed;
     if (cliMode) {
 #ifdef Q_OS_WIN
         prepareWindowsCli();
 #endif
-        parsed = sb::cli::parse(cliArgs);
+        parsed = sb::cli::parse(*cliArgs);
         if (!parsed.ok()) {
             std::fputs(qPrintable(QStringLiteral("Syntheon: ") + parsed.error + QStringLiteral("\nTry --help.\n")), stderr);
             return sb::cli::kBadArguments;
@@ -175,6 +189,7 @@ int main(int argc, char *argv[])
         qtArgv.push_back(platformName);
     }
     int qtArgc = int(qtArgv.size());
+    qtArgv.push_back(nullptr);
     QGuiApplication app(qtArgc, qtArgv.data());
     QGuiApplication::setApplicationName(QStringLiteral("Syntheon"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Syntheon"));

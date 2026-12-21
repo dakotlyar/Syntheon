@@ -41,7 +41,7 @@ ResultJson sample()
     cpu.subResults.append({QStringLiteral("int"), Status::Ok, {}, 1100.0});
     cpu.options.insert(QStringLiteral("drive"), QDir::homePath() + QStringLiteral("/scratch"));
 
-    TestResult npu = TestResult::notAvailable(QStringLiteral("runtime missing in %1/.local/share/Syntheon (see https://user:pw@example.org/p?token=abc)").arg(QDir::homePath()));
+    TestResult npu = TestResult::notAvailable(QStringLiteral("runtime missing in %1/data/Syntheon (see https://user:pw@example.org/p?token=abc)").arg(QDir::homePath()));
     npu.testId = QStringLiteral("npu");
     in.tests = {cpu, npu};
     return in;
@@ -73,13 +73,24 @@ private slots:
         QVERIFY2(!bytes.contains(home.toUtf8()), "the home folder leaked");
         QVERIFY(!bytes.contains("user:pw"));
         QVERIFY(!bytes.contains("token=abc"));
-        QVERIFY(bytes.contains("~/.local/share/Syntheon"));
-        QVERIFY(bytes.contains("~/scratch"));  // an option value too
+#ifdef Q_OS_WIN
+        const QByteArray homeToken("%USERPROFILE%");
+#else
+        const QByteArray homeToken("~");
+#endif
+        QVERIFY(bytes.contains(homeToken + "/data/Syntheon"));
+        QVERIFY(bytes.contains(homeToken + "/scratch"));  // an option value too
         // Other users' mounts and profiles, whoever is running (made-up names).
         QCOMPARE(redactPaths(QStringLiteral("/run/media/zed/USB/a and /media/zed/b and C:\\Users\\Zed\\x"), QStringLiteral("/home/ann")),
                  QStringLiteral("/run/media/<user>/USB/a and /media/<user>/b and C:\\Users\\<user>\\x"));
         // A folder that only starts with the home folder's name is not the home folder.
-        QCOMPARE(redactPaths(QStringLiteral("/home/ann/x and /home/annabel/y"), QStringLiteral("/home/ann")), QStringLiteral("~/x and /home/annabel/y"));
+#ifdef Q_OS_WIN
+        QCOMPARE(redactPaths(QStringLiteral("X:\\Example\\ANN\\x and X:/Example/Annabel/y"), QStringLiteral("X:/Example/Ann")),
+                 QStringLiteral("%USERPROFILE%\\x and X:/Example/Annabel/y"));
+#else
+        QCOMPARE(redactPaths(QStringLiteral("/example/ann/x and /example/annabel/y"), QStringLiteral("/example/ann")),
+                 QStringLiteral("~/x and /example/annabel/y"));
+#endif
     }
 
     void serialsUuidsAndMacsNeverAppearButHostnameAndRunIdStay()

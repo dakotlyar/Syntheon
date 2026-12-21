@@ -178,6 +178,7 @@ endif()
 
 # ---------------------------------------------------------------- Windows: manifest, version, icon
 if(WIN32)
+    target_link_libraries(syntheon_app PRIVATE shell32) # CommandLineToArgvW
     # The exe's resources: icon and version info (file version X.Y.Z.0)
     # from the .rc, plus the manifest asking for administrator rights (P12/D1).
     set(SYNTHEON_SOURCE_DIR "${PROJECT_SOURCE_DIR}")
