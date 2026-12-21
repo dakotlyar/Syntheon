@@ -320,7 +320,7 @@ private slots:
         QCOMPARE(installs, 0);
     }
 
-    // Kallus: `-f` with a planted link in the machine's runtime folder is refused, and nothing is installed through it.
+    // `-f` with a planted link in the machine's runtime folder is refused, and nothing is installed through it.
     // The real RuntimeInstaller runs here, but with a fake archiver and a download address that is never opened.
     void fetchNpuRefusesALinkInTheRuntimeFolderAndInstallsNothing()  // EC-P5 (+2 security) -> 7
     {
@@ -380,7 +380,7 @@ private slots:
         QCOMPARE(models, 0);                          // and the run stopped before the model pack
     }
 
-    // Kallus: the same for a planted link at the model cache (npu-cache) folder, with the real model fetcher on a
+    // The same for a planted link at the model cache (npu-cache) folder, with the real model fetcher on a
     // `file://` source that doesn't exist (so no network contact is possible either way).
     void fetchNpuRefusesALinkAtTheModelCacheAndWritesNothingThroughIt()  // EC-P5 (+2 security) -> 7
     {
