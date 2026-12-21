@@ -40,6 +40,7 @@ struct RunMeta {
     // configured. Handed to tests via RunContext/ProbeContext.
     QString npuPackSource;
     QString npuCacheRoot;
+    std::optional<RunSelection> requested;
 };
 
 // Live progress for the queue row of test `index` (canonical plan position).

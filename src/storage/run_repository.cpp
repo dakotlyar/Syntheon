@@ -47,6 +47,23 @@ QJsonObject parseObject(const QString &s)
     return QJsonDocument::fromJson(s.toUtf8()).object();
 }
 
+QVariant storedSelection(const std::optional<RunSelection> &selection)
+{
+    if (!selection)
+        return nullableText({});
+    return toJson(QJsonObject{{QStringLiteral("tests"), QJsonArray::fromStringList(selection->tests)},
+                              {QStringLiteral("subtests"), QJsonArray::fromStringList(selection->subtests)}});
+}
+
+std::optional<RunSelection> readSelection(const QVariant &stored)
+{
+    const QJsonObject object = parseObject(stored.toString());
+    const QJsonValue tests = object.value(QStringLiteral("tests")), subs = object.value(QStringLiteral("subtests"));
+    if (!tests.isArray() || !subs.isArray())
+        return std::nullopt;
+    return RunSelection{tests.toVariant().toStringList(), subs.toVariant().toStringList()};
+}
+
 // For NOT NULL text columns: a null QString would bind as SQL NULL.
 QString notNull(const QString &s)
 {
@@ -115,7 +132,7 @@ std::optional<qint64> RunRepository::insertRun(const RunRecord &r)
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "INSERT INTO runs (uuid, kind, status, started_at, finished_at, app_version, app_build, machine_label, "
-        "overall_score, system_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        "overall_score, system_json, requested_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     q.addBindValue(r.uuid.toString(QUuid::WithoutBraces));
     q.addBindValue(toKey(r.kind));
     q.addBindValue(toKey(r.status));
@@ -126,6 +143,7 @@ std::optional<qint64> RunRepository::insertRun(const RunRecord &r)
     q.addBindValue(notNull(r.system.machineLabel));
     q.addBindValue(nullableReal(r.overall));
     q.addBindValue(toJson(r.system.toJson()));
+    q.addBindValue(storedSelection(r.requested));
     if (!q.exec()) {
         fail(QStringLiteral("insert run"), q.lastError().text());
         return std::nullopt;
@@ -374,7 +392,7 @@ std::optional<RunRecord> RunRepository::load(const QUuid &uuid)
 {
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral("SELECT id, kind, status, started_at, finished_at, app_version, app_build, "
-                             "overall_score, system_json FROM runs WHERE uuid = ?"));
+                             "overall_score, system_json, requested_json FROM runs WHERE uuid = ?"));
     q.addBindValue(uuid.toString(QUuid::WithoutBraces));
     if (!q.exec()) {
         fail(QStringLiteral("load run"), q.lastError().text());
@@ -394,6 +412,7 @@ std::optional<RunRecord> RunRepository::load(const QUuid &uuid)
     r.appBuild = q.value(6).toString();
     r.overall = optionalReal(q.value(7));
     r.system = SystemSnapshot::fromJson(parseObject(q.value(8).toString()));
+    r.requested = readSelection(q.value(9));
 
     QSqlQuery tq(m_db);
     tq.prepare(QStringLiteral("SELECT id, test_id, test_version, formula_version, status, status_reason, score, "

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "app/app_runtime.h"
 #include "app/cli/cli_args.h"
 #include "app/cli/cli_npu.h"
 #include "app/cli/cli_runner.h"
@@ -10,6 +11,9 @@
 #include "dir_link.h"
 #include "storage/settings_store.h"
 #include "storage/storage.h"
+#include "tests/common/stub_clock.h"
+#include "tests/cpu/crypto_client.h"
+#include "tests/gpu/client/gpu_client.h"
 
 #include <QDir>
 #include <QJsonArray>
@@ -17,6 +21,7 @@
 #include <QJsonObject>
 #include <QFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -611,6 +616,80 @@ private slots:
         // Named, but not there on this PC: not available, exit 3.
         QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("npu.detect"), QStringLiteral("-q")}, data, ini, smoke).code,
                  int(cli::kNotAvailable));
+    }
+
+    void cliPersistsUnavailableSelectionsForHistoryExport()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString data = dir.filePath(QStringLiteral("data")), ini = dir.filePath(QStringLiteral("s.ini"));
+        const QString cliPath = dir.filePath(QStringLiteral("cli.json"));
+        const auto parsed = cli::parse({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("gpu"), QStringLiteral("cpu"),
+                                        QStringLiteral("-s"), QStringLiteral("cpu.crypto"), QStringLiteral("gpu.scenes3d"),
+                                        QStringLiteral("-q"), QStringLiteral("-j"), QStringLiteral("-o"), cliPath});
+        QVERIFY2(parsed.ok(), qPrintable(parsed.error));
+        const QByteArray oldData = qgetenv("SYNTHEON_DATA_DIR"), oldIni = qgetenv("SYNTHEON_SETTINGS_FILE");
+        const auto restore = qScopeGuard([&] {
+            qputenv("SYNTHEON_DATA_DIR", oldData);
+            qputenv("SYNTHEON_SETTINGS_FILE", oldIni);
+            cpu::CryptoClient::setWorkerForTests({});
+            gpu::GpuClient::setWorkerForTests({});
+            tests::setStubTimeScale(-1.0);
+        });
+        qputenv("SYNTHEON_DATA_DIR", data.toUtf8());
+        qputenv("SYNTHEON_SETTINGS_FILE", ini.toUtf8());
+        // Run the real CLI runner with dev hooks: CPU's probe drops the only named part
+        // when its worker is missing; the GPU worker returns fake measurements.
+        cpu::CryptoClient::setWorkerForTests(dir.filePath(QStringLiteral("missing-worker")));
+        gpu::GpuClient::setWorkerForTests(QStringLiteral(SB_FAKE_GPUWORKER), {QStringLiteral("ok")});
+        tests::setStubTimeScale(0.02);
+        QCOMPARE(cli::run(parsed.args, /*noDisplay=*/false), int(cli::kNotAvailable));
+        const QJsonObject cli = QJsonDocument::fromJson(slurp(cliPath)).object();
+        const QJsonObject cliRun = cli.value(QStringLiteral("run")).toObject();
+        const QJsonObject requested = cliRun.value(QStringLiteral("requested")).toObject();
+        QCOMPARE(requested.value(QStringLiteral("tests")).toArray(), (QJsonArray{QStringLiteral("gpu"), QStringLiteral("cpu")}));
+        QCOMPARE(requested.value(QStringLiteral("subtests")).toArray(),
+                 (QJsonArray{QStringLiteral("cpu.crypto"), QStringLiteral("gpu.scenes3d")}));
+        const QJsonArray cliTests = cli.value(QStringLiteral("tests")).toArray();
+        QCOMPARE(cliTests.size(), 2);
+        const QJsonObject cpu = cliTests.at(0).toObject(), gpu = cliTests.at(1).toObject();
+        QCOMPARE(cpu.value(QStringLiteral("id")).toString(), QStringLiteral("cpu"));
+        QCOMPARE(cpu.value(QStringLiteral("status")).toString(), QStringLiteral("not_available"));
+        QCOMPARE(gpu.value(QStringLiteral("id")).toString(), QStringLiteral("gpu"));
+        const auto scenesScore = [](const QJsonObject &test) {
+            return test.value(QStringLiteral("subtests")).toObject().value(QStringLiteral("scenes3d")).toObject().value(QStringLiteral("score"));
+        };
+        QVERIFY(scenesScore(gpu).toDouble() > 0);
+        QVERIFY(gpu.value(QStringLiteral("score")).isNull());
+
+        AppRuntime::Options options;
+        options.noElevation = true;
+        options.dataFolder = data;
+        options.settingsFile = ini;
+        AppRuntime rt(options);
+        rt.storageController().open();
+        QVERIFY(rt.storage().isOpen());
+        HistoryModel &history = rt.history();
+        history.reload();
+        QCOMPARE(history.rowCount(), 1);
+        const QString id = history.data(history.index(0), HistoryModel::UuidRole).toString();
+        QCOMPARE(id, cliRun.value(QStringLiteral("id")).toString());
+        QVERIFY(rt.results().openFromHistory(id));
+        const QString path = dir.filePath(QStringLiteral("history.json"));
+        const QVariantMap outcome = rt.results().exportJson(QUrl::fromLocalFile(path));
+        QVERIFY2(outcome.value(QStringLiteral("ok")).toBool(), qPrintable(outcome.value(QStringLiteral("text")).toString()));
+
+        const QJsonObject exported = QJsonDocument::fromJson(slurp(path)).object();
+        const QJsonObject exportedRun = exported.value(QStringLiteral("run")).toObject();
+        QCOMPARE(exportedRun.value(QStringLiteral("requested")).toObject(), requested);
+        QCOMPARE(exportedRun.value(QStringLiteral("source")).toString(), QStringLiteral("gui"));
+        QVERIFY(!exportedRun.contains(QStringLiteral("exitCode")));
+        const QJsonArray exportedTests = exported.value(QStringLiteral("tests")).toArray();
+        QCOMPARE(exportedTests.size(), 1);  // no History row was made for the dropped CPU
+        const QJsonObject exportedGpu = exportedTests.at(0).toObject();
+        QCOMPARE(exportedGpu.value(QStringLiteral("id")).toString(), QStringLiteral("gpu"));
+        QCOMPARE(scenesScore(exportedGpu), scenesScore(gpu));
+        QCOMPARE(exportedGpu.value(QStringLiteral("score")), gpu.value(QStringLiteral("score")));
     }
 
     void exeWritesJsonToStdoutOrFileAndRefusesALinkedOutput()

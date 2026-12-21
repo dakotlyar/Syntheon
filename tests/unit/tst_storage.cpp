@@ -171,7 +171,7 @@ private slots:
         QCOMPARE(q.value(0).toInt(), 42);
     }
 
-    void embeddedSchemaVersion() { QCOMPARE(Database::schemaVersion(), 1); }
+    void embeddedSchemaVersion() { QCOMPARE(Database::schemaVersion(), 2); }
 
     void migrateFromEmpty()
     {
@@ -180,9 +180,9 @@ private slots:
         const auto m = Database::migrate(path);
         QVERIFY2(m.ok(), qPrintable(m.error));
         QCOMPARE(m.fromVersion, 0);
-        QCOMPARE(m.toVersion, 1);
+        QCOMPARE(m.toVersion, 2);
         QVERIFY(m.backupPath.isEmpty());  // nothing to back up for a new file
-        QCOMPARE(userVersion(path), 1);
+        QCOMPARE(userVersion(path), 2);
 
         Database::ScopedConnection c(path, QStringLiteral("t"));
         QSqlQuery q(c.db());
@@ -197,8 +197,44 @@ private slots:
         // Opening again is a no-op.
         const auto again = Database::migrate(path);
         QVERIFY(again.ok());
-        QCOMPARE(again.fromVersion, 1);
+        QCOMPARE(again.fromVersion, 2);
         QVERIFY(again.backupPath.isEmpty());
+    }
+
+    void upgradeV1KeepsScoresAndLeavesSelectionAbsent()
+    {
+        QTemporaryDir dir, scripts;
+        QVERIFY(dir.isValid() && scripts.isValid());
+        QVERIFY(QFile::copy(QStringLiteral(":/syntheon/migrations/0001_init.sql"),
+                            scripts.filePath(QStringLiteral("0001_init.sql"))));
+        const QString old = dir.filePath(QStringLiteral("old.db")), path = dir.filePath(QStringLiteral("syntheon.db"));
+        QVERIFY(Database::migrate(old, scripts.path()).ok());
+        const QUuid id = QUuid::createUuid();
+        {
+            Database::ScopedConnection c(old, QStringLiteral("t"));
+            QSqlQuery q(c.db());
+            QVERIFY(q.prepare(QStringLiteral("INSERT INTO runs (id, uuid, kind, status, started_at, app_version, app_build, "
+                                             "machine_label, overall_score, system_json) VALUES "
+                                             "(1, ?, 'standard', 'completed', '2026-10-15T14:02:03.456Z', '0.7.0', '', '', 1234.5, '{}')")));
+            q.addBindValue(id.toString(QUuid::WithoutBraces));
+            QVERIFY(q.exec());
+            QVERIFY(q.exec(QStringLiteral("INSERT INTO test_results (run_id, position, test_id, test_version, formula_version, "
+                                          "status, score, options_json) VALUES (1, 0, 'cpu', 1, 1, 'ok', 1234.5, '{}')")));
+        }
+        QVERIFY(QFile::copy(old, path));
+        const auto m = Database::migrate(path);
+        QVERIFY2(m.ok(), qPrintable(m.error));
+        QCOMPARE(m.fromVersion, 1);
+        QCOMPARE(m.toVersion, 2);
+        QCOMPARE(userVersion(old), 1);
+        QCOMPARE(userVersion(m.backupPath), 1);
+        Database::ScopedConnection c(path, QStringLiteral("t"));
+        const auto loaded = RunRepository(c.db()).load(id);
+        QVERIFY(loaded);
+        QVERIFY(!loaded->requested);
+        QCOMPARE(loaded->overall, std::optional<double>(1234.5));
+        QCOMPARE(loaded->tests.size(), 1);
+        QCOMPARE(loaded->tests.first().score, loaded->overall);
     }
 
     void refuseNewerVersion()

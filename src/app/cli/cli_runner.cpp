@@ -252,7 +252,7 @@ private:
     QString busyCheck(QJsonObject *recordedInto);
     int finish(const Outcome &outcome, const QVector<TestResult> &all);
     // The JSON, to -o (temp file then rename) or to stdout. 0 or the exit code that replaces the run's.
-    int writeJson(const RunRecord &run, const QVector<TestResult> &tests, const QStringList &requested, int exitCode);
+    int writeJson(const RunRecord &run, const QVector<TestResult> &tests, const RunSelection &requested, int exitCode);
 
     const Args &m_a;
     bool m_noDisplay;
@@ -447,7 +447,7 @@ int Runner::finish(const Outcome &outcome, const QVector<TestResult> &all)
     return code;
 }
 
-int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, const QStringList &requested, int exitCode)
+int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, const RunSelection &requested, int exitCode)
 {
     ResultJson in;
     in.source = QStringLiteral("cli");
@@ -457,8 +457,8 @@ int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, co
         const ITest *t = m_registry.find(id);
         return t ? t->info().name : id;
     };
-    in.requestedTests = requested;
-    in.requestedSubtests = m_a.subtests;
+    in.requestedTests = requested.tests;
+    in.requestedSubtests = requested.subtests;
     in.includeRaw = m_a.raw;
     {
         QMutexLocker lock(&m_rawMutex);
@@ -715,6 +715,8 @@ int Runner::run()
     if (stopRequested())
         return kInterrupted;
 
+    const RunSelection selection{requested, m_a.subtests};
+
     // A test whose preconditions aren't met is dropped and recorded as not available, with the
     // precondition's own text; otherwise the orchestrator would refuse the whole plan.
     Plan plan;
@@ -770,7 +772,7 @@ int Runner::run()
         rec.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
         rec.appBuild = QStringLiteral(SYNTHEON_BUILD_ID);
         rec.system = m_snapshot;
-        const int w = writeJson(rec, dropped, requested, code);
+        const int w = writeJson(rec, dropped, selection, code);
         return w != kOk ? w : code;
     };
 
@@ -796,7 +798,8 @@ int Runner::run()
             };
         Orchestrator orchestrator(m_registry, sink, *inhibitor, config);
 
-        const RunMeta meta = makeRunMeta(snapshot, m_store->npuPackSource(), m_storage->dataDir());
+        RunMeta meta = makeRunMeta(snapshot, m_store->npuPackSource(), m_storage->dataDir());
+        meta.requested = selection;
         QEventLoop loop;
         RunRecord finished;
         QHash<int, QString> nameAt;
@@ -897,7 +900,7 @@ int Runner::run()
         if (m_a.json) {
             RunRecord rec = finished;
             rec.tests = all;
-            const int w = writeJson(rec, all, requested, code);
+            const int w = writeJson(rec, all, selection, code);
             if (w != kOk) {
                 written = false;
                 code = w;

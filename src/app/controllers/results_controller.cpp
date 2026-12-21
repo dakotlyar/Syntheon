@@ -309,12 +309,16 @@ QVariantMap ResultsController::exportJson(const QUrl &file) const
     in.source = QStringLiteral("gui");
     in.run = *m_run;
     in.tests = m_run->tests;
-    // History keeps plan rows (even for tests that didn't start) and their
-    // effective options, not the original CLI arguments.
-    for (const TestResult &t : m_run->tests) {
-        in.requestedTests.append(t.testId);
-        for (const QString &subId : selectedSubTests(t.options))
-            in.requestedSubtests.append(t.testId + u'.' + subId);
+    if (m_run->requested) {
+        in.requestedTests = m_run->requested->tests;
+        in.requestedSubtests = m_run->requested->subtests;
+    } else {
+        // GUI runs and older history only have the plan rows and their effective options.
+        for (const TestResult &t : m_run->tests) {
+            in.requestedTests.append(t.testId);
+            for (const QString &subId : selectedSubTests(t.options))
+                in.requestedSubtests.append(t.testId + u'.' + subId);
+        }
     }
     in.testName = [this](const QString &id) { return m_runController.testName(id); };
     const QString err = fs::writeOutputFile(path, resultToJsonBytes(in));

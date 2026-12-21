@@ -15,6 +15,7 @@ qt_add_resources(syntheon_storage "syntheon_migrations"
     PREFIX "/syntheon"
     FILES
         migrations/0001_init.sql
+        migrations/0002_run_selection.sql
 )
 
 target_link_libraries(syntheon_storage PUBLIC syntheon_core Qt6::Sql)

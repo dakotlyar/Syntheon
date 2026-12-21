@@ -8,6 +8,7 @@
 #include <QMap>
 #include <QPointF>
 #include <QString>
+#include <QStringList>
 #include <QUuid>
 #include <QVariantMap>
 #include <QVector>
@@ -105,7 +106,13 @@ struct SystemSnapshot {
     bool operator==(const SystemSnapshot &) const = default;
 };
 
-// The one model shared by GUI, storage and (Phase 9) CLI/JSON.
+struct RunSelection {
+    QStringList tests, subtests;
+
+    bool operator==(const RunSelection &) const = default;
+};
+
+// The one model shared by GUI, storage and CLI/JSON.
 struct RunRecord {
     QUuid uuid;
     RunKind kind = RunKind::Standard;
@@ -115,6 +122,7 @@ struct RunRecord {
     SystemSnapshot system;
     QVector<TestResult> tests;
     std::optional<double> overall;  // sum of scores where countsTowardOverall && score present
+    std::optional<RunSelection> requested;  // validated CLI IDs, before filtering; absent for GUI and older runs
 
     bool operator==(const RunRecord &) const = default;
 };

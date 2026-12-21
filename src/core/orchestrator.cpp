@@ -712,6 +712,7 @@ Orchestrator::StartResult Orchestrator::start(const Plan &plan, const RunMeta &m
     header.appVersion = meta.appVersion;
     header.appBuild = meta.appBuild;
     header.system = meta.system;
+    header.requested = meta.requested;
 
     auto shared = std::make_shared<Shared>(m_config, m_sink, m_inhibitor);
     shared->self = shared;

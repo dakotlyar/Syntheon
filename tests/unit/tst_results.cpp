@@ -823,7 +823,7 @@ private slots:
         QCOMPARE(overallCells().at(0).toMap().value(QStringLiteral("changeText")).toString(), QString());
     }
 
-    void jsonExportUsesSavedSelection()
+    void jsonExportFallsBackToPlanRows()
     {
         startRuntime();
         TestResult cpu = cpuResult(1000);
@@ -831,10 +831,7 @@ private slots:
         TestResult storage = TestResult::withStatus(Status::NotRun);
         storage.testId = QStringLiteral("storage");
         storage.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1"), QStringLiteral("latency")});
-        TestResult npu = TestResult::notAvailable(QStringLiteral("No supported NPU found"));
-        npu.testId = QStringLiteral("npu");
-        npu.subResults = {{QStringLiteral("detect"), Status::NotAvailable, {}, {}}};
-        const auto run = seed(RunStatus::Stopped, QDateTime::currentDateTimeUtc(), {cpu, npu, storage});
+        const auto run = seed(RunStatus::Stopped, QDateTime::currentDateTimeUtc(), {cpu, storage});
         ResultsController &res = m_rt->results();
         QVERIFY(res.openRun(run.uuid.toString(QUuid::WithoutBraces)));
 
@@ -845,7 +842,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QJsonObject exported = QJsonDocument::fromJson(file.readAll()).object().value(QStringLiteral("run")).toObject();
         const QJsonObject requested = exported.value(QStringLiteral("requested")).toObject();
-        const QJsonArray expectedTests{QStringLiteral("cpu"), QStringLiteral("npu"), QStringLiteral("storage")};
+        const QJsonArray expectedTests{QStringLiteral("cpu"), QStringLiteral("storage")};
         const QJsonArray expectedSubtests{QStringLiteral("storage.rnd4k_q1t1"), QStringLiteral("storage.latency")};
         QCOMPARE(requested.value(QStringLiteral("tests")).toArray(), expectedTests);
         QCOMPARE(requested.value(QStringLiteral("subtests")).toArray(), expectedSubtests);
