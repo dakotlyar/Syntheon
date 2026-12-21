@@ -73,6 +73,9 @@ private slots:
         QVERIFY(!bytes.contains("token=abc"));
         QVERIFY(bytes.contains("~/.local/share/Syntheon"));
         QVERIFY(bytes.contains("~/scratch"));  // an option value too
+        // Other users' mounts and profiles, whoever is running (made-up names).
+        QCOMPARE(redactPaths(QStringLiteral("/run/media/zed/USB/a and /media/zed/b and C:\\Users\\Zed\\x"), QStringLiteral("/home/ann")),
+                 QStringLiteral("/run/media/<user>/USB/a and /media/<user>/b and C:\\Users\\<user>\\x"));
         // A folder that only starts with the home folder's name is not the home folder.
         QCOMPARE(redactPaths(QStringLiteral("/home/ann/x and /home/annabel/y"), QStringLiteral("/home/ann")), QStringLiteral("~/x and /home/annabel/y"));
     }

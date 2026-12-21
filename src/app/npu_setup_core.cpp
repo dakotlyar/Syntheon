@@ -76,16 +76,21 @@ QString npuLicenseUrl(NpuVendor vendor)
 {
     switch (vendor) {
     case NpuVendor::Amd: return QStringLiteral("https://ryzenai.docs.amd.com/en/latest/licenses.html");
-    case NpuVendor::Qualcomm: return QStringLiteral("https://github.com/qualcomm/GenieX");  // the SDK's licence ships in its zip and repository
+    case NpuVendor::Qualcomm: return QStringLiteral("https://github.com/qualcomm/GenieX/blob/main/LICENSE");  // BSD-3-Clause
     default: return {};
     }
+}
+
+QString npuLicenseExtraUrl(NpuVendor vendor)
+{
+    return vendor == NpuVendor::Qualcomm ? QStringLiteral("https://github.com/onnxruntime/onnxruntime-qnn/blob/main/LICENSE") : QString();
 }
 
 QString npuLicenseLine(NpuVendor vendor)
 {
     switch (vendor) {
     case NpuVendor::Amd: return QStringLiteral("AMD's Ryzen AI runtime is under AMD's license. Installing it means you accept it.");
-    case NpuVendor::Qualcomm: return QStringLiteral("Qualcomm's AI runtime is under Qualcomm's license. Installing it means you accept it.");
+    case NpuVendor::Qualcomm: return QStringLiteral("Qualcomm's AI runtime is under Qualcomm's license (its QNN libraries come from onnxruntime-qnn: %1). Installing it means you accept it.").arg(npuLicenseExtraUrl(vendor));
     default: return {};
     }
 }

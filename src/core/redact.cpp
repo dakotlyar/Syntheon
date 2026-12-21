@@ -13,6 +13,8 @@ QString redactUrls(const QString &text)
     return out.replace(re, QStringLiteral("\\1\\2"));
 }
 
+static QString redactOtherUsers(QString out);
+
 QString redactPaths(const QString &text, const QString &homeOverride)
 {
     QString out = redactUrls(text);
@@ -20,7 +22,7 @@ QString redactPaths(const QString &text, const QString &homeOverride)
     while (home.size() > 1 && (home.endsWith(u'/') || home.endsWith(u'\\')))
         home.chop(1);
     if (home.size() < 2)  // "/" or nothing: there is no user folder to hide
-        return out;
+        return redactOtherUsers(out);
 #ifdef Q_OS_WIN
     const QString token = QStringLiteral("%USERPROFILE%");
     // Both separators, any case, and the native form of the same folder.
@@ -35,6 +37,17 @@ QString redactPaths(const QString &text, const QString &homeOverride)
     const QRegularExpression re(QRegularExpression::escape(home) + QStringLiteral("(?=/|$|[^A-Za-z0-9_.-])"));
     out.replace(re, token);
 #endif
+    return redactOtherUsers(out);
+}
+
+static QString redactOtherUsers(QString out)
+{
+    // Another account's folders and per-user mounts (a USB drive under /run/media/<user>, a profile under C:\Users\<name>):
+    // the account name is a person's, so it goes, whoever is running.
+    static const QRegularExpression mounts(QStringLiteral("(/run/media/|/media/)[^/\\\\\\s]+(?=/|$|\\s)"));
+    out.replace(mounts, QStringLiteral("\\1<user>"));
+    static const QRegularExpression profiles(QStringLiteral("([A-Za-z]:[\\\\/]Users[\\\\/])[^\\\\/\\s]+(?=[\\\\/]|$|\\s)"), QRegularExpression::CaseInsensitiveOption);
+    out.replace(profiles, QStringLiteral("\\1<user>"));
     return out;
 }
 

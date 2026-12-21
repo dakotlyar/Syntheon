@@ -600,6 +600,9 @@ std::optional<Window> StorageRun::measureMixed(sb::storage::IStorageIoEngine &en
 // `--raw`: the three windows behind a median.
 void StorageRun::raw(const QString &key, const QString &unit, const std::vector<double> &windows)
 {
+    // Latency alone runs rnd4k_q1t1 hidden: its windows are left out like its metrics.
+    if (key.startsWith(QStringLiteral("rnd4k_q1t1.")) && !wants(QStringLiteral("rnd4k_q1t1")))
+        return;
     m_ctx.rawWindows(key, unit, QVector<double>(windows.begin(), windows.end()));
 }
 
