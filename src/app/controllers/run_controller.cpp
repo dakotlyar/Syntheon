@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/controllers/run_controller.h"
+#include "app/run_meta.h"
 #include "app/models/plain_names.h"
 #include "core/units.h"
 #include "sysinfo/hardware_text.h"
@@ -1051,10 +1052,7 @@ bool RunController::startRun(bool recordBusy)
     Plan plan;
     for (const QString &id : m_selection.selectedIds())
         plan.append({id, valuesFor(id)});
-    RunMeta meta;
-    meta.appVersion = QStringLiteral(SYNTHEON_DISPLAY_VERSION);
-    meta.appBuild = QStringLiteral(SYNTHEON_BUILD_ID);
-    meta.system = m_app.snapshotForRun();
+    RunMeta meta = makeRunMeta(m_app.snapshotForRun(), m_settings.npuPackSource(), m_storage.dataDir());
     // The load at the start goes into the run's own system information (free-form JSON), no schema
     // change. A start with no reading (nothing was watching) records nothing.
     // The load at the moment the run actually starts (not the one the dialog showed minutes before): a run that Wait started
@@ -1066,8 +1064,6 @@ bool RunController::startRun(bool recordBusy)
             qCInfo(lcRun) << "PC load at start:" << qRound(busy.cpuPercent) << "% of the processor"
                           << (m_busyGate.warned() ? "(warned)" : "(quiet)");
     }
-    meta.npuPackSource = m_settings.npuPackSource();
-    meta.npuCacheRoot = m_storage.dataDir();
     const auto result = m_orchestrator.start(plan, meta);
     if (!result.ok) {
         m_startErrors = result.errors;

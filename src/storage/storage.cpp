@@ -275,6 +275,22 @@ bool Storage::clearHistory(QString *error)
     return true;
 }
 
+bool Storage::deleteRun(const QUuid &uuid, QString *error)
+{
+    if (!isOpen()) {
+        if (error)
+            *error = QStringLiteral("The history database isn't open.");
+        return false;
+    }
+    RunRepository repo(connection());
+    if (!repo.deleteRun(uuid)) {
+        if (error)
+            *error = repo.lastError().isEmpty() ? QStringLiteral("The run wasn't in the history.") : repo.lastError();
+        return false;
+    }
+    return true;
+}
+
 Storage::TargetState Storage::inspectTarget(const QString &folder, QString *error) const
 {
     const QString target = normalized(folder);

@@ -164,6 +164,12 @@ if(TARGET syntheon_app)
     add_dependencies(tst_single_instance syntheon_app)
 endif()
 
+syntheon_add_unit_test(tst_cli SOURCES tst_cli.cpp dir_link.h LIBS syntheon_appcore)
+if(TARGET syntheon_app)
+    target_compile_definitions(tst_cli PRIVATE SYNTHEON_EXE="$<TARGET_FILE:syntheon_app>")
+    add_dependencies(tst_cli syntheon_app)
+endif()
+
 # The GPU tests, to run (or skip) as a group: ctest -L gpu.
 foreach(t tst_gpu_model tst_gpu_scene tst_gpu_loaders tst_gpu_worker tst_gpu_client tst_gpu_formula tst_gpu_test tst_gpu_backends tst_gpu_present tst_gpu_signature tst_gpu_native)
     if(TARGET ${t})

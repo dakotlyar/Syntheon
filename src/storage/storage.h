@@ -93,6 +93,8 @@ public:
     bool isBusy() const { return m_busy; }
 
     bool clearHistory(QString *error = nullptr);
+    // `--no-history`: removes the one run this process made (rows only).
+    bool deleteRun(const QUuid &uuid, QString *error = nullptr);
 
     TargetState inspectTarget(const QString &folder, QString *error = nullptr) const;
     // D7: checkpoint + close, copy syntheon.db to `folder`, verify the copy

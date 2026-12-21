@@ -4,6 +4,9 @@
 qt_add_library(syntheon_appcore STATIC
     app_runtime.h app_runtime.cpp
     busy_sources.h busy_sources.cpp
+    run_meta.h run_meta.cpp
+    cli/cli_args.h cli/cli_args.cpp
+    cli/cli_runner.h cli/cli_runner.cpp
     fonts.h fonts.cpp
     controllers/app_controller.h controllers/app_controller.cpp
     controllers/settings_controller.h controllers/settings_controller.cpp

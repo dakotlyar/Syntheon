@@ -675,6 +675,16 @@ bool RunRepository::deleteScratchPathRow(qint64 id)
     return true;
 }
 
+bool RunRepository::deleteRun(const QUuid &uuid)
+{
+    QSqlQuery q(m_db);
+    q.prepare(QStringLiteral("DELETE FROM runs WHERE uuid = ?"));
+    q.addBindValue(uuid.toString(QUuid::WithoutBraces));
+    if (!q.exec())
+        return fail(QStringLiteral("delete run"), q.lastError().text());
+    return q.numRowsAffected() == 1;
+}
+
 bool RunRepository::clearHistory()
 {
     QSqlQuery q(m_db);

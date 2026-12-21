@@ -92,6 +92,9 @@ public:
 
     // Clear history: DELETE FROM runs (cascades to everything), then VACUUM.
     bool clearHistory();
+    // One run's rows, in one statement (the rest cascades). Only rows: never a file named by one.
+    // False if there was no such run or it failed (lastError() is empty for "no such run").
+    bool deleteRun(const QUuid &uuid);
 
     QString lastError() const { return m_error; }
 
