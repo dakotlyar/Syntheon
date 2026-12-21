@@ -258,6 +258,8 @@ private slots:
             QVERIFY2(refused.note.contains(vendor == npu::NpuVendor::Amd ? QStringLiteral("-A") : QStringLiteral("-Q")), qPrintable(refused.note));
             QCOMPARE(installs, 0);
             QVERIFY(!refused.ran);
+            if (vendor == npu::NpuVendor::Qualcomm)
+                QVERIFY2(refused.note.contains(QStringLiteral("Qualcomm_LICENSE.pdf")) && !refused.note.contains(QStringLiteral("onnxruntime")), qPrintable(refused.note));
             // Its own switch: installed, checked, nothing to say.
             (vendor == npu::NpuVendor::Amd ? rq.acceptAmd : rq.acceptQualcomm) = true;
             const cli::NpuFetchOutcome done = cli::fetchNpu(rq);

@@ -65,7 +65,6 @@ QString npuSetupModelCheck(npu::NpuVendor vendor, const npu::NpuDetect &det, con
 // Install in the window, and the switch the command line accepts it with (-A, -Q). "" for a vendor without one.
 // No checkbox and no stored setting: installing means accepting.
 QString npuLicenseUrl(npu::NpuVendor vendor);
-QString npuLicenseExtraUrl(npu::NpuVendor vendor);  // Qualcomm: the onnxruntime-qnn project's licence
 QString npuLicenseLine(npu::NpuVendor vendor);
 
 // What to do, decided by the caller.

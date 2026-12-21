@@ -81,16 +81,11 @@ QString npuLicenseUrl(NpuVendor vendor)
     }
 }
 
-QString npuLicenseExtraUrl(NpuVendor vendor)
-{
-    return vendor == NpuVendor::Qualcomm ? QStringLiteral("https://github.com/onnxruntime/onnxruntime-qnn/blob/main/LICENSE") : QString();
-}
-
 QString npuLicenseLine(NpuVendor vendor)
 {
     switch (vendor) {
     case NpuVendor::Amd: return QStringLiteral("AMD's Ryzen AI runtime is under AMD's license. Installing it means you accept it.");
-    case NpuVendor::Qualcomm: return QStringLiteral("Qualcomm's AI runtime is under Qualcomm's license (its QNN libraries come from onnxruntime-qnn: %1). Installing it means you accept it.").arg(npuLicenseExtraUrl(vendor));
+    case NpuVendor::Qualcomm: return QStringLiteral("Qualcomm's AI runtime: GenieX is under its BSD-3-Clause license; the QNN libraries are under Qualcomm's license, included in the runtime package as Qualcomm_LICENSE.pdf (in the runtime folder after install). Installing it means you accept them.");
     default: return {};
     }
 }

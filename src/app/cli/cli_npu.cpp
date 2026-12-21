@@ -86,11 +86,11 @@ NpuFetchOutcome fetchNpu(const NpuFetchRequest &rq)
     }
     if (filesMissing && det.vendor == NpuVendor::Qualcomm) {
         if (!rq.acceptQualcomm) {
-            out.note = QStringLiteral("Qualcomm's runtime needs you to accept Qualcomm's licence: add -Q (--accept-qualcomm-license). See %1 and %2")
-                           .arg(npuLicenseUrl(NpuVendor::Qualcomm), npuLicenseExtraUrl(NpuVendor::Qualcomm));
+            out.note = QStringLiteral("Qualcomm's runtime needs you to accept Qualcomm's licence: add -Q (--accept-qualcomm-license). See %1 (GenieX, BSD-3-Clause); the QNN libraries are under Qualcomm's licence, included in the runtime package as Qualcomm_LICENSE.pdf.")
+                           .arg(npuLicenseUrl(NpuVendor::Qualcomm));
             return out;
         }
-        say(QStringLiteral("Qualcomm's AI runtime is under Qualcomm's licence (%1 and %2). -Q means you accept it.").arg(npuLicenseUrl(NpuVendor::Qualcomm), npuLicenseExtraUrl(NpuVendor::Qualcomm)));
+        say(QStringLiteral("Qualcomm's AI runtime is under Qualcomm's licence (GenieX, BSD-3-Clause; the QNN libraries are under Qualcomm's licence, Qualcomm_LICENSE.pdf in the runtime package). -Q means you accept them.").arg(npuLicenseUrl(NpuVendor::Qualcomm)));
     }
 
     NpuSetupSteps steps;
