@@ -831,7 +831,7 @@ private slots:
         TestResult storage = TestResult::withStatus(Status::NotRun);
         storage.testId = QStringLiteral("storage");
         storage.options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("rnd4k_q1t1"), QStringLiteral("latency")});
-        TestResult npu = TestResult::notAvailable();
+        TestResult npu = TestResult::notAvailable(QStringLiteral("No supported NPU found"));
         npu.testId = QStringLiteral("npu");
         npu.subResults = {{QStringLiteral("detect"), Status::NotAvailable, {}, {}}};
         const auto run = seed(RunStatus::Stopped, QDateTime::currentDateTimeUtc(), {cpu, npu, storage});
