@@ -5,6 +5,7 @@
 #include "storage/run_repository.h"
 #include "app/controllers/run_controller.h"
 #include "core/busy_monitor.h"
+#include "core/itest.h"
 #include "sysinfo/system_info.h"
 #include "syntheon_version.h"
 
@@ -447,6 +448,11 @@ QString ScreenshotTour::seedPageRun(const QString &kind, int ageMinutes, bool wi
                                                               : QStringLiteral("No supported NPU was found on this PC. It isn't counted.");
             r.tests.append(t);
         }
+    } else if (kind == QLatin1StringView("subset")) {
+        // A CLI run of some sub-tests only (-s): sub-scores, no total.
+        r.tests.resize(1);
+        r.tests[0].score.reset();
+        r.tests[0].options.insert(QString(kSubTestsOptionKey), QStringList{QStringLiteral("single_thread")});
     } else if (kind == QLatin1StringView("nothing")) {
         for (TestResult &t : r.tests) {
             t.score.reset();

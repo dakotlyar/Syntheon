@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Syntheon
 
@@ -38,6 +39,15 @@ Item {
                     visible: Results.statusLabel.length > 0
                     text: Results.statusLabel
                     tone: Results.statusKey === "recovered" ? "good" : "warn"
+                },
+                SbButton {
+                    objectName: "exportJson"
+                    visible: Results.valid && !Results.live
+                    text: qsTr("Export JSON…")
+                    onClicked: {
+                        exportNote.text = ""
+                        exportDialog.open()
+                    }
                 },
                 SbButton {
                     objectName: "viewLog"
@@ -89,6 +99,17 @@ Item {
                 tone: "warn"
                 title: Results.valid && Results.busyNote.title ? Results.busyNote.title : ""
                 text: Results.valid && Results.busyNote.text ? Results.busyNote.text : ""
+            }
+
+            SbText {
+                objectName: "exportNote"
+                id: exportNote
+                visible: text.length > 0
+                Layout.fillWidth: true
+                kind: "small"
+                wrapMode: Text.WordWrap
+                property bool failed: false
+                color: failed ? Theme.bad : Theme.muted
             }
 
             GridLayout {
@@ -176,6 +197,25 @@ Item {
 
         DetailScreen {
             onBack: Results.closeDetail()
+        }
+    }
+
+    Connections {
+        target: Results
+        function onRunChanged() { exportNote.text = "" }
+    }
+
+    FileDialog {
+        id: exportDialog
+        objectName: "exportDialog"
+        title: qsTr("Export JSON")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("JSON files (*.json)")]
+        defaultSuffix: "json"
+        onAccepted: {
+            const r = Results.exportJson(selectedFile)
+            exportNote.failed = !r.ok
+            exportNote.text = r.text
         }
     }
 

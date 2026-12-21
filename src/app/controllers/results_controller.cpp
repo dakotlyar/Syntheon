@@ -7,7 +7,9 @@
 #include "app/models/detail_blocks.h"
 #include "app/models/log_filter_model.h"
 #include "app/models/log_model.h"
+#include "core/result_json.h"
 #include "core/results_view.h"
+#include "core/safe_output.h"
 #include "core/units.h"
 #include "sysinfo/hardware_text.h"
 #include "storage/run_repository.h"
@@ -292,6 +294,32 @@ double ResultsController::scoredFraction() const
     return double(scored) / double(m_run->tests.size());
 }
 
+QVariantMap ResultsController::exportJson(const QUrl &file) const
+{
+    const auto fail = [](const QString &why) { return QVariantMap{{QStringLiteral("ok"), false}, {QStringLiteral("text"), why}}; };
+    if (!m_run)
+        return fail(tr("There is no run to export."));
+    if (m_live)
+        return fail(tr("Wait for the run to finish, then export it."));
+    const QString path = file.toLocalFile();
+    if (path.isEmpty())
+        return fail(tr("That isn't a place a file can be saved."));
+    ResultJson in;
+    in.source = QStringLiteral("gui");
+    in.run = *m_run;
+    in.tests = m_run->tests;
+    in.testName = [this](const QString &id) { return m_runController.testName(id); };
+    const QString err = fs::writeOutputFile(path, resultToJsonBytes(in));
+    if (!err.isEmpty())
+        return fail(tr("Couldn't save the file. %1").arg(err));
+    return QVariantMap{{QStringLiteral("ok"), true}, {QStringLiteral("text"), tr("Saved the result file.")}};
+}
+
+bool ResultsController::hasPartialSelection() const
+{
+    return m_run && std::any_of(m_run->tests.cbegin(), m_run->tests.cend(), [](const TestResult &t) { return isPartialSelection(t); });
+}
+
 QString ResultsController::overallNote() const
 {
     if (!m_run)
@@ -305,6 +333,8 @@ QString ResultsController::overallNote() const
     int scored = 0;
     for (const TestResult &t : m_run->tests)
         scored += t.score ? 1 : 0;
+    if (scored == 0 && hasPartialSelection())
+        return tr("Not all parts ran, so there's no total");
     return scored == 0 ? tr("Nothing produced a score") : tr("Sum of available test scores");
 }
 
@@ -312,6 +342,8 @@ QString ResultsController::scoreText(const TestResult &t) const
 {
     if (t.score)
         return Units::format(*t.score, QStringLiteral("points"), false);
+    if (isPartialSelection(t))
+        return tr("No total");
     switch (t.status) {
     case Status::NotAvailable: return QStringLiteral("N/A");
     case Status::Error: return tr("Error");
@@ -470,7 +502,7 @@ void ResultsController::buildRing()
         break;
     case RingModel::Kind::Nothing:
         center = QStringLiteral("—");
-        caption = tr("No test gave a score");
+        caption = hasPartialSelection() ? tr("Not all parts ran, so there's no total") : tr("No test gave a score");
         break;
     case RingModel::Kind::Battery: {
         center = QStringLiteral("—");

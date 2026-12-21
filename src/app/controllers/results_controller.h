@@ -4,6 +4,7 @@
 #include "core/result.h"
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantList>
 
 #include <memory>
@@ -103,6 +104,9 @@ public:
     // History > Open: shows that run and keeps showing it, until a run starts
     // in this session or openCurrent() is called.
     Q_INVOKABLE bool openFromHistory(const QString &uuid);
+    // Export JSON: writes the open run as a result file (schema 1.0, source "gui") to the chosen file.
+    // Returns {ok, text}; text is the plain line to show.
+    Q_INVOKABLE QVariantMap exportJson(const QUrl &file) const;
     Q_INVOKABLE void selectDetail(const QString &testId);
     // Opens (or closes) the Detail sub-page of Results.
     bool detailOpen() const { return m_detailOpen; }
@@ -130,6 +134,7 @@ private:
     QString scoreText(const TestResult &t) const;
     QString rawSummary(const TestResult &t) const;
     std::optional<double> overallValue() const;
+    bool hasPartialSelection() const;
 
     RunController &m_runController;
     Storage &m_storage;

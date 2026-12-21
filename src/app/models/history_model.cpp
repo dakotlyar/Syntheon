@@ -91,6 +91,9 @@ HistoryModel::Note HistoryModel::describe(const RunRepository::RunSummary &s,
         n.flag = QObject::tr("Recovered");
         n.text = tests;
         n.tone = QStringLiteral("muted");
+    } else if (!s.overall && std::any_of(s.tests.cbegin(), s.tests.cend(), [](const auto &t) { return t.partialSelection; })) {
+        n.text = QObject::tr("Not all parts ran, so there's no total");
+        n.tone = QStringLiteral("muted");
     } else if (!s.overall && scored == 0) {
         // Finished, but nothing gave a score: the row says so in words, not just "—".
         n.text = QObject::tr("No test gave a score");

@@ -52,6 +52,7 @@ public:
             Status status = Status::Ok;
             std::optional<double> score;
             int testVersion = 0, formulaVersion = 0;
+            bool partialSelection = false;  // only some sub-tests ran (-s): sub-scores, no total
         };
         QVector<TestScore> tests;             // in run order
         std::optional<double> batteryMinutes; // a Battery run's runtime

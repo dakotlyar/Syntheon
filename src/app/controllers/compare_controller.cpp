@@ -26,6 +26,8 @@ QString scoreCell(const TestResult *t)
         return QStringLiteral("—");
     if (t->score)
         return Units::format(*t->score, QStringLiteral("points"), false);
+    if (isPartialSelection(*t))
+        return QObject::tr("No total");
     switch (t->status) {
     case Status::NotAvailable: return QStringLiteral("N/A");
     case Status::Error: return QStringLiteral("Error");

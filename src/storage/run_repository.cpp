@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "storage/run_repository.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSqlError>
@@ -336,6 +337,8 @@ QVector<RunRepository::RunSummary> RunRepository::listRuns(int offset, int limit
             ts.score = optionalReal(tq.value(4));
             ts.testVersion = tq.value(5).toInt();
             ts.formulaVersion = tq.value(6).toInt();
+            ts.partialSelection = (ts.status == Status::Ok || ts.status == Status::Partial) && !ts.score
+                                  && !parseObject(tq.value(1).toString()).value(QStringLiteral("subtests")).toArray().isEmpty();
             out[i].tests.append(ts);
             if (testId == QLatin1StringView("battery")) {
                 out[i].batteryProfile = parseObject(tq.value(1).toString()).value(QStringLiteral("profile")).toString();

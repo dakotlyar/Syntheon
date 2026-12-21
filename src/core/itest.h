@@ -169,6 +169,11 @@ inline QStringList selectedSubTests(const OptionValues &options)
 {
     return options.value(QString(kSubTestsOptionKey)).toStringList();
 }
+// A test that ran only some of its sub-tests (-s): it has sub-scores but no total, by design.
+inline bool isPartialSelection(const TestResult &r)
+{
+    return (r.status == Status::Ok || r.status == Status::Partial) && !r.score && !selectedSubTests(r.options).isEmpty();
+}
 // True if `id` is to run: no selection means all of them.
 inline bool subTestSelected(const QStringList &selection, const QString &id)
 {
