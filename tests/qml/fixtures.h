@@ -197,12 +197,15 @@ public:
     // Saves a made-up run: tests = [{id, score (or -1 for none), status (sb::Status)}], at `minutesAgo`, on `machine`.
     // Returns its uuid for Results.openRun().
     Q_INVOKABLE QString saveRun(const QVariantList &tests, int status = int(sb::RunStatus::Completed), int minutesAgo = 0,
-                                const QString &machine = QStringLiteral("example pc"))
+                                const QString &machine = QStringLiteral("example pc"), bool startToday = false)
     {
         sb::RunRecord r;
         r.uuid = QUuid::createUuid();
         r.status = sb::RunStatus(status);
-        r.startedAt = QDateTime::currentDateTimeUtc().addSecs(-60 * minutesAgo - 1200);
+        // startToday pins the run to the current local day for the Results "Today" line without touching the
+        // time-of-day, so runs saved at different minutesAgo keep their order; otherwise stamp minutesAgo ago.
+        r.startedAt = startToday ? QDate::currentDate().startOfDay().toUTC()
+                                 : QDateTime::currentDateTimeUtc().addSecs(-60 * minutesAgo - 1200);
         r.finishedAt = r.startedAt.addSecs(1200);
         r.system.machineLabel = machine;
         if (tests.size() == 1 && tests.first().toMap().value("id").toString() == QLatin1String("battery"))

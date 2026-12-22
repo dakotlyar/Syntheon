@@ -249,7 +249,7 @@ TestCase {
 
     function test_ringAllScoredAndItsDescription() {
         const screen = createTemporaryObject(screenComponent, test)
-        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 3000 }, { id: "ram", score: 1000 }])), true)
+        compare(Results.openRun(Fixtures.saveRun([{ id: "cpu", score: 3000 }, { id: "ram", score: 1000 }], 1, 0, "example pc", true)), true)
         tick()
         compare(Results.ring.kind, "scored")
         compare(ids(Results.ring.arcs), ["cpu", "ram"])
