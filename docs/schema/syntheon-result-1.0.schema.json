@@ -193,7 +193,7 @@
       },
       "propertyNames": {
         "not": {
-          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll][Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
+          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll]_?[Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
         }
       },
       "additionalProperties": {
@@ -511,7 +511,7 @@
       "type": "object",
       "propertyNames": {
         "not": {
-          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll][Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
+          "pattern": "^([Ss][Ee][Rr][Ii][Aa][Ll].*|.*[Uu][Uu][Ii][Dd].*|.*[Ss][Ee][Rr][Ii][Aa][Ll]_?[Nn][Uu][Mm][Bb][Ee][Rr].*|[Mm][Aa][Cc]|[Mm][Aa][Cc][_-].*|[Mm][Aa][Cc][Aa][Dd][Dd][Rr].*|.*[_-][Mm][Aa][Cc])$"
         }
       },
       "additionalProperties": {

@@ -70,8 +70,9 @@ can still leave the test unavailable.
 
 **History.** The CLI uses the same local History as the desktop app. Even
 with `-n`, it records the run while in progress for crash recovery. An
-interrupted run or a run whose JSON file can't be saved at the end can stay
-in History. `-n` does not redact or delete your JSON output.
+interrupted run can stay in History. If writing JSON to stdout or a file
+fails at the end, any History entry for the run is kept. `-n` does not redact
+or delete your JSON output.
 
 ## Exit codes and common errors
 
@@ -83,11 +84,12 @@ in History. `-n` does not redact or delete your JSON output.
 | `3` | A requested test or explicitly named sub-test was unavailable. Other tests can still run; check the result statuses and reasons. A built-in gap such as the lack of object detection on AMD NPUs does not by itself fail a scored full NPU run. |
 | `4` | Interrupted. A graceful stop during measurement can write partial JSON; a forced kill cannot. |
 | `5` | Another instance has this History open. Close the desktop app or wait for the other run. |
-| `6` | The JSON output file cannot be written. Check the parent directory, permissions, and target. |
+| `6` | JSON could not be written to stdout or to the `-o` file. Check the stdout destination or the output path and permissions. |
 | `7` | A Linux run or list command was refused because it was started as root. |
 
 Run outcomes take precedence in this order: `4`, `1`, `3`, `0`. A final
-file-write failure overrides the outcome with `6`. Early failures may leave
-no JSON at all; check the process exit code before opening a result file.
+JSON write failure overrides the outcome with `6`. Early failures may leave
+no JSON at all, and a failed stdout write can leave partial JSON. Check the
+process exit code before reading the result.
 On Windows, an elevation refusal from the OS is a launch failure, not a
 Syntheon exit code.

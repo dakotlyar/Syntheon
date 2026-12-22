@@ -18,7 +18,7 @@ What works today:
   It is calibrated so that the reference machine (a Ryzen AI Max+ 392) scores 1,000.
 - **RAM, storage, GPU and NPU:** each has its own test and its own calibration.
   The NPU test runs the machine's AI accelerator against a pinned model pack. It
-  works on Intel Core Ultra and Snapdragon X PCs; AMD is still coming.
+  works on Intel Core Ultra, Snapdragon X and AMD Ryzen AI PCs with XDNA 2.
 - **AI inference and battery life** are shown on the Test page as "Coming
   later" and can't be picked yet. Their numbers in the first builds were made
   up, so older runs that include them show those scores as "Sample", and new
@@ -120,10 +120,12 @@ it is your history now.
 
 ## The NPU test
 
-The NPU test times three jobs on your PC's AI accelerator: recognizing a
-picture, finding objects in a picture, and generating text with a small
-language model. It runs on **Intel Core Ultra** (Intel AI Boost) and on
-**Snapdragon X** PCs (Windows on ARM). AMD NPUs are not supported yet.
+The NPU test runs on **Intel Core Ultra** (Intel AI Boost) and **Snapdragon X**
+PCs (Windows on ARM), where it scores image classification, object detection
+and text generation with a small language model. On **AMD Ryzen AI with XDNA 2**
+(Windows x64 and Linux x64), it scores image classification and text generation
+as a two-part total; object detection is unavailable. First-generation AMD
+XDNA NPUs are not supported.
 
 **The vendor's runtime.** Each chip needs its maker's software to talk to it.
 Syntheon doesn't ship that software. The first time you pick the NPU test, a

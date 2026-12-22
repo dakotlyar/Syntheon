@@ -467,8 +467,17 @@ int Runner::writeJson(const RunRecord &run, const QVector<TestResult> &tests, co
     in.exitCode = exitCode;
     const QByteArray bytes = resultToJsonBytes(in);
     if (m_a.output.isEmpty()) {
-        std::fwrite(bytes.constData(), 1, size_t(bytes.size()), stdout);
-        std::fflush(stdout);
+#ifndef Q_OS_WIN
+        // This is the final output. Report a closed pipe as a write error rather than dying on SIGPIPE.
+        std::signal(SIGPIPE, SIG_IGN);
+#endif
+        const auto size = size_t(bytes.size());
+        const auto written = std::fwrite(bytes.constData(), 1, size, stdout);
+        const int flushed = std::fflush(stdout);
+        if (written != size || flushed != 0) {
+            say(QStringLiteral("Syntheon: couldn't write JSON to stdout."));
+            return kCannotWriteOutput;
+        }
         return kOk;
     }
     const QString err = fs::writeOutputFile(m_a.output, bytes);

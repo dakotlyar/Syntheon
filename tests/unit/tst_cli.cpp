@@ -9,6 +9,7 @@
 #include "core/result_rules.h"
 #include "core/safe_output.h"
 #include "dir_link.h"
+#include "storage/run_repository.h"
 #include "storage/settings_store.h"
 #include "storage/storage.h"
 #include "tests/common/stub_clock.h"
@@ -489,7 +490,7 @@ private:
         QString out, err;
     };
     Result runExe(const QStringList &args, const QString &dataDir, const QString &ini, const QStringList &extraEnv = {},
-                  const QString &pathPrefix = {})
+                  const QString &pathPrefix = {}, const QString &stdoutFile = {})
     {
         QProcess p;
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
@@ -505,6 +506,8 @@ private:
             env.insert(e.section(u'=', 0, 0), e.section(u'=', 1));
         p.setProcessEnvironment(env);
         p.setStandardInputFile(QProcess::nullDevice());
+        if (!stdoutFile.isEmpty())
+            p.setStandardOutputFile(stdoutFile);
         p.start(QStringLiteral(SYNTHEON_EXE), args);
         Result r;
         if (!p.waitForFinished(120000)) {
@@ -724,6 +727,29 @@ private slots:
         QCOMPARE(runExe({QStringLiteral("-c"), QStringLiteral("-t"), QStringLiteral("ai"), QStringLiteral("-j"), QStringLiteral("-o"), link}, data, ini).code,
                  int(cli::kCannotWriteOutput));
         QCOMPARE(slurp(victim), QByteArray("precious"));
+    }
+
+    void exeKeepsHistoryWhenJsonStdoutFails()  // EC-P5 (+2 lost result) -> 7
+    {
+        const QString full = QStringLiteral("/dev/full");
+        if (!QFileInfo::exists(full))
+            QSKIP("no /dev/full to force a stdout write failure");
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString data = dir.filePath(QStringLiteral("data")), ini = dir.filePath(QStringLiteral("s.ini"));
+        const Result r = runExe({QStringLiteral("-c"), QStringLiteral("-s"), QStringLiteral("cpu.int"),
+                                 QStringLiteral("-j"), QStringLiteral("-n"), QStringLiteral("-q")},
+                                data, ini, {QStringLiteral("SYNTHEON_SMOKE=1")}, {}, full);
+        QCOMPARE(r.code, int(cli::kCannotWriteOutput));
+        QVERIFY2(r.err.contains(QStringLiteral("couldn't write JSON to stdout")), qPrintable(r.err));
+
+        SettingsStore store(ini);
+        store.setDataLocation(data);
+        Storage history(store);
+        QVERIFY(history.open().ok());
+        const auto runs = RunRepository(history.connection()).listRuns(0, 2);
+        QCOMPARE(runs.size(), 1);
+        QCOMPARE(runs.first().status, RunStatus::Completed);
     }
 #endif
 };
