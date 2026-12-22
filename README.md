@@ -74,11 +74,14 @@ Download an installer or the AppImage from a release:
 | Linux x64 | `Syntheon-<version>-x86_64.AppImage` (needs glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
 | Linux ARM64 | not released yet: built in CI as an untested artifact. It needs **glibc 2.39 (Ubuntu 24.04 or newer)**, because the official Qt for ARM64 Linux requires it |
 
-Syntheon asks for administrator access **once, when it starts**, to read
+The **desktop app** asks for administrator access **once, when it starts**, to read
 firmware details such as the memory modules. On Windows that is the UAC prompt
 (a declined prompt means the app does not open). On Linux it is a polkit
-(`pkexec`) prompt. Without administrator access the app does not run; there is
-no limited mode.
+(`pkexec`) prompt. The Linux command line runs as a regular user without polkit.
+
+For scripted runs, see the [command-line reference](docs/CLI.md). For files
+written by the CLI or by **Export JSON** on the Results screen, see the
+[result JSON 1.0 guide](docs/schema/README.md).
 
 **Installing on Windows.** There are two installers per architecture: the setup
 program and the MSI. They are not interchangeable: if one is installed, the other
@@ -163,7 +166,8 @@ is what that means in practice.
   not open. The installers are not code-signed yet, so Windows shows "Unknown
   publisher".
 - **Linux:** the app runs as **you**, never as root, and refuses to start as
-  root. Only a small separate program, `syntheon-helper`, runs as root, started
+  root. The CLI does not start a privileged helper. In the desktop app, only a
+  small separate program, `syntheon-helper`, runs as root, started
   through `pkexec` (polkit). It has no Qt, no network and no files of its own,
   and it accepts exactly **four fixed requests**: `Hello`, `Ping`,
   `ReadSmbios` (read the firmware's DMI tables and send back the raw bytes) and
@@ -184,8 +188,7 @@ is what that means in practice.
   the image's file name. That is **all** it proves: it does not prove the mount
   really comes from `$APPIMAGE`, and a user can mount their own FUSE filesystem
   under that name, so the check narrows the risk rather than removing it. If that is
-  not acceptable for you, do not elevate: Syntheon has no limited mode, so it
-  will not run.
+  not acceptable for you, do not elevate: the desktop app has no limited mode.
 - **`--syntheon-selfcheck`**: `Syntheon.AppImage --syntheon-selfcheck` is a tiny,
   read-only, unprivileged mode (no root, no polkit prompt, no window; it changes
   nothing). It runs the same decision the real launch uses on the live

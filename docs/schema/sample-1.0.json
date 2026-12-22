@@ -163,6 +163,7 @@
       "selection": [
         "rnd4k_q1t1"
       ],
+      "note": "Measured on its own, not after the full Storage test's writes, so it isn't comparable with the same part in a full Storage run.",
       "startedAt": "2026-12-28T14:06:30Z",
       "durationMs": 61000,
       "options": {
